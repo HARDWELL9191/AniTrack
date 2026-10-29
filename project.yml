@@ -41,9 +41,11 @@ targets:
               - anitrack
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
+          - fetch
           - processing
         BGTaskSchedulerPermittedIdentifiers:
           - com.jelly.anitrack.prefetch
+          - com.jelly.anitrack.seasons
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jelly.anitrack
