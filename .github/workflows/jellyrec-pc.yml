@@ -83,6 +83,9 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
       JR_ARCH: ${{ matrix.arch }}
+      # Signs the installer for the in-app updater (the app only installs updates signed with it).
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v6
 
@@ -136,7 +139,16 @@ jobs:
           Remove-Item -Recurse -Force src-tauri/target/${{ matrix.target }}/release/bundle -ErrorAction SilentlyContinue
 
       - name: Build the installer
-        run: npx tauri build --target ${{ matrix.target }} --bundles nsis --config src-tauri/version.json
+        run: |
+          # With the signing key (repo secret), also the installer's signature for the in-app updater.
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            '{"bundle": {"createUpdaterArtifacts": true}}' | Out-File -Encoding ascii src-tauri/updater.json
+            npx tauri build --target ${{ matrix.target }} --bundles nsis --config src-tauri/version.json --config src-tauri/updater.json
+          } else {
+            "::warning::No TAURI_SIGNING_PRIVATE_KEY secret: this build can't be offered by the in-app updater"
+            npx tauri build --target ${{ matrix.target }} --bundles nsis --config src-tauri/version.json
+          }
+          if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
 
       # Same target and profile as the installer build, so these reuse what it compiled.
       - name: Tests
@@ -183,12 +195,20 @@ jobs:
           if (-not "$built".StartsWith($env:APP_VERSION)) { throw "The app is version $built, expected $env:APP_VERSION" }
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item $setup.FullName out/JellyReco-Setup-${{ matrix.arch }}.exe
+          # The updater's signature of exactly this installer (not published in the release: it goes
+          # into latest.json on the pc-updates branch).
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            if (-not (Test-Path "$($setup.FullName).sig")) { throw "No updater signature next to the installer" }
+            Copy-Item "$($setup.FullName).sig" out/JellyReco-Setup-${{ matrix.arch }}.exe.sig
+          }
           Get-ChildItem out | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v7
         with:
           name: JellyReco-Windows-${{ matrix.arch }}
-          path: jellyreco/out/JellyReco-Setup-${{ matrix.arch }}.exe
+          path: |
+            jellyreco/out/JellyReco-Setup-${{ matrix.arch }}.exe
+            jellyreco/out/JellyReco-Setup-${{ matrix.arch }}.exe.sig
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -396,3 +416,33 @@ jobs:
             || { echo "::error::The .zsync doesn't match the AppImage"; exit 1; }
           gh release create jellyreco-pc-latest out/JellyReco-Setup-arm64.exe out/JellyReco-Setup-x64.exe out/JellyReco-x86_64.AppImage out/JellyReco-x86_64.AppImage.zsync -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "JellyReco PC 1.0.${{ github.run_number }} (latest build)" --notes "$NOTES" --prerelease
+      # The in-app updater (Windows) reads latest.json from the pc-updates branch: this version, and the
+      # release's two installers with their signatures. Only once the release above is up.
+      - name: Tell the in-app updater (pc-updates branch)
+        run: |
+          set -e
+          if [ ! -s out/JellyReco-Setup-x64.exe.sig ] || [ ! -s out/JellyReco-Setup-arm64.exe.sig ]; then
+            echo "::warning::No updater signatures (TAURI_SIGNING_PRIVATE_KEY secret missing): the in-app updater won't offer this build"; exit 0
+          fi
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/jellyreco-pc-latest"
+          mkdir -p /tmp/upd
+          python3 - "1.0.${{ github.run_number }}" "$base" out /tmp/upd/latest.json <<'EOF'
+          import json, sys, datetime
+          version, base, out, dest = sys.argv[1:]
+          sig = lambda a: open(f"{out}/JellyReco-Setup-{a}.exe.sig").read().strip()
+          json.dump({
+              "version": version,
+              "notes": f"JellyReco PC {version}",
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": {
+                  "windows-x86_64": {"signature": sig("x64"), "url": f"{base}/JellyReco-Setup-x64.exe"},
+                  "windows-aarch64": {"signature": sig("arm64"), "url": f"{base}/JellyReco-Setup-arm64.exe"},
+              },
+          }, open(dest, "w"), indent=2)
+          EOF
+          cat /tmp/upd/latest.json
+          cd /tmp/upd
+          git init -q && git checkout -q -b pc-updates
+          git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "JellyReco PC 1.0.${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pc-updates:pc-updates
+          echo "::notice::In-app updater now offers 1.0.${{ github.run_number }}"
