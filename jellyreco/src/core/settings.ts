@@ -7,6 +7,7 @@ import type { SegmentType } from "./types";
 export type SegmentAction = "none" | "ask" | "skipOnce" | "skip";
 export type AutoNext = "off" | "smart" | "always";
 export type VideoFit = "contain" | "cover" | "stretch";
+export type SmoothMotion = "auto" | "on" | "off";
 export type Hwdec = "auto-safe" | "d3d11va" | "d3d11va-copy" | "vaapi" | "vaapi-copy" | "nvdec" | "nvdec-copy" | "vulkan" | "no";
 export type ToneMapping = "auto" | "bt.2390" | "spline" | "hable" | "mobius" | "reinhard" | "clip";
 export type Upscaler = "default" | "ewa_lanczossharp" | "spline36" | "lanczos" | "bilinear";
@@ -46,7 +47,10 @@ export interface Settings {
   toneMapping: ToneMapping;
   hdrPeakDetect: boolean;
   videoFit: VideoFit;
-  interpolation: boolean;
+  /** Smooth motion (mpv interpolation): "auto" turns it on when the display's refresh rate isn't a
+   *  whole multiple of the video's frame rate (24 fps on 60 / 165 Hz), where frames would otherwise
+   *  be shown for uneven lengths of time (judder). */
+  smoothMotion: SmoothMotion;
   defaultSpeed: number;
   volume: number;
   volumeBoostMax: number; // mpv volume-max
@@ -143,7 +147,7 @@ export const DEFAULT_SETTINGS: Settings = {
   toneMapping: "auto",
   hdrPeakDetect: true,
   videoFit: "contain",
-  interpolation: false,
+  smoothMotion: "auto",
   defaultSpeed: 1,
   volume: 100,
   volumeBoostMax: 150,
@@ -274,6 +278,8 @@ export function loadSettings(): Settings {
       ...structuredClone(DEFAULT_SETTINGS),
       ...saved,
       resumeBehavior: saved.resumeBehavior === "start" ? "start" : "resume",   // the old "ask" choice resumes
+      // The old on/off "Motion interpolation" toggle: on stays on, off (the default) becomes automatic.
+      smoothMotion: saved.smoothMotion ?? ((saved as { interpolation?: boolean }).interpolation ? "on" : "auto"),
       segmentActions: { ...DEFAULT_SETTINGS.segmentActions, ...(saved.segmentActions ?? {}) },
       subtitleStyle: { ...DEFAULT_SUB_STYLE, ...(saved.subtitleStyle ?? {}) },
     };
