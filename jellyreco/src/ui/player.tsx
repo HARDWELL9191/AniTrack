@@ -775,6 +775,11 @@ function Stats({ st }: { st: PlayerState }) {
     ["HDR", videoBadges(video).filter((b) => /HDR|Dolby|HLG/.test(b)).join(", ") || "SDR"],
     ["Output", `${s["current-vo"] ?? "?"} · ${s["video-out-params/w"] ?? "?"}×${s["video-out-params/h"] ?? "?"}`],
     ["Frame rate", `${num(s["container-fps"]).toFixed(3)} file · ${num(s["estimated-vf-fps"]).toFixed(2)} actual · ${num(s["display-fps"]).toFixed(2)} display`],
+    ["Motion", (() => {
+      const per = num(s["display-fps"]) / num(s["container-fps"]);
+      const cadence = Number.isFinite(per) && per > 0 ? `${per.toFixed(2)} refreshes per frame` : "";
+      return [s["interpolation"] === "yes" ? `smooth (${s["video-sync"] ?? "?"})` : `as is (${s["video-sync"] ?? "?"})`, cadence, s["mistimed-frame-count"] ? `${s["mistimed-frame-count"]} mistimed` : ""].filter(Boolean).join(" · ");
+    })()],
     ["Dropped", `${s["frame-drop-count"] ?? 0} output · ${s["decoder-frame-drop-count"] ?? 0} decoder · ${s["vo-delayed-frame-count"] ?? 0} delayed`],
     ["A/V sync", s["avsync"] ? `${(num(s["avsync"]) * 1000).toFixed(1)} ms` : "—"],
     ["Video bitrate", bitrate(num(s["video-bitrate"]))],

@@ -96,7 +96,23 @@ const OBSERVED = [
   "pause", "time-pos", "duration", "paused-for-cache", "cache-buffering-state", "demuxer-cache-time", "volume", "mute", "speed",
   "track-list", "aid", "sid", "secondary-sid", "sub-delay", "audio-delay", "eof-reached", "hwdec-current", "current-tracks/video/codec",
   "video-params", "idle-active", "seeking", "sub-scale", "sub-pos", "video-aspect-override", "panscan", "video-zoom",
+  "display-fps", "container-fps",
 ];
+
+/** Does this video judder on this display without smooth motion? Each frame is held for a whole
+ *  number of refreshes, so unless refresh ÷ frame rate is (close to) a whole number, frames alternate
+ *  between two lengths: 23.976 fps on 165 Hz is 6.88 refreshes a frame (7, 7, 7, 7, 7, 7, 7, 6…, a
+ *  6 ms hitch every ~8 frames); on 60 Hz it's 2.5 (3:2 pulldown). 144 Hz (6.006) and 120 Hz don't. */
+export function judders(displayFps: number, videoFps: number): boolean {
+  if (!(displayFps > 0 && videoFps > 0)) return false;
+  const ratio = displayFps / videoFps;
+  if (ratio < 1) return false; // more frames than refreshes: frames have to be dropped either way
+  return Math.abs(ratio - Math.round(ratio)) > 0.02;
+}
+
+export function smoothMotionOn(mode: Settings["smoothMotion"], displayFps: number, videoFps: number): boolean {
+  return mode === "on" || (mode === "auto" && judders(displayFps, videoFps));
+}
 
 const initial = (settings: Settings): PlayerState => ({
   active: false, item: null, queue: [], index: 0, loading: false, error: null, paused: false, buffering: false, bufferingPercent: 0,
@@ -148,6 +164,17 @@ export class PlayerController {
 
   private getApi: () => Jellyfin | null;
   private getSettings: () => Settings;
+  // Smooth motion: on when the setting says so, or (automatic) when this video judders on this display.
+  private displayFps = 0;
+  private videoFps = 0;
+  private smooth = false;
+  private get wantSmooth() { return smoothMotionOn(this.getSettings().smoothMotion, this.displayFps, this.videoFps); }
+  private async applyMotion() {
+    const want = this.wantSmooth;
+    if (want === this.smooth || !this.started) return;
+    this.smooth = want;
+    for (const [k, v] of Object.entries(motionOptions(want))) await this.engine.set(k, v).catch(() => {});
+  }
   constructor(getApi: () => Jellyfin | null, getSettings: () => Settings) {
     this.getApi = getApi;
     this.getSettings = getSettings;
@@ -503,6 +530,8 @@ export class PlayerController {
       case "video-aspect-override": this.patch({ aspect: value ?? "-1" }); break;
       case "video-zoom": this.patch({ zoom: num(value) }); break;
       case "hwdec-current": this.patch({ hwdec: value ?? "" }); break;
+      case "display-fps": this.displayFps = num(value); void this.applyMotion(); break;
+      case "container-fps": this.videoFps = num(value); void this.applyMotion(); break;
       case "current-tracks/video/codec": this.patch({ videoCodec: value ?? "" }); break;
       case "track-list": {
         let tracks: MpvTrack[] = [];
@@ -990,7 +1019,7 @@ export class PlayerController {
       "video-params/primaries", "video-params/gamma", "video-params/sig-peak", "video-out-params/w", "video-out-params/h",
       "container-fps", "estimated-vf-fps", "display-fps", "video-bitrate", "audio-bitrate", "current-tracks/audio/codec", "current-tracks/audio/decoder-desc", "audio-params/samplerate",
       "audio-params/channel-count", "audio-params/hr-channels", "current-ao", "current-vo", "frame-drop-count", "decoder-frame-drop-count",
-      "vo-delayed-frame-count", "demuxer-cache-duration", "cache-speed", "file-format", "file-size", "avsync", "mpv-version", "ffmpeg-version",
+      "vo-delayed-frame-count", "interpolation", "video-sync", "mistimed-frame-count", "demuxer-cache-duration", "cache-speed", "file-format", "file-size", "avsync", "mpv-version", "ffmpeg-version",
     ];
     const out: Record<string, string> = {};
     await Promise.all(names.map(async (n) => {
@@ -1028,7 +1057,8 @@ export class PlayerController {
   /** Settings that apply live (quality scalers, hwdec, subtitle style...). */
   async applySettings(s: Settings) {
     if (!this.started) return;
-    for (const [k, v] of Object.entries(liveOptions(s))) await this.engine.set(k, v).catch(() => {});
+    this.smooth = this.wantSmooth;
+    for (const [k, v] of Object.entries(liveOptions(s, this.smooth))) await this.engine.set(k, v).catch(() => {});
   }
 
   private fail(e: unknown) {
@@ -1141,8 +1171,18 @@ export function mpvOptions(s: Settings): Record<string, string> {
   };
 }
 
+/** Smooth motion: frames timed to the display's refreshes (display-resample: the video runs at most
+ *  a hair faster or slower, with the audio resampled to match) and, where a frame's display time
+ *  falls between refreshes, blended into the next only for that one refresh (tscale=oversample, mpv's
+ *  "smoothmotion": no soap-opera effect, no blur). Off: frames follow the audio clock as they are. */
+export function motionOptions(on: boolean): Record<string, string> {
+  return on
+    ? { "video-sync": "display-resample", interpolation: "yes", tscale: "oversample" }
+    : { "video-sync": "audio", interpolation: "no" };
+}
+
 /** Options that can change while playing. */
-export function liveOptions(s: Settings): Record<string, string> {
+export function liveOptions(s: Settings, smooth = s.smoothMotion === "on"): Record<string, string> {
   const st = s.subtitleStyle;
   const hq = s.highQuality;
   const o: Record<string, string> = {
@@ -1164,8 +1204,7 @@ export function liveOptions(s: Settings): Record<string, string> {
     "tone-mapping": s.toneMapping,
     "hdr-compute-peak": s.hdrPeakDetect ? "yes" : "no",
     "target-colorspace-hint": "yes",
-    interpolation: s.interpolation ? "yes" : "no",
-    "video-sync": s.interpolation ? "display-resample" : "audio",
+    ...motionOptions(smooth),
     "sub-font": st.font,
     "sub-font-size": String(st.fontSize),
     "sub-bold": st.bold ? "yes" : "no",
