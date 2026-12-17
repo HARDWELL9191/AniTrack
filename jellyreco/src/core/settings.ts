@@ -48,8 +48,8 @@ export interface Settings {
   hdrPeakDetect: boolean;
   /** Windows: present video with DXGI's flip model, which lets Windows hand fullscreen video straight
    *  to the display (HDR passthrough), but also lets FreeSync / G-Sync take over once nothing covers
-   *  the video, and films then stutter. Off: classic (bitblt) presentation, composited at the
-   *  display's steady refresh rate. */
+   *  the video, and films then stutter (turn FreeSync off for JellyReco in the driver). Off: classic
+   *  (bitblt) presentation, composited at the display's steady refresh rate (no HDR passthrough). */
   videoFlipModel: boolean;
   videoFit: VideoFit;
   /** Smooth motion (mpv interpolation): "auto" turns it on when the display's refresh rate isn't a
@@ -150,7 +150,7 @@ export const DEFAULT_SETTINGS: Settings = {
   upscaler: "ewa_lanczossharp",
   deband: true,
   toneMapping: "auto",
-  videoFlipModel: false,
+  videoFlipModel: true,
   hdrPeakDetect: true,
   videoFit: "contain",
   smoothMotion: "auto",

@@ -326,7 +326,7 @@ function PlayerSettings() {
             <option value="auto">Automatic</option><option value="on">Always</option><option value="off">Off</option>
           </Select></div>
         {document.documentElement.classList.contains("platform-windows") && (
-          <Toggle label="HDR output and FreeSync for video" detail="Lets Windows send full-screen video straight to the display, needed for HDR passthrough. With FreeSync or G-Sync on, films then stutter once the controls hide, so it's off by default." checked={s.videoFlipModel} onChange={(v) => set("videoFlipModel", v)} />
+          <Toggle label="HDR output and FreeSync for video" detail="Sends full-screen video straight to the display, needed for HDR passthrough. With FreeSync or G-Sync on for JellyReco, films stutter once the controls hide: turn it off for JellyReco in your driver (or turn this off)." checked={s.videoFlipModel} onChange={(v) => set("videoFlipModel", v)} />
         )}
         <div className="toggle-row"><span>HDR tone mapping</span>
           <Select value={s.toneMapping} onChange={(e) => set("toneMapping", e.target.value as Settings["toneMapping"])}>
