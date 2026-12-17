@@ -2,7 +2,7 @@
 // (mpv), subtitles, For You, devices & servers, and about. Everything except a few per-PC options
 // is saved to your Jellyfin account, so a new PC picks it up.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Select } from "./select";
 import { getEmbedder, type EngineStatus } from "../core/ai";
 import { APP_VERSION } from "../core/api";
@@ -32,14 +32,17 @@ const SECTIONS: { id: Section; label: string; icon: string }[] = [
 
 export function SettingsPage() {
   const [section, setSection] = useState<Section>("account");
+  const body = useRef<HTMLDivElement>(null);
+  // A new section starts at its top.
+  useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [section]);
   return (
-    <div className="page">
+    <div className="page settings-page">
       <PageHeader title="Settings" />
       <div className="settings-layout">
         <nav className="settings-nav">
           {SECTIONS.map((s) => <button key={s.id} className={`nav-item ${s.id === section ? "on" : ""}`} onClick={() => setSection(s.id)}><Icon name={s.icon} size={18} /> {s.label}</button>)}
         </nav>
-        <div className="settings-body">
+        <div className="settings-body" ref={body}>
           {section === "account" && <AccountSettings />}
           {section === "display" && <DisplaySettings />}
           {section === "home" && <HomeSettings />}
