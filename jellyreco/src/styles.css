@@ -676,10 +676,12 @@ html.video-mode, html.video-mode body { background: transparent !important; back
 .player-surface { position: absolute; inset: 0; }
 .player-dim { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.35s;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.42), transparent 22%, transparent 58%, rgba(0, 0, 0, 0.62)); }
-.controls-off .player-dim { opacity: 0; }
+/* Once faded, the controls leave the page entirely (visibility after the fade), so nothing over the
+   video is drawn or updated while you watch. */
+.controls-off .player-dim { opacity: 0; visibility: hidden; transition: opacity 0.35s, visibility 0s 0.35s; }
 .player-top, .player-dock { transition: opacity 0.3s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.controls-off .player-top { opacity: 0; transform: translateY(-8px); pointer-events: none; }
-.controls-off .player-dock { opacity: 0; transform: translateY(10px); pointer-events: none; }
+.controls-off .player-top { opacity: 0; transform: translateY(-8px); pointer-events: none; visibility: hidden; transition: opacity 0.3s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.3s; }
+.controls-off .player-dock { opacity: 0; transform: translateY(10px); pointer-events: none; visibility: hidden; transition: opacity 0.3s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.3s; }
 
 /* Clear glass used by every player control */
 .player .lg { background: var(--vg-fill); box-shadow: var(--lg-rim-dark), 0 10px 30px rgba(0, 0, 0, 0.28); backdrop-filter: blur(20px) saturate(180%); }
@@ -1287,3 +1289,8 @@ html.platform-linux.video-mode .player :is(button, [role="button"], .pd-button, 
 .grid.compact .card-title-link { font-size: 12px; }
 .card-sub-link { cursor: pointer; }
 .update-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* No backdrop blur anywhere over the video: the video is drawn by mpv in its own window under the
+   page, so the page can't see it and the blur had nothing to blur, but the GPU still ran it on every
+   frame (165 a second while the controls faded), competing with the video's own frames. */
+.player, .player * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
