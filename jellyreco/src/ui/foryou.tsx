@@ -431,8 +431,9 @@ export function TitleCard({ t, match, onClick, width = 140, highlighted, notOnSe
         {notOnServer && <div className="card-badge-tr glass-icon" title="Not on your server yet"><Icon name="cloudDown" size={16} strokeWidth={2.1} /></div>}
         {menu && <span className="card-more" role="button" aria-label="More" onClick={menu}><Icon name="more" size={18} /></span>}
       </button>
-      <div className="card-title">{t.title}</div>
-      {t.year && <div className="card-sub">{t.year}</div>}
+      {/* The name opens its details (the cover may pick it instead, as in More picks). */}
+      <button className="card-title card-title-link" onClick={() => ui.openSheet({ kind: "tmdb", item: t })} title={t.title}>{t.title}</button>
+      {t.year && <div className="card-sub card-sub-link" onClick={() => ui.openSheet({ kind: "tmdb", item: t })}>{t.year}</div>}
     </div>
   );
 }
@@ -487,8 +488,8 @@ function AniMediaCard({ media, highlighted, onClick, width = 140 }: { media: Med
         {match != null && <div className="card-match"><MatchBubble value={match} /></div>}
         {status && <div className="card-badge-tr glass-icon" title={status.label}><Icon name={status.icon} size={15} /></div>}
       </button>
-      <div className="card-title">{ani.titleOf(media)}</div>
-      <ScoreBadge score={media.averageScore} />
+      <button className="card-title card-title-link" onClick={() => ui.openSheet({ kind: "tmdb", item: ani.title(media) })} title={ani.titleOf(media)}>{ani.titleOf(media)}</button>
+      <div className="card-sub-link" onClick={() => ui.openSheet({ kind: "tmdb", item: ani.title(media) })}><ScoreBadge score={media.averageScore} /></div>
     </div>
   );
 }
