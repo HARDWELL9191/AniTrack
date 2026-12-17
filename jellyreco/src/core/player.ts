@@ -1214,6 +1214,11 @@ export function liveOptions(s: Settings, smooth = s.smoothMotion === "on"): Reco
     "tone-mapping": s.toneMapping,
     "hdr-compute-peak": s.hdrPeakDetect ? "yes" : "no",
     "target-colorspace-hint": "yes",
+    // Bitblt unless asked: with the flip model, once the controls hide and nothing covers the video,
+    // Windows promotes it to independent flip and FreeSync / G-Sync drive the display from the
+    // player's presents (the refresh rate wanders and films stutter until the player restarts).
+    // mpv recreates its output when this changes. (Linux: ignored.)
+    "d3d11-flip": s.videoFlipModel ? "yes" : "no",
     ...motionOptions(smooth),
     "sub-font": st.font,
     "sub-font-size": String(st.fontSize),
