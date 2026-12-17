@@ -780,6 +780,9 @@ function Stats({ st }: { st: PlayerState }) {
       const cadence = Number.isFinite(per) && per > 0 ? `${per.toFixed(2)} refreshes per frame` : "";
       return [s["interpolation"] === "yes" ? `smooth (${s["video-sync"] ?? "?"})` : `as is (${s["video-sync"] ?? "?"})`, cadence, s["mistimed-frame-count"] ? `${s["mistimed-frame-count"]} mistimed` : ""].filter(Boolean).join(" · ");
     })()],
+    // How regularly frames actually reach the screen: measured refresh rate vs. the display's rated
+    // one, and the spread of the present intervals (a steady screen has jitter near 0).
+    ["Presentation", `${num(s["estimated-display-fps"]).toFixed(2)} Hz measured · jitter ${s["vsync-jitter"] ? num(s["vsync-jitter"]).toFixed(3) : "—"} · ${s["current-gpu-context"] ?? "?"}${s["d3d11-flip"] ? ` · flip ${s["d3d11-flip"]}` : ""}`],
     ["Dropped", `${s["frame-drop-count"] ?? 0} output · ${s["decoder-frame-drop-count"] ?? 0} decoder · ${s["vo-delayed-frame-count"] ?? 0} delayed`],
     ["A/V sync", s["avsync"] ? `${(num(s["avsync"]) * 1000).toFixed(1)} ms` : "—"],
     ["Video bitrate", bitrate(num(s["video-bitrate"]))],

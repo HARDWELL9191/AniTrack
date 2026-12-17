@@ -1019,7 +1019,7 @@ export class PlayerController {
       "video-params/primaries", "video-params/gamma", "video-params/sig-peak", "video-out-params/w", "video-out-params/h",
       "container-fps", "estimated-vf-fps", "display-fps", "video-bitrate", "audio-bitrate", "current-tracks/audio/codec", "current-tracks/audio/decoder-desc", "audio-params/samplerate",
       "audio-params/channel-count", "audio-params/hr-channels", "current-ao", "current-vo", "frame-drop-count", "decoder-frame-drop-count",
-      "vo-delayed-frame-count", "interpolation", "video-sync", "mistimed-frame-count", "demuxer-cache-duration", "cache-speed", "file-format", "file-size", "avsync", "mpv-version", "ffmpeg-version",
+      "vo-delayed-frame-count", "interpolation", "video-sync", "mistimed-frame-count", "estimated-display-fps", "vsync-jitter", "vsync-ratio", "display-names", "current-gpu-context", "d3d11-flip", "swapchain-depth", "demuxer-cache-duration", "cache-speed", "file-format", "file-size", "avsync", "mpv-version", "ffmpeg-version",
     ];
     const out: Record<string, string> = {};
     await Promise.all(names.map(async (n) => {
