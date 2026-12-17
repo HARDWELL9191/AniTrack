@@ -325,6 +325,9 @@ function PlayerSettings() {
           <Select value={s.smoothMotion} onChange={(e) => set("smoothMotion", e.target.value as Settings["smoothMotion"])}>
             <option value="auto">Automatic</option><option value="on">Always</option><option value="off">Off</option>
           </Select></div>
+        {document.documentElement.classList.contains("platform-windows") && (
+          <Toggle label="HDR output and FreeSync for video" detail="Lets Windows send full-screen video straight to the display, needed for HDR passthrough. With FreeSync or G-Sync on, films then stutter once the controls hide, so it's off by default." checked={s.videoFlipModel} onChange={(v) => set("videoFlipModel", v)} />
+        )}
         <div className="toggle-row"><span>HDR tone mapping</span>
           <Select value={s.toneMapping} onChange={(e) => set("toneMapping", e.target.value as Settings["toneMapping"])}>
             <option value="auto">Automatic</option><option value="bt.2390">BT.2390</option><option value="spline">Spline</option><option value="hable">Hable</option><option value="mobius">Mobius</option><option value="reinhard">Reinhard</option><option value="clip">Clip</option>
@@ -354,7 +357,7 @@ function PlayerSettings() {
           </div>
         </Field>
       </Group>
-      <button className="text-button" onClick={() => model.updateSettings({ ...pick(DEFAULT_SETTINGS, ["hwdec", "highQuality", "upscaler", "deband", "smoothMotion", "toneMapping", "hdrPeakDetect", "videoFit", "audioPassthrough", "audioChannels", "audioNormalize", "volumeBoostMax", "defaultSpeed", "cacheSeconds"]) })}>
+      <button className="text-button" onClick={() => model.updateSettings({ ...pick(DEFAULT_SETTINGS, ["hwdec", "highQuality", "upscaler", "deband", "smoothMotion", "videoFlipModel", "toneMapping", "hdrPeakDetect", "videoFit", "audioPassthrough", "audioChannels", "audioNormalize", "volumeBoostMax", "defaultSpeed", "cacheSeconds"]) })}>
         <Icon name="undo" size={15} /> Reset player settings
       </button>
     </>

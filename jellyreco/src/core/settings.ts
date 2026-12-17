@@ -46,6 +46,11 @@ export interface Settings {
   deband: boolean;
   toneMapping: ToneMapping;
   hdrPeakDetect: boolean;
+  /** Windows: present video with DXGI's flip model, which lets Windows hand fullscreen video straight
+   *  to the display (HDR passthrough), but also lets FreeSync / G-Sync take over once nothing covers
+   *  the video, and films then stutter. Off: classic (bitblt) presentation, composited at the
+   *  display's steady refresh rate. */
+  videoFlipModel: boolean;
   videoFit: VideoFit;
   /** Smooth motion (mpv interpolation): "auto" turns it on when the display's refresh rate isn't a
    *  whole multiple of the video's frame rate (24 fps on 60 / 165 Hz), where frames would otherwise
@@ -145,6 +150,7 @@ export const DEFAULT_SETTINGS: Settings = {
   upscaler: "ewa_lanczossharp",
   deband: true,
   toneMapping: "auto",
+  videoFlipModel: false,
   hdrPeakDetect: true,
   videoFit: "contain",
   smoothMotion: "auto",
@@ -195,7 +201,7 @@ export const DEFAULT_SETTINGS: Settings = {
 const KEY = "settings-v1";
 
 /** Settings that belong to this PC, not your account: they never sync through the server. */
-export const DEVICE_KEYS: (keyof Settings)[] = ["audioDevice", "screenshotFolder", "hwdec", "startFullscreen"];
+export const DEVICE_KEYS: (keyof Settings)[] = ["audioDevice", "screenshotFolder", "hwdec", "startFullscreen", "videoFlipModel"];
 
 /** Your synced settings (everything but the per-device ones and the TMDB key, which has its own slot). */
 export function syncedPart(s: Settings): Record<string, unknown> {
