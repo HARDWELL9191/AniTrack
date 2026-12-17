@@ -195,8 +195,9 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
         )}
         <span className="card-more" role="button" aria-label="More" onClick={onMenu}><Icon name="more" size={18} /></span>
       </button>
-      <div className="card-title">{itemTitle(item)}</div>
-      {(subtitle ?? itemSubtitle(item)) && <div className="card-sub">{subtitle ?? itemSubtitle(item)}</div>}
+      {/* The name always opens the details page (the cover may play, e.g. in Continue watching). */}
+      <button className="card-title card-title-link" onClick={() => navigate(routeFor(item))} title={itemTitle(item)}>{itemTitle(item)}</button>
+      {(subtitle ?? itemSubtitle(item)) && <div className="card-sub card-sub-link" onClick={() => navigate(routeFor(item))}>{subtitle ?? itemSubtitle(item)}</div>}
     </div>
   );
 }
@@ -275,9 +276,20 @@ export function Shelf({ title, action, children, icon, subtitle }: { title: Reac
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => { ro.disconnect(); cancelAnimationFrame(frame.current); frame.current = 0; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The arrows page by most of a row and land on a card's left edge (the row has no scroll
+  // snapping: snapping re-aligned the row after you let go of the scrollbar, so it jumped).
   const move = (dir: number) => {
     const el = scroller.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: "smooth" });
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    const target = Math.min(max, Math.max(0, el.scrollLeft + dir * el.clientWidth * 0.85));
+    const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+    const starts = [...el.children].map((c) => (c as HTMLElement).offsetLeft - el.offsetLeft - pad);
+    // The last card start at or before the target (forward), or at or after it (back).
+    const aligned = dir > 0
+      ? Math.max(el.scrollLeft + 1, ...starts.filter((x) => x <= target))
+      : Math.min(el.scrollLeft - 1, ...starts.filter((x) => x >= target));
+    el.scrollTo({ left: target >= max ? max : Math.min(max, Math.max(0, aligned)), behavior: "smooth" });
   };
   // Dragging the thumb: the row follows the pointer 1:1 (no smooth scrolling or snapping meanwhile).
   const drag = (e: RPointerEvent<HTMLDivElement>) => {
@@ -291,7 +303,7 @@ export function Shelf({ title, action, children, icon, subtitle }: { title: Reac
     el.classList.add("dragging");
     const onMove = (ev: PointerEvent) => { el.scrollLeft = startLeft + (ev.clientX - startX) * ratio; };
     const onUp = () => {
-      el.classList.remove("dragging");
+      el.classList.remove("dragging"); // (smooth scrolling back on; the row stays where you let go)
       t.removeEventListener("pointermove", onMove);
       t.removeEventListener("pointerup", onUp);
       t.removeEventListener("pointercancel", onUp);

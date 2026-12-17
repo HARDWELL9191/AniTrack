@@ -230,8 +230,7 @@ img { display: block; }
 .shelf-head h2 { font-size: 19px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .shelf-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .shelf-actions .link-button { margin-right: 6px; }
-.shelf-row { display: flex; gap: 18px; overflow-x: auto; overflow-y: visible; padding: 10px 10px 14px; margin: -10px -10px 0; scroll-snap-type: x proximity; scrollbar-width: thin; }
-.shelf-row > * { scroll-snap-align: start; }
+.shelf-row { display: flex; gap: 18px; overflow-x: auto; overflow-y: visible; padding: 10px 10px 14px; margin: -10px -10px 0; scrollbar-width: thin; }
 .shelf-spinner { width: 128px; display: grid; place-items: center; }
 
 /* Rows (lists) */
@@ -1219,7 +1218,7 @@ html.platform-linux .mono { font-family: "JetBrains Mono", "Cascadia Mono", "Dej
    thumb you can drag; clicking the track pages the row. The row snaps to cards measured from its
    padding (scroll-padding), so snapping never pushes the first card under the row's left edge. */
 .shelf-row { scroll-padding-inline: 10px; }
-.shelf-row.dragging { scroll-snap-type: none; scroll-behavior: auto; }
+.shelf-row.dragging { scroll-behavior: auto; }
 .shelf-scrollbar { position: relative; height: 16px; margin: -12px 0 0; cursor: pointer; touch-action: none; }
 .shelf-scrollbar.off { display: none; }
 .shelf-scrollbar::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 6px; transform: translateY(-50%); border-radius: 999px;
@@ -1280,3 +1279,10 @@ html.platform-linux.video-mode .player :is(button, [role="button"], .pd-button, 
 .list-row:hover .list-row-more, .list-row:focus-within .list-row-more { opacity: 1; }
 .category-sheet { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; max-height: 60vh; overflow-y: auto; }
 .category-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 4px 6px; }
+
+/* A card's name is a link to its details page. */
+.card-title-link { border: 0; padding: 0; margin: 0; background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 650; text-align: left; cursor: pointer; width: 100%; }
+.card-title-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.card-title-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.grid.compact .card-title-link { font-size: 12px; }
+.card-sub-link { cursor: pointer; }
