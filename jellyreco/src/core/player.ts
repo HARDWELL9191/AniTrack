@@ -169,6 +169,16 @@ export class PlayerController {
   private videoFps = 0;
   private smooth = false;
   private get wantSmooth() { return smoothMotionOn(this.getSettings().smoothMotion, this.displayFps, this.videoFps); }
+  /** Asks mpv for the display's and the video's frame rates. mpv announces the display's rate once,
+   *  when its video output starts with the player (before the page listens) and again only if it
+   *  changes (another monitor), so waiting for that announcement left Automatic seeing 0 Hz and off. */
+  private async readMotionRates() {
+    const get = async (n: string) => Number(await this.engine.get(n).catch(() => null)) || 0;
+    const [display, container, estimated] = await Promise.all([get("display-fps"), get("container-fps"), get("estimated-vf-fps")]);
+    if (display > 0) this.displayFps = display;
+    if (container > 0 || estimated > 0) this.videoFps = container || estimated;
+    await this.applyMotion();
+  }
   private async applyMotion() {
     const want = this.wantSmooth;
     if (want === this.smooth || !this.started) return;
@@ -493,8 +503,8 @@ export class PlayerController {
   private onEngine(e: EngineEvent) {
     switch (e.type) {
       case "property": this.onProperty(e.name, e.value); break;
-      case "file-loaded": void this.onFileLoaded(); break;
-      case "playback-restart": this.patch({ loading: false, buffering: false }); this.sync?.ready(); break;
+      case "file-loaded": void this.onFileLoaded(); void this.readMotionRates(); break;
+      case "playback-restart": this.patch({ loading: false, buffering: false }); this.sync?.ready(); void this.readMotionRates(); break;
       case "end-file": void this.onEndFile(e.reason, e.error); break;
       case "shutdown": this.started = false; break;
       default: break;
