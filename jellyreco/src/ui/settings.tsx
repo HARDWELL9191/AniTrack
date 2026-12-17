@@ -7,6 +7,7 @@ import { Select } from "./select";
 import { getEmbedder, type EngineStatus } from "../core/ai";
 import { APP_VERSION } from "../core/api";
 import { getEngine } from "../core/engine";
+import { availableUpdate, checkForUpdate, installUpdate, updatesSupported } from "../core/updater";
 import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, type HomeSection, type SegmentAction, type Settings } from "../core/settings";
 import type { Culture, UserConfiguration } from "../core/types";
 import { Range, Cover, Field, Group, PageHeader, Segmented, Toggle, useAction, useLoad } from "./components";
@@ -478,6 +479,7 @@ function About() {
     <Group title="About JellyReco">
       <div className="kv">
         <div className="kv-item"><span>Version</span><strong>{APP_VERSION}</strong></div>
+        {updatesSupported() && <UpdateRow />}
         <div className="kv-item"><span>Server</span><strong>{model.server?.name} · Jellyfin {model.server?.version}</strong></div>
         <div className="kv-item"><span>Address</span><strong>{model.server?.url}</strong></div>
         <div className="kv-item"><span>Player engine</span><strong>{engine}</strong></div>
@@ -502,4 +504,38 @@ function graphicsInfo(): string {
   } catch {
     return "Unknown";
   }
+}
+
+/** Settings › About: check for a newer JellyReco, then download, install and restart. */
+function UpdateRow() {
+  const model = useModel();
+  const [state, setState] = useState<"idle" | "checking" | "current" | "found" | "installing" | "failed">(availableUpdate() ? "found" : "idle");
+  const [progress, setProgress] = useState<number | null>(null);
+  const update = availableUpdate();
+  const check = async () => {
+    setState("checking");
+    try { setState((await checkForUpdate()) ? "found" : "current"); }
+    catch (e) { setState("failed"); model.fail(e, "Checking for updates"); }
+  };
+  const install = async () => {
+    if (!update) return;
+    setState("installing");
+    try { await installUpdate(update, setProgress); }
+    catch (e) { setState("failed"); model.fail(e, "Update"); }
+  };
+  return (
+    <div className="kv-item">
+      <span>Updates</span>
+      <strong className="update-row">
+        {state === "found" && update ? <>
+          <span>JellyReco {update.version} is out</span>
+          <button className="glass-button prominent" onClick={() => void install()}><Icon name="download" size={15} /> Update and restart</button>
+        </> : state === "installing" ? <span>Updating{progress != null ? ` · ${Math.round(progress * 100)}%` : "…"} (JellyReco restarts by itself)</span>
+          : <>
+            <span>{state === "checking" ? "Checking…" : state === "current" ? "You have the latest version" : state === "failed" ? "Couldn't check" : "Installs new versions from GitHub"}</span>
+            <button className="glass-button" disabled={state === "checking"} onClick={() => void check()}>Check for updates</button>
+          </>}
+      </strong>
+    </div>
+  );
 }

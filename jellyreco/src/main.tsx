@@ -167,3 +167,19 @@ createRoot(document.getElementById("root")!).render(
 );
 
 void model.bootstrap();
+
+// Windows: a newer JellyReco on GitHub? Shortly after start (and every 6 hours while it runs).
+{
+  const look = () => void import("./core/updater").then(async ({ checkForUpdate, installUpdate, updatesSupported }) => {
+    if (!updatesSupported()) return;
+    const update = await checkForUpdate();
+    if (!update) return;
+    model.notify();
+    model.toast(`JellyReco ${update.version} is out`, "info", {
+      label: "Update",
+      run: () => { model.toast(`Downloading JellyReco ${update.version}…`); void installUpdate(update).catch((e) => model.fail(e, "Update")); },
+    });
+  }).catch((e) => console.warn("update check:", e));
+  setTimeout(look, 8_000);
+  setInterval(look, 6 * 3600_000);
+}
