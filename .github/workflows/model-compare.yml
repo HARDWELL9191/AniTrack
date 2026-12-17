@@ -1,0 +1,17 @@
+name: AI model comparison (no app build)
+on:
+  push:
+    branches: [model-compare]
+    paths: ["compare/**", ".github/workflows/model-compare.yml"]
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch && pip install "sentence-transformers>=5" "transformers>=4.56" onnxruntime huggingface_hub numpy
+      - name: Compare
+        working-directory: compare
+        run: python model_compare.py
