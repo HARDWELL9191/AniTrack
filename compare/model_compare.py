@@ -5,7 +5,7 @@ anime. Each show's text is built exactly like the app (title. genres. top 8 tags
 of synopsis), cut to 128 tokens like the app. Each model ranks every show's neighbours; we score
 how high the recommended shows land. Also: CPU speed per show and model size.
 """
-import json, math, os, random, re, statistics, sys, time, urllib.request
+import json, math, os, re, statistics, time, urllib.error, urllib.request
 
 import numpy as np
 
@@ -16,11 +16,15 @@ POOL_PAGES = 6  # 50 per page
 def anilist(query, variables):
     for attempt in range(6):
         req = urllib.request.Request("https://graphql.anilist.co", data=json.dumps({"query": query, "variables": variables}).encode(),
-                                     headers={"Content-Type": "application/json", "Accept": "application/json"})
+                                     headers={"Content-Type": "application/json", "Accept": "application/json",
+                                              "User-Agent": "JellyReco-model-compare/1.0 (+https://github.com/HARDWELL9191/AniTrack)"})
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)["data"]
-        except Exception as e:  # rate limit: wait and retry
+        except urllib.error.HTTPError as e:  # rate limit: wait and retry
+            print("AniList retry", attempt, e, e.read()[:300], flush=True)
+            time.sleep(20)
+        except Exception as e:
             print("AniList retry", attempt, e, flush=True)
             time.sleep(20)
     raise SystemExit("AniList unreachable")
