@@ -183,6 +183,18 @@ jobs:
           python -I ../tools/ai_check.py target/${{ matrix.target }}/release/examples/embed_check.exe resources/ai "$env:RUNNER_TEMP/ai-check"
           if ($LASTEXITCODE -ne 0) { throw "AI check failed" }
 
+      # The app itself starts and draws its page, comes back when its web view is killed, and doesn't
+      # restart forever (a crashed web view once left the window see-through).
+      - name: Start-up and web view crash check
+        run: ./tools/webview_crash_check.ps1 (Resolve-Path src-tauri/target/${{ matrix.target }}/release/jellyreco.exe) "$env:RUNNER_TEMP/webview-check"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: JellyReco-webview-check-${{ matrix.arch }}
+          path: ${{ runner.temp }}/webview-check
+          if-no-files-found: ignore
+
       - name: Collect the .exe
         run: |
           # Exactly this build's installer (its name carries the version), and the app inside it must
@@ -347,7 +359,28 @@ jobs:
           sleep 25
           import -window root "$RUNNER_TEMP/startup.png" || true
           if ! kill -0 $pid 2>/dev/null; then tail -60 "$RUNNER_TEMP/app.log"; echo "::error::The app exited during start-up"; exit 1; fi
-          kill $pid || true
+          # WebKit's page process is killed: the app must notice and start again with its page.
+          # (The log file is the app's own; app.log is what it prints.)
+          applog="$HOME/.local/share/com.tim.jellyreco/logs/jellyreco.log"
+          cp "$RUNNER_TEMP/app.log" "$RUNNER_TEMP/app-first.log"
+          before=$(grep -c "page loaded" "$applog" || true)
+          [ "${before:-0}" -ge 1 ] || { cat "$applog"; echo "::error::The app's log has no loaded page"; exit 1; }
+          pkill -9 -f WebKitWebProcess || { echo "::error::No WebKit page process found"; exit 1; }
+          back=no
+          for _ in $(seq 60); do
+            sleep 1
+            if grep -q "restarting JellyReco" "$applog" && [ "$(grep -c "page loaded" "$applog")" -gt "$before" ]; then back=yes; break; fi
+          done
+          sleep 3
+          cat "$applog"
+          import -window root "$RUNNER_TEMP/after-crash.png" || true
+          cp "$applog" "$RUNNER_TEMP/jellyreco.log"
+          [ "$back" = yes ] && pgrep -f WebKitWebProcess > /dev/null || { tail -60 "$RUNNER_TEMP/app.log"; echo "::error::The app didn't come back after its web view was killed"; exit 1; }
+          echo "::notice::The app comes back after its web view dies"
+          kill $pid 2>/dev/null || true
+          pkill -x jellyreco || true
+          # The checks below are about the first start.
+          cp "$RUNNER_TEMP/app-first.log" "$RUNNER_TEMP/app.log"
           grep "\[video\]" "$RUNNER_TEMP/app.log" | head -5 || true
           grep -E "VO: \[libmpv\]|first video frame" "$RUNNER_TEMP/app.log" | head -3 || true
           { grep -q "VO: \[libmpv\]" "$RUNNER_TEMP/app.log" && grep -q "first video frame after restart shown" "$RUNNER_TEMP/app.log" && grep -q "\[video\] frame 4" "$RUNNER_TEMP/app.log"; } || { tail -60 "$RUNNER_TEMP/app.log"; echo "::error::mpv didn't draw video in the app (Slovenian locale)"; exit 1; }
@@ -377,6 +410,8 @@ jobs:
             ${{ runner.temp }}/mpv-report.json
             ${{ runner.temp }}/startup.png
             ${{ runner.temp }}/app.log
+            ${{ runner.temp }}/jellyreco.log
+            ${{ runner.temp }}/after-crash.png
           if-no-files-found: ignore
 
   # All builds passed: one release with all three files, so the platforms never drift apart.

@@ -34,6 +34,9 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "
 tauri-plugin-single-instance = { version = "2.5" }
 
 [target.'cfg(windows)'.dependencies]
+# Noticing when WebView2's process dies (recovery.rs); the same versions wry uses.
+webview2-com = "0.39"
+windows-core = "0.62"
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
@@ -48,6 +51,8 @@ windows-sys = { version = "0.61", features = [
 [target.'cfg(target_os = "linux")'.dependencies]
 # Video under the page: a GTK GL area (mpv's render API) beneath the transparent WebView.
 gtk = "0.18"
+# Noticing when WebKit's page process dies (recovery.rs); the same version wry uses.
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 # Sign-ins in the desktop keyring; battery saver from power-profiles-daemon.
 secret-service = { version = "5.2", features = ["rt-tokio-crypto-rust"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }

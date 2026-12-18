@@ -3,7 +3,9 @@
 
 pub mod ai;
 pub mod mpv;
+mod applog;
 mod keep_awake;
+mod recovery;
 mod secure;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -384,7 +386,28 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        // The log shows whether the page came up (start-up problems were invisible on Windows).
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main" && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                let url = payload.url();
+                applog::line(&format!("page loaded: {}://{}", url.scheme(), url.host_str().unwrap_or_default()));
+            }
+        })
         .setup(|app| {
+            if let Ok(dir) = app.path().app_log_dir() {
+                applog::init(&dir);
+            }
+            applog::line(&format!(
+                "JellyReco {} on {} {}, web view {}",
+                app.package_info().version,
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                tauri::webview_version().unwrap_or_else(|e| format!("unknown ({e})"))
+            ));
+            // The window is transparent: a web view that dies would leave it empty.
+            if let Some(w) = app.get_webview_window("main") {
+                recovery::watch(&w);
+            }
             // Linux: the GL area for the video goes under the WebView.
             #[cfg(target_os = "linux")]
             if let Some(w) = app.get_webview_window("main") {
