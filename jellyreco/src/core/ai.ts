@@ -3,6 +3,7 @@
 // GPU, then the CPU. This file is the TypeScript side: what to embed and the vector math.
 
 import { numericId } from "./api";
+import type { AiHardware } from "./settings";
 import type { Item } from "./types";
 
 export interface EngineStatus {
@@ -17,6 +18,20 @@ export interface Embedder {
   cached(ids: number[]): Promise<Map<number, Float32Array>>;
   /** Vectors for these shows, embedding the missing ones. */
   vectors(items: { id: number; text: string }[]): Promise<Map<number, Float32Array>>;
+  /** The NPU and graphics card this PC has for the model (the app only offers what's there). */
+  available?(): Promise<AiAvailable>;
+  /** Settings › For You › AI hardware; takes effect the next time the model runs. */
+  setHardware?(hardware: AiHardware): Promise<void>;
+  /** Starts the model now and says which hardware it's on. */
+  start?(): Promise<EngineStatus>;
+}
+
+export interface AiAvailable {
+  /** "Intel NPU" or "Snapdragon NPU". */
+  npu: string | null;
+  /** The graphics card, e.g. "AMD Radeon". */
+  gpu: string | null;
+  error: string | null;
 }
 
 class NoEmbedder implements Embedder {

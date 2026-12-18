@@ -82,6 +82,27 @@ fn ai_status(state: tauri::State<'_, AppState>) -> ai::Status {
     state.ai.status()
 }
 
+/// The NPU and GPU this PC has for the model (Settings only offers what's there).
+#[tauri::command]
+async fn ai_available(state: tauri::State<'_, AppState>) -> Result<ai::Available, String> {
+    let engine = state.ai.clone();
+    tauri::async_runtime::spawn_blocking(move || engine.available()).await.map_err(|e| e.to_string())
+}
+
+/// Settings › For You › AI hardware. A change takes effect the next time the model runs.
+#[tauri::command]
+async fn ai_set_hardware(hardware: ai::Hardware, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let engine = state.ai.clone();
+    tauri::async_runtime::spawn_blocking(move || engine.set_hardware(hardware)).await.map_err(|e| e.to_string())
+}
+
+/// Starts the model now, so Settings can show which hardware it's on.
+#[tauri::command]
+async fn ai_start(state: tauri::State<'_, AppState>) -> Result<ai::Status, String> {
+    let engine = state.ai.clone();
+    tauri::async_runtime::spawn_blocking(move || engine.start()).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn ai_cached(ids: Vec<i64>, state: tauri::State<'_, AppState>) -> HashMap<String, Vec<f32>> {
     keyed(state.ai.cached(&ids))
@@ -396,7 +417,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_cached, ai_vectors, accounts_load,
+            mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
             accounts_save, power_saver, device_name, platform, launch_file, set_app_icon, write_text_file, read_file_base64, anilist_login, keep_awake::keep_awake
         ])
         .run(tauri::generate_context!())

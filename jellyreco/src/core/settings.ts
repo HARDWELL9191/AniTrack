@@ -7,6 +7,7 @@ import type { SegmentType } from "./types";
 export type SegmentAction = "none" | "ask" | "skipOnce" | "skip";
 export type AutoNext = "off" | "smart" | "always";
 export type VideoFit = "contain" | "cover" | "stretch";
+export type AiHardware = "auto" | "npu" | "gpu" | "cpu";
 export type SmoothMotion = "auto" | "on" | "off";
 export type Hwdec = "auto-safe" | "d3d11va" | "d3d11va-copy" | "vaapi" | "vaapi-copy" | "nvdec" | "nvdec-copy" | "vulkan" | "no";
 export type ToneMapping = "auto" | "bt.2390" | "spline" | "hable" | "mobius" | "reinhard" | "clip";
@@ -91,6 +92,8 @@ export interface Settings {
 
   // For You
   useOnDeviceAI: boolean;
+  /** Which hardware runs the on-device AI on this PC (Automatic: NPU, then graphics card, then processor). */
+  aiHardware: AiHardware;
   /** First dropdown: a library id, "all", or "" = the library named "Anime" (else all). */
   forYouLibrary: string;
   forYouCategory: string; // second dropdown: "" = all categories
@@ -186,6 +189,7 @@ export const DEFAULT_SETTINGS: Settings = {
   startFullscreen: false,
 
   useOnDeviceAI: true,
+  aiHardware: "auto",
   forYouLibrary: "",
   forYouCategory: "",
   forYouMinRating: 0,
@@ -201,7 +205,7 @@ export const DEFAULT_SETTINGS: Settings = {
 const KEY = "settings-v1";
 
 /** Settings that belong to this PC, not your account: they never sync through the server. */
-export const DEVICE_KEYS: (keyof Settings)[] = ["audioDevice", "screenshotFolder", "hwdec", "startFullscreen", "videoFlipModel"];
+export const DEVICE_KEYS: (keyof Settings)[] = ["audioDevice", "screenshotFolder", "hwdec", "startFullscreen", "videoFlipModel", "aiHardware"];
 
 /** Your synced settings (everything but the per-device ones and the TMDB key, which has its own slot). */
 export function syncedPart(s: Settings): Record<string, unknown> {
