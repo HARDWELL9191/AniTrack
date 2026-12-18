@@ -22,7 +22,7 @@ use ort::value::Tensor;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use store::VectorStore;
 use tokenizer::WordPiece;
 
@@ -44,6 +44,44 @@ pub struct Status {
     pub detail: String,
 }
 
+/// Which hardware runs the model (Settings › For You › AI hardware). Automatic: NPU, then GPU, then CPU.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Hardware {
+    Auto,
+    Npu,
+    Gpu,
+    Cpu,
+}
+
+/// What this PC has for the model, for the AI hardware menu (only what's really there is offered).
+#[derive(Clone, Serialize)]
+pub struct Available {
+    /// "Intel NPU" or "Snapdragon NPU".
+    pub npu: Option<String>,
+    /// The graphics card it would use, e.g. "AMD Radeon".
+    pub gpu: Option<String>,
+    /// ONNX Runtime couldn't start at all.
+    pub error: Option<String>,
+}
+
+enum NpuKind {
+    /// Snapdragon: Qualcomm's QNN plugin, with its HTP backend library.
+    Qnn { backend: PathBuf },
+    /// Intel Core Ultra: Intel's OpenVINO plugin.
+    OpenVino,
+}
+
+/// ONNX Runtime with its plugins registered, and the hardware they found. Made once: ONNX Runtime
+/// (through ort) allows a single environment per process, so a change of hardware reuses it.
+struct Runtime {
+    env: ort::environment::Environment,
+    npu: Option<(NpuKind, &'static str)>,
+    gpu: Option<String>,
+    /// Why an NPU or GPU wasn't found (shown when the CPU ends up running the model).
+    notes: Vec<String>,
+}
+
 pub struct Paths {
     /// Folder with ONNX Runtime and its plugins (QNN, OpenVINO in openvino/, WebGPU), model.onnx
     /// and vocab.txt.
@@ -63,6 +101,8 @@ struct Loaded {
 
 pub struct Engine {
     paths: Paths,
+    runtime: OnceLock<Result<Runtime, String>>,
+    hardware: Mutex<Hardware>,
     model: Mutex<Option<Result<Loaded, String>>>,
     status: Mutex<Status>,
     store: Mutex<VectorStore>,
@@ -85,6 +125,8 @@ impl Engine {
                 detail: if ready { "Ready (starts the first time it's needed)".into() } else { "Model files missing".into() },
             }),
             paths,
+            runtime: OnceLock::new(),
+            hardware: Mutex::new(Hardware::Auto),
             model: Mutex::new(None),
             store: Mutex::new(store),
         }
@@ -92,6 +134,69 @@ impl Engine {
 
     pub fn status(&self) -> Status {
         self.status.lock().unwrap().clone()
+    }
+
+    /// The NPU and GPU this PC has for the model (starts ONNX Runtime the first time).
+    pub fn available(&self) -> Available {
+        match self.runtime() {
+            Ok(rt) => Available { npu: rt.npu.as_ref().map(|(_, name)| name.to_string()), gpu: rt.gpu.clone(), error: None },
+            Err(e) => Available { npu: None, gpu: None, error: Some(e) },
+        }
+    }
+
+    /// Picks the hardware. A change drops the running model; the next use starts it on the new one.
+    pub fn set_hardware(&self, hardware: Hardware) {
+        {
+            let mut current = self.hardware.lock().unwrap();
+            if *current == hardware {
+                return;
+            }
+            *current = hardware;
+        }
+        let mut guard = self.model.lock().unwrap_or_else(|p| p.into_inner());
+        if guard.take().is_some() {
+            *self.status.lock().unwrap() = Status { backend: "cpu".into(), detail: "Ready (starts the first time it's needed)".into() };
+        }
+    }
+
+    /// Starts the model now (Settings shows which hardware it ended up on).
+    pub fn start(&self) -> Status {
+        // Only the side effect: the guard is released before reading the status.
+        let started = self.loaded();
+        drop(started);
+        self.status()
+    }
+
+    /// The running model, started on the chosen hardware if it isn't yet.
+    fn loaded(&self) -> Result<MutexGuard<'_, Option<Result<Loaded, String>>>, String> {
+        // Another call is starting the model or embedding: wait a while, but never forever (the
+        // app falls back to ranking without the AI and asks again later).
+        let started = std::time::Instant::now();
+        let mut guard = loop {
+            match self.model.try_lock() {
+                Ok(g) => break g,
+                Err(std::sync::TryLockError::Poisoned(p)) => break p.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => {
+                    if started.elapsed() > std::time::Duration::from_secs(30) {
+                        return Err("The on-device AI is busy (still starting). Try again in a moment.".into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+        };
+        if guard.is_none() {
+            let hardware = *self.hardware.lock().unwrap();
+            let first = if hardware == Hardware::Gpu { "Starting…" } else { "Starting (the first start prepares the model for the NPU)…" };
+            *self.status.lock().unwrap() = Status { backend: "cpu".into(), detail: first.into() };
+            let loaded = self.load(hardware);
+            let status = match &loaded {
+                Ok((_, s)) => s.clone(),
+                Err(e) => Status { backend: "off".into(), detail: format!("Couldn't start: {e}") },
+            };
+            *self.status.lock().unwrap() = status;
+            *guard = Some(loaded.map(|(l, _)| l));
+        }
+        Ok(guard)
     }
 
     pub fn cached(&self, ids: &[i64]) -> HashMap<i64, Vec<f32>> {
@@ -117,31 +222,7 @@ impl Engine {
         if missing.is_empty() {
             return Ok(result);
         }
-        // Another call is starting the model or embedding: wait a while, but never forever (the
-        // app falls back to ranking without the AI and asks again later).
-        let started = std::time::Instant::now();
-        let mut guard = loop {
-            match self.model.try_lock() {
-                Ok(g) => break g,
-                Err(std::sync::TryLockError::Poisoned(p)) => break p.into_inner(),
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    if started.elapsed() > std::time::Duration::from_secs(30) {
-                        return Err("The on-device AI is busy (still starting). Try again in a moment.".into());
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-            }
-        };
-        if guard.is_none() {
-            *self.status.lock().unwrap() = Status { backend: "cpu".into(), detail: "Starting (the first start prepares the model for the NPU)…".into() };
-            let loaded = self.load();
-            let status = match &loaded {
-                Ok((_, s)) => s.clone(),
-                Err(e) => Status { backend: "off".into(), detail: format!("Couldn't start: {e}") },
-            };
-            *self.status.lock().unwrap() = status;
-            *guard = Some(loaded.map(|(l, _)| l));
-        }
+        let mut guard = self.loaded()?;
         let loaded = match guard.as_mut().unwrap() {
             Ok(l) => l,
             Err(e) => return Err(e.clone()),
@@ -156,7 +237,12 @@ impl Engine {
         Ok(result)
     }
 
-    fn load(&self) -> Result<(Loaded, Status), String> {
+    fn runtime(&self) -> Result<&Runtime, String> {
+        self.runtime.get_or_init(|| self.detect()).as_ref().map_err(|e| e.clone())
+    }
+
+    /// Starts ONNX Runtime, registers the plugins that ship with this build and sees what they find.
+    fn detect(&self) -> Result<Runtime, String> {
         let dir = &self.paths.resources;
         trace("loading ONNX Runtime");
         let dylib = dir.join(if cfg!(windows) { "onnxruntime.dll" } else { "libonnxruntime.so" });
@@ -166,29 +252,16 @@ impl Engine {
             .build()
             .map_err(|e| e.to_string())?;
         trace("ONNX Runtime loaded");
-        let model = dir.join("model.onnx");
-        let vocab = std::fs::read_to_string(dir.join("vocab.txt")).map_err(|e| format!("vocab.txt: {e}"))?;
-        let tokenizer = WordPiece::from_vocab(&vocab)?;
+        let mut notes = Vec::new();
+        let mut npu = None;
 
         // Snapdragon NPU: Qualcomm's QNN execution provider, a plugin next to onnxruntime.dll.
         let qnn_plugin = dir.join("onnxruntime_providers_qnn.dll");
         let qnn_backend = dir.join("QnnHtp.dll");
-        let mut notes = Vec::new();
         if cfg!(windows) && qnn_plugin.exists() && qnn_backend.exists() {
             match env.register_ep_library(QNN_EP, &qnn_plugin) {
-                Ok(()) => {
-                    // Whole model on the NPU first; then the NPU with the CPU covering any layer
-                    // the NPU can't run.
-                    for (backend, npu_only) in [("npu", true), ("npu+cpu", false)] {
-                        match self.npu_session(&env, &model, &qnn_backend, npu_only) {
-                            Ok(session) => {
-                                let detail = if npu_only { "Snapdragon NPU (QNN)" } else { "Snapdragon NPU with CPU help (QNN)" };
-                                return Ok((finish(session, tokenizer, env)?, Status { backend: backend.into(), detail: detail.into() }));
-                            }
-                            Err(e) => notes.push(format!("{backend}: {}", short_reason(&e))),
-                        }
-                    }
-                }
+                Ok(()) if env.devices().any(|d| is_qnn_npu(&d)) => npu = Some((NpuKind::Qnn { backend: qnn_backend }, "Snapdragon NPU")),
+                Ok(()) => notes.push("no Snapdragon NPU found".to_string()),
                 Err(e) => notes.push(format!("QNN plugin: {}", short_reason(&e.to_string()))),
             }
         }
@@ -199,26 +272,10 @@ impl Engine {
             .map(|n| dir.join("openvino").join(n))
             .find(|p| p.exists());
         trace(&format!("intel cpu: {}, OpenVINO plugin present: {}", intel_cpu(), openvino_plugin.is_some()));
-        if let Some(plugin) = openvino_plugin.filter(|_| intel_cpu()) {
-            trace("registering the OpenVINO plugin");
+        if let Some(plugin) = openvino_plugin.filter(|_| npu.is_none() && intel_cpu()) {
             match env.register_ep_library("openvino", &plugin) {
-                Ok(()) => {
-                    trace("OpenVINO plugin registered");
-                    for (backend, npu_only) in [("npu", true), ("npu+cpu", false)] {
-                        trace(&format!("OpenVINO session ({backend})"));
-                        match self.openvino_npu_session(&env, &model, npu_only) {
-                            Ok(session) => {
-                                let detail = if npu_only { "Intel NPU (OpenVINO)" } else { "Intel NPU with CPU help (OpenVINO)" };
-                                return Ok((finish(session, tokenizer, env)?, Status { backend: backend.into(), detail: detail.into() }));
-                            }
-                            Err(e) => {
-                                let none = e == NO_INTEL_NPU;
-                                notes.push(format!("{backend}: {}", short_reason(&e)));
-                                if none { break; }
-                            }
-                        }
-                    }
-                }
+                Ok(()) if env.devices().any(|d| is_openvino_npu(&d)) => npu = Some((NpuKind::OpenVino, "Intel NPU")),
+                Ok(()) => notes.push(NO_INTEL_NPU.to_string()),
                 Err(e) => notes.push(format!("OpenVINO plugin: {}", short_reason(&e.to_string()))),
             }
         }
@@ -228,37 +285,97 @@ impl Engine {
             .iter()
             .map(|n| dir.join(n))
             .find(|p| p.exists());
+        let mut gpu = None;
         if let Some(plugin) = webgpu_plugin {
-            trace("WebGPU session");
-            match self.gpu_session(&env, &model, &plugin) {
-                Ok((session, name)) => {
-                    let api = if cfg!(windows) { "WebGPU over DirectX 12" } else { "WebGPU over Vulkan" };
-                    return Ok((finish(session, tokenizer, env)?, Status { backend: "gpu".into(), detail: format!("GPU: {name} ({api})") }));
-                }
-                Err(e) => notes.push(format!("GPU: {}", short_reason(&e))),
+            match env.register_ep_library("webgpu", &plugin) {
+                Ok(()) => match best_gpu(&env).and_then(|i| env.devices().filter(|d| is_gpu(d)).nth(i)) {
+                    Some(d) => gpu = Some(gpu_name(&d)),
+                    None => notes.push("GPU: no GPU found".to_string()),
+                },
+                Err(e) => notes.push(format!("GPU: plugin: {}", short_reason(&e.to_string()))),
             }
         }
-        trace(&format!("CPU session (notes so far: {notes:?})"));
-        let session = base_builder(&env)?
-            .commit_from_file(&model)
-            .map_err(|e| e.to_string())?;
-        trace("CPU session ready");
-        let detail = if notes.is_empty() { "CPU".to_string() } else { format!("CPU ({})", notes.join("; ")) };
-        Ok((finish(session, tokenizer, env)?, Status { backend: "cpu".into(), detail }))
+        trace(&format!("found NPU: {:?}, GPU: {gpu:?}", npu.as_ref().map(|(_, n)| *n)));
+        Ok(Runtime { env, npu, gpu, notes })
+    }
+
+    /// Starts the model on the chosen hardware. If that can't run it, the next best does (NPU, GPU,
+    /// CPU), and the status says why.
+    fn load(&self, hardware: Hardware) -> Result<(Loaded, Status), String> {
+        let rt = self.runtime()?;
+        let env = &rt.env;
+        let dir = &self.paths.resources;
+        let model = dir.join("model.onnx");
+        let vocab = std::fs::read_to_string(dir.join("vocab.txt")).map_err(|e| format!("vocab.txt: {e}"))?;
+        let tokenizer = WordPiece::from_vocab(&vocab)?;
+        let order: &[Hardware] = match hardware {
+            Hardware::Auto | Hardware::Npu => &[Hardware::Npu, Hardware::Gpu, Hardware::Cpu],
+            Hardware::Gpu => &[Hardware::Gpu, Hardware::Npu, Hardware::Cpu],
+            Hardware::Cpu => &[Hardware::Cpu],
+        };
+        // Why the picked hardware (or, on Automatic, a better one) didn't run the model.
+        let mut failed: Vec<String> = Vec::new();
+        let with_notes = |detail: String, failed: &[String]| if failed.is_empty() { detail } else { format!("{detail} ({})", failed.join("; ")) };
+        for step in order {
+            match step {
+                Hardware::Npu => {
+                    let Some((kind, name)) = &rt.npu else {
+                        if hardware == Hardware::Npu { failed.push("no NPU found".into()); }
+                        continue;
+                    };
+                    // Whole model on the NPU first; then the NPU with the CPU covering any layer it can't run.
+                    for (backend, npu_only) in [("npu", true), ("npu+cpu", false)] {
+                        trace(&format!("{name} session ({backend})"));
+                        let session = match kind {
+                            NpuKind::Qnn { backend: htp } => self.npu_session(env, &model, htp, npu_only),
+                            NpuKind::OpenVino => self.openvino_npu_session(env, &model, npu_only),
+                        };
+                        match session {
+                            Ok(session) => {
+                                let api = if matches!(kind, NpuKind::Qnn { .. }) { "QNN" } else { "OpenVINO" };
+                                let detail = if npu_only { format!("{name} ({api})") } else { format!("{name} with CPU help ({api})") };
+                                return Ok((finish(session, tokenizer, env.clone())?, Status { backend: backend.into(), detail: with_notes(detail, &failed) }));
+                            }
+                            Err(e) => failed.push(format!("{backend}: {}", short_reason(&e))),
+                        }
+                    }
+                }
+                Hardware::Gpu => {
+                    if rt.gpu.is_none() {
+                        if hardware == Hardware::Gpu { failed.push("no GPU found".into()); }
+                        continue;
+                    }
+                    trace("WebGPU session");
+                    match self.gpu_session(env, &model) {
+                        Ok((session, name)) => {
+                            let api = if cfg!(windows) { "WebGPU over DirectX 12" } else { "WebGPU over Vulkan" };
+                            return Ok((finish(session, tokenizer, env.clone())?, Status { backend: "gpu".into(), detail: with_notes(format!("GPU: {name} ({api})"), &failed) }));
+                        }
+                        Err(e) => failed.push(format!("GPU: {}", short_reason(&e))),
+                    }
+                }
+                Hardware::Cpu | Hardware::Auto => {
+                    trace(&format!("CPU session (notes so far: {failed:?})"));
+                    let session = base_builder(env)?.commit_from_file(&model).map_err(|e| e.to_string())?;
+                    trace("CPU session ready");
+                    // On Automatic, say why nothing faster was used.
+                    let mut why = failed.clone();
+                    if hardware == Hardware::Auto && rt.npu.is_none() && rt.gpu.is_none() {
+                        why.extend(rt.notes.iter().cloned());
+                    }
+                    return Ok((finish(session, tokenizer, env.clone())?, Status { backend: "cpu".into(), detail: with_notes("CPU".into(), &why) }));
+                }
+            }
+        }
+        Err("no hardware could run the model".into())
     }
 
     /// A session on the GPU through the WebGPU plugin. The plugin takes one GPU at a time, so with
     /// several (e.g. a Radeon or GeForce card plus the processor's own graphics) it gets the best one:
     /// a discrete card first. Software renderers (Windows' WARP, Mesa's llvmpipe) don't count: the
     /// CPU path is faster than a GPU emulated on the CPU.
-    fn gpu_session(&self, env: &ort::environment::Environment, model: &Path, plugin: &Path) -> Result<(Session, String), String> {
-        env.register_ep_library("webgpu", plugin).map_err(|e| format!("plugin: {e}"))?;
-        let is_gpu = |d: &ort::device::Device<'_>| {
-            d.ep().is_ok_and(|ep| ep.to_ascii_lowercase().contains("webgpu"))
-                && d.hardware_device().ty() == DeviceType::GPU
-                && !SOFTWARE_GPU_VENDORS.contains(&gpu_facts(d).0)
-        };
-        let best = env.devices().filter(|d| is_gpu(d)).enumerate().min_by_key(|(i, d)| (gpu_rank(d), *i)).map(|(i, _)| i).ok_or("no GPU found")?;
+    fn gpu_session(&self, env: &ort::environment::Environment, model: &Path) -> Result<(Session, String), String> {
+        let best = best_gpu(env).ok_or("no GPU found")?;
         let chosen = || env.devices().filter(|d| is_gpu(d)).nth(best);
         let name = chosen().map(|d| gpu_name(&d)).unwrap_or_else(|| "GPU".into());
         let options: Vec<(String, String)> = Vec::new();
@@ -275,10 +392,7 @@ impl Engine {
     /// The Intel NPU through OpenVINO. OpenVINO compiles the model for the NPU the first time and
     /// keeps the result in its cache folder, so later starts are quick.
     fn openvino_npu_session(&self, env: &ort::environment::Environment, model: &Path, npu_only: bool) -> Result<Session, String> {
-        let is_npu = |d: &ort::device::Device<'_>| {
-            d.ep().is_ok_and(|ep| ep == OPENVINO_EP)
-                && (d.hardware_device().ty() == DeviceType::NPU || ep_metadata(d, c"ov_device").is_some_and(|v| v.starts_with("NPU")))
-        };
+        let is_npu = is_openvino_npu;
         if !env.devices().any(|d| is_npu(&d)) {
             return Err(NO_INTEL_NPU.into());
         }
@@ -305,7 +419,7 @@ impl Engine {
     }
 
     fn npu_session(&self, env: &ort::environment::Environment, model: &Path, backend: &Path, npu_only: bool) -> Result<Session, String> {
-        let is_npu = |d: &ort::device::Device<'_>| d.ep().is_ok_and(|ep| ep == QNN_EP) && d.hardware_device().ty() == DeviceType::NPU;
+        let is_npu = is_qnn_npu;
         if !env.devices().any(|d| is_npu(&d)) {
             return Err("no Snapdragon NPU found".into());
         }
@@ -348,6 +462,28 @@ impl Engine {
             }
         }
     }
+}
+
+fn is_qnn_npu(d: &ort::device::Device<'_>) -> bool {
+    d.ep().is_ok_and(|ep| ep == QNN_EP) && d.hardware_device().ty() == DeviceType::NPU
+}
+
+fn is_openvino_npu(d: &ort::device::Device<'_>) -> bool {
+    d.ep().is_ok_and(|ep| ep == OPENVINO_EP)
+        && (d.hardware_device().ty() == DeviceType::NPU || ep_metadata(d, c"ov_device").is_some_and(|v| v.starts_with("NPU")))
+}
+
+/// A real GPU through the WebGPU plugin; software renderers (Windows' WARP, Mesa's llvmpipe) don't
+/// count: the CPU path is faster than a GPU emulated on the CPU.
+fn is_gpu(d: &ort::device::Device<'_>) -> bool {
+    d.ep().is_ok_and(|ep| ep.to_ascii_lowercase().contains("webgpu"))
+        && d.hardware_device().ty() == DeviceType::GPU
+        && !SOFTWARE_GPU_VENDORS.contains(&gpu_facts(d).0)
+}
+
+/// Index (among is_gpu devices) of the best GPU: a discrete card first.
+fn best_gpu(env: &ort::environment::Environment) -> Option<usize> {
+    env.devices().filter(|d| is_gpu(d)).enumerate().min_by_key(|(i, d)| (gpu_rank(d), *i)).map(|(i, _)| i)
 }
 
 fn base_builder(env: &ort::environment::Environment) -> Result<ort::session::builder::SessionBuilder, String> {

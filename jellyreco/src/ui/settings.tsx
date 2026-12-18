@@ -4,11 +4,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Select } from "./select";
-import { getEmbedder, type EngineStatus } from "../core/ai";
+import { type AiAvailable, getEmbedder, type EngineStatus } from "../core/ai";
 import { APP_VERSION } from "../core/api";
 import { getEngine } from "../core/engine";
 import { availableUpdate, checkForUpdate, installUpdate, updatesSupported } from "../core/updater";
-import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, type HomeSection, type SegmentAction, type Settings } from "../core/settings";
+import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, type AiHardware, type HomeSection, type SegmentAction, type Settings } from "../core/settings";
 import type { Culture, UserConfiguration } from "../core/types";
 import { Range, Cover, Field, Group, PageHeader, Segmented, Toggle, useAction, useLoad } from "./components";
 import darkIcon from "../assets/app-icon-dark.png";
@@ -411,13 +411,35 @@ function ForYouSettings() {
   const set = useSet();
   const s = model.settings;
   const [status, setStatus] = useState<EngineStatus | null>(null);
-  useEffect(() => { void getEmbedder().status().then(setStatus).catch(() => {}); }, []);
+  const [available, setAvailable] = useState<AiAvailable | null>(null);
+  useEffect(() => {
+    void getEmbedder().status().then(setStatus).catch(() => {});
+    void getEmbedder().available?.().then(setAvailable).catch(() => {});
+  }, []);
+  // Only hardware this PC really has is offered; a saved choice it doesn't have shows as Automatic.
+  const offered = (h: AiHardware) => h === "auto" || h === "cpu" || (h === "npu" ? !!available?.npu : h === "gpu" ? !!available?.gpu : false);
+  const pickHardware = async (h: AiHardware) => {
+    set("aiHardware", h);
+    setStatus({ backend: "cpu", detail: "Starting…" });
+    try { setStatus(await getEmbedder().start!()); } catch (e) { model.fail(e, "On-device AI"); }
+  };
   return (
     <Group title="For You">
       <Field label="TMDB API Read Access Token or API key" hint="For You picks come from TMDB (free key at themoviedb.org → Settings → API). Saved to your Jellyfin account, so the iPhone app has it too.">
         <input type="password" defaultValue={s.tmdbKey} onBlur={(e) => { if (e.target.value.trim() !== s.tmdbKey) void model.setTmdbKey(e.target.value); }} spellCheck={false} />
       </Field>
       <Toggle label="On-device AI ranking" detail={status ? `Engine: ${status.detail}` : "Compares overviews with a small model on this computer"} checked={s.useOnDeviceAI} onChange={(v) => set("useOnDeviceAI", v)} />
+      {s.useOnDeviceAI && available && !available.error && (available.npu || available.gpu) && (
+        <div className="toggle-row"><span className="toggle-text"><span>AI hardware</span><small className="muted">{available.npu
+          ? `The NPU is the best choice: it's built for this, uses the least power and leaves the graphics card free for video and games. Automatic uses it.`
+          : "Automatic uses the graphics card, then the processor."}</small></span>
+          <Select value={offered(s.aiHardware) ? s.aiHardware : "auto"} onChange={(e) => void pickHardware(e.target.value as AiHardware)}>
+            <option value="auto">Automatic</option>
+            {available.npu && <option value="npu">{available.npu} (best)</option>}
+            {available.gpu && <option value="gpu">Graphics card · {available.gpu}</option>}
+            <option value="cpu">Processor (CPU)</option>
+          </Select></div>
+      )}
       <Toggle label="Count what you're watching as liked" detail="Shows and movies you're partway through count towards your taste" checked={s.includeWatchingAsLiked} onChange={(v) => { set("includeWatchingAsLiked", v); model.tasteChanged(); }} />
       <p className="muted small">For You never suggests anything already on your server: titles are matched by the TMDB, IMDb and TVDB ids Jellyfin stored, then by title and year. Your taste comes from what you finished, favourited or are watching on your server (the chosen library counts most), what you gave up on, and what you marked Not for me. The AI reads your library with read-only requests: it can't change, move or delete anything. My List, Not for me, Already seen and your settings are saved in your account's private JellyReco storage on your server, so they follow you to every device, including the iPhone app. Libraries named "placeholder" or "playlist(s)" never appear.</p>
       <div className="row-line">

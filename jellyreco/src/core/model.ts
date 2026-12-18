@@ -1,6 +1,7 @@
 // The app's state: servers and the signed-in user, settings, libraries, and small helpers every
 // screen shares. Screens subscribe through useModel() and re-render on notify().
 
+import { getEmbedder } from "./ai";
 import { AniListService } from "./anilistService";
 import { ApiError, deviceIdFor, Jellyfin, ReadOnlyJellyfin } from "./api";
 import { Discovery, type DiscoveryContext } from "./discovery";
@@ -109,6 +110,7 @@ export class AppModel {
     this.scheduleSettingsSync();
     applyTheme(this.settings.theme);
     void this.player?.applySettings(this.settings);
+    if (patch.aiHardware) void getEmbedder().setHardware?.(patch.aiHardware).catch(() => {});
     this.notify();
   }
 

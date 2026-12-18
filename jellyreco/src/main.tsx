@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import { type EngineStatus, setEmbedder } from "./core/ai";
+import { type AiAvailable, type EngineStatus, getEmbedder, setEmbedder } from "./core/ai";
 import { setFetch } from "./core/api";
 import { type EngineEvent, type EngineInfo, setEngine } from "./core/engine";
 import { AppModel, type TokenStore } from "./core/model";
@@ -39,10 +39,19 @@ if (native) {
   setAniSkipFetch((url, init) => tauriFetch(url, init) as never);
 
   const toVectors = (raw: Record<string, number[]>) => new Map(Object.entries(raw).map(([k, v]) => [Number(k), Float32Array.from(v)]));
+  // The hardware choice reaches the engine before anything is embedded.
+  let hardware: Promise<unknown> = Promise.resolve();
   setEmbedder({
     status: () => invoke<EngineStatus>("ai_status"),
     cached: async (ids) => (ids.length ? toVectors(await invoke("ai_cached", { ids })) : new Map()),
-    vectors: async (items) => (items.length ? toVectors(await invoke("ai_vectors", { items })) : new Map()),
+    vectors: async (items) => {
+      if (!items.length) return new Map();
+      await hardware.catch(() => {});
+      return toVectors(await invoke("ai_vectors", { items }));
+    },
+    available: () => invoke<AiAvailable>("ai_available"),
+    setHardware: (h) => { const next = hardware.catch(() => {}).then(() => invoke<void>("ai_set_hardware", { hardware: h })); hardware = next; return next; },
+    start: async () => { await hardware.catch(() => {}); return invoke<EngineStatus>("ai_start"); },
   });
 
   const handlers = new Set<(e: EngineEvent) => void>();
@@ -77,6 +86,7 @@ const deviceName = native ? await invoke<string>("device_name").catch(() => "Win
 const model = new AppModel(store, `JellyReco on ${deviceName}`);
 const player = new PlayerController(() => model.api, () => model.settings);
 model.player = player;
+void getEmbedder().setHardware?.(model.settings.aiHardware).catch(() => {});
 player.onError = (msg) => model.toast(msg, "error");
 player.onDataChanged = () => model.dataChanged();
 // Linux: ask the desktop to keep the screen on while a video plays (Windows: mpv does it).

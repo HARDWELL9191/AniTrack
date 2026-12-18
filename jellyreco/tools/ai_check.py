@@ -48,6 +48,16 @@ def main(exe, res, scratch):
         print(f"similarity {i}-{j}: {s:.3f}")
     if not (sims[(0, 1)] > sims[(0, 2)] and sims[(0, 1)] > sims[(0, 3)] and sims[(0, 1)] > sims[(1, 2)]):
         sys.exit("::error::the two isekai shows should be the closest pair: " + str(sims))
+    print("available:", out["available"])
+    if out["available"]["error"]:
+        sys.exit("::error::ONNX Runtime didn't start for the hardware list: " + out["available"]["error"])
+    for sw in out["switched"]:
+        same = cos(sw["vector"], vecs[0])
+        print(f"picked {sw['picked']}: {sw['backend']} | {sw['detail']} | same vector as before: {same:.5f}")
+        if sw["backend"] == "off" or same < 0.995:
+            sys.exit(f"::error::after switching to {sw['picked']} the model didn't run the same ({sw['detail']}, {same:.5f})")
+    if out["switched"][-1]["backend"] != "cpu":
+        sys.exit("::error::picking the processor didn't run on the processor: " + out["switched"][-1]["detail"])
     summary = ", ".join(f"{i}-{j} {s:.3f}" for (i, j), s in sims.items())
     print(f"::notice::AI check passed ({out['backend']}: {out['detail']}). Similarities: {summary}")
 
