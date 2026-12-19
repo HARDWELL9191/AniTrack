@@ -57,4 +57,54 @@ final class KeyEntryDiagUITests: XCTestCase {
         }
         shot(app, "diag-end")
     }
+
+    private func saveReport(_ app: XCUIApplication, _ step: String) {
+        let save = app.buttons["Save and find picks"]
+        let dones = app.buttons.matching(identifier: "Done").allElementsBoundByIndex.map { "\($0.frame) hittable=\($0.isHittable)" }
+        print("DIAG \(step): keyboard=\(app.keyboards.count) spinner=\(app.activityIndicators["tmdb-checking"].exists) error=\(app.staticTexts["tmdb-error"].exists ? app.staticTexts["tmdb-error"].label : "none") field=\(app.secureTextFields.firstMatch.exists) save=\(save.exists ? "\(save.frame) enabled=\(save.isEnabled) hittable=\(save.isHittable)" : "gone") dones=\(dones)")
+    }
+
+    /// Type a fake key, tap Save once and twice: does the first tap do anything?
+    func testSaveTap() {
+        let app = XCUIApplication()
+        app.launchEnvironment["JELLYRECO_UITEST"] = "foryou"
+        app.launch()
+        let field = app.secureTextFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        field.tap(); field.typeText("0123456789abcdef0123456789abcdef")
+        saveReport(app, "S1 typed, before Save")
+        shot(app, "save-1-before")
+        app.buttons["Save and find picks"].tap()
+        usleep(300_000); saveReport(app, "S2 0.3 s after first Save tap")
+        sleep(3); saveReport(app, "S3 3 s after first Save tap")
+        shot(app, "save-2-after-first")
+        if !app.staticTexts["tmdb-error"].waitForExistence(timeout: 15) {
+            saveReport(app, "S4 15 s later, still nothing: second Save tap")
+            app.buttons["Save and find picks"].tap()
+            sleep(3); saveReport(app, "S5 3 s after second Save tap")
+            _ = app.staticTexts["tmdb-error"].waitForExistence(timeout: 15)
+            saveReport(app, "S6 end")
+        } else {
+            saveReport(app, "S4 error shown after the first tap")
+        }
+        shot(app, "save-3-end")
+    }
+
+    /// Close the keyboard with Done first, then Save.
+    func testSaveAfterDone() {
+        let app = XCUIApplication()
+        app.launchEnvironment["JELLYRECO_UITEST"] = "foryou"
+        app.launch()
+        let field = app.secureTextFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        field.tap(); field.typeText("0123456789abcdef0123456789abcdef")
+        let done = app.buttons.matching(identifier: "Done").firstMatch
+        if done.exists { done.tap() }
+        sleep(1); saveReport(app, "D1 after Done")
+        app.buttons["Save and find picks"].tap()
+        sleep(3); saveReport(app, "D2 3 s after Save")
+        _ = app.staticTexts["tmdb-error"].waitForExistence(timeout: 15)
+        saveReport(app, "D3 end")
+        shot(app, "done-then-save-end")
+    }
 }

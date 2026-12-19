@@ -246,22 +246,12 @@ jobs:
               CODE_SIGNING_ALLOWED=NO 2>&1 | sed "s/^/[$1] /" | tee -a uitest-full.log | grep -E "DIAG|RESULT|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " || true
           }
           run A-as-today
-          # B: hardware keyboard off through the per-device setting newer simulators read, then a fresh boot.
-          xcrun simctl shutdown "$UDID" || true
-          /usr/libexec/PlistBuddy -c "Add :DevicePreferences dict" ~/Library/Preferences/com.apple.iphonesimulator.plist 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Add :DevicePreferences:$UDID dict" ~/Library/Preferences/com.apple.iphonesimulator.plist 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Delete :DevicePreferences:$UDID:ConnectHardwareKeyboard" ~/Library/Preferences/com.apple.iphonesimulator.plist 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Add :DevicePreferences:$UDID:ConnectHardwareKeyboard bool false" ~/Library/Preferences/com.apple.iphonesimulator.plist
-          killall cfprefsd 2>/dev/null || true
-          echo "SIMPREFS B: $(defaults read com.apple.iphonesimulator DevicePreferences 2>/dev/null | tr -s ' \n' ' ' | cut -c1-300)" | tee -a uitest-full.log
-          xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" -b | tail -1
-          run B-hwkeyboard-off
       - name: Publish results and screenshots to the ci-logs-uitest branch
         if: always()
         run: |
           mkdir -p out
           grep -E "SIMPREFS|DIAG|RESULT|KEYBOARD|STATE|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-full.log > out/uitest.txt 2>/dev/null || true
-          for r in A-as-today B-hwkeyboard-off; do xcrun xcresulttool export attachments --path "uitest-$r.xcresult" --output-path "out/shots-$r" 2>&1 | tail -1 || true; done
+          for r in A-as-today; do xcrun xcresulttool export attachments --path "uitest-$r.xcresult" --output-path "out/shots-$r" 2>&1 | tail -1 || true; done
           ls -la out/shots || true
           cd out && git init -q && git checkout -q -b ci && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm "uitest ${{ github.run_id }}"
