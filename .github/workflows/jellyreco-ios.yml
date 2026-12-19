@@ -194,20 +194,26 @@ jobs:
           sw_vers > diag/env.txt; xcodebuild -version >> diag/env.txt; xcrun swift --version >> diag/env.txt 2>&1
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string >> diag/env.txt
           xcrun simctl list runtimes >> diag/env.txt
+          push_diag() {
+            rm -rf /tmp/pd && mkdir -p /tmp/pd && cp diag/*.txt /tmp/pd/ 2>/dev/null; tail -40 diag/build.log > /tmp/pd/build-tail.txt 2>/dev/null
+            (cd /tmp/pd && git init -q && git checkout -q -b ci && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "diag ${{ github.run_id }} $1" \
+              && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-uitest-diag) >/dev/null 2>&1
+          }
           (
             i=0
             while true; do
               i=$((i+1))
-              { echo "=== minute $i $(date -u +%H:%M:%S)"; vm_stat | head -6
+              { echo "=== minute $i $(date -u +%H:%M:%S)"; memory_pressure 2>/dev/null | grep -E "free percentage|Swapins|Swapouts" ; sysctl -n vm.swapusage
                 ps -axo pid,ppid,etime,%cpu,rss,state,command | grep -E "swift-frontend|swift-driver|clang|swift-build|SWBBuildService|XCBBuildService|ld64|ld |xcodebuild" | grep -v grep \
                   | sed -E 's/(-primary-file [^ ]+).*/\1 …/' | cut -c1-400; } >> diag/watch.txt
-              if [ $i -eq 12 ] || [ $i -eq 20 ]; then
-                for pid in $(ps -axo pid,%cpu,etime,command | grep -E "swift-frontend|XCBBuildService|SWBBuildService" | grep -v grep | sort -k3 -r | head -4 | awk '{print $1}'); do
+              if [ $i -eq 6 ] || [ $i -eq 12 ]; then
+                for pid in $(ps -axo pid,etime,command | grep -E "swift-frontend|XCBBuildService|SWBBuildService" | grep -v grep | awk '{print $1}' | head -4); do
                   echo "=== sample $pid at minute $i" >> diag/samples.txt
-                  ps -o pid,etime,%cpu,command -p $pid | cut -c1-3000 >> diag/samples.txt
-                  sample $pid 5 -mayDie 2>/dev/null | head -150 >> diag/samples.txt
+                  ps -o pid,etime,%cpu,rss,command -p $pid | cut -c1-3000 >> diag/samples.txt
+                  sample $pid 3 -mayDie 2>/dev/null | head -120 >> diag/samples.txt
                 done
               fi
+              push_diag "minute $i"
               sleep 60
             done
           ) &
