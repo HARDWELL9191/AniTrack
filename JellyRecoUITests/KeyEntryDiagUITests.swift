@@ -130,4 +130,31 @@ final class KeyEntryDiagUITests: XCTestCase {
     }
     func testSpotsWithDoneBar() { spots(noDoneBar: false) }
     func testSpotsWithoutDoneBar() { spots(noDoneBar: true) }
+
+    /// With the keyboard up, is only Save dead, or every tap in the app? The "All" filter at the top.
+    func testOtherTapWhileTyping() {
+        let app = XCUIApplication()
+        app.launchEnvironment["JELLYRECO_UITEST"] = "foryou"
+        app.launch()
+        let field = app.secureTextFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        let all = app.buttons.matching(NSPredicate(format: "label CONTAINS 'All'")).firstMatch
+        print("DIAG O0 filter button: exists=\(all.exists) frame=\(all.frame)")
+        // Baseline: the filter opens with no keyboard.
+        all.tap(); sleep(1)
+        let menuNoKb = app.buttons.count
+        print("DIAG O1 no keyboard: menus=\(app.collectionViews.count) buttons=\(menuNoKb) shows-menu=\(app.otherElements["Popover"].exists || app.collectionViews.count > 0)")
+        shot(app, "other-1-no-keyboard")
+        XCUIApplication().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap(); sleep(1)
+        app.terminate(); app.launch()
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        field.tap(); field.typeText("abc")
+        print("DIAG O2 typing: keyboard=\(app.keyboards.count)")
+        all.tap(); sleep(1)
+        print("DIAG O3 tapped filter while typing: keyboard=\(app.keyboards.count) menus=\(app.collectionViews.count) buttons=\(app.buttons.count) (no keyboard baseline buttons=\(menuNoKb))")
+        shot(app, "other-2-while-typing")
+        // And a plain tap on the card's text (should close the keyboard: tap outside a field).
+        app.staticTexts["Connect TMDB"].tap(); sleep(1)
+        print("DIAG O4 tapped card title while typing: keyboard=\(app.keyboards.count)")
+    }
 }
