@@ -174,7 +174,28 @@ export class Jellyfin {
   }
   resume(q: Query = {}) { return this.get<ItemsResult>("/UserItems/Resume", { userId: this.userId, fields: LIST_FIELDS, enableUserData: true, ...q }); }
   nextUp(q: Query = {}) { return this.get<ItemsResult>("/Shows/NextUp", { userId: this.userId, fields: LIST_FIELDS, enableUserData: true, ...q }); }
-  latest(parentId: string, limit = 24) { return this.get<Item[]>("/Items/Latest", { userId: this.userId, parentId, limit, fields: LIST_FIELDS, enableUserData: true }); }
+  /**
+   * Newest shows and films in a library, each show once as the whole show. Jellyfin only folds new
+   * episodes into their series when two or more came in together (UserViewManager.GetLatestItems), so
+   * on its own it can hand back a lone episode or a season (e.g. "Specials"): those become their show.
+   */
+  async latest(parentId: string, limit = 24): Promise<Item[]> {
+    const raw = await this.get<Item[]>("/Items/Latest", { userId: this.userId, parentId, limit: limit * 2, fields: LIST_FIELDS, enableUserData: true });
+    const order: string[] = [];
+    const byId = new Map<string, Item>();
+    for (const it of raw) {
+      const id = (it.Type === "Season" || it.Type === "Episode") && it.SeriesId ? it.SeriesId : it.Id;
+      if (order.includes(id)) continue;
+      order.push(id);
+      if (id === it.Id) byId.set(id, it);
+    }
+    const shows = order.filter((id) => !byId.has(id));
+    if (shows.length) {
+      const r = await this.items({ ids: shows, fields: LIST_FIELDS, enableUserData: true });
+      for (const it of r.Items) byId.set(it.Id, it);
+    }
+    return order.flatMap((id) => byId.get(id) ?? []).slice(0, limit);
+  }
   seasons(seriesId: string) { return this.get<ItemsResult>(`/Shows/${seriesId}/Seasons`, { userId: this.userId, fields: LIST_FIELDS, enableUserData: true }); }
   episodes(seriesId: string, q: Query = {}) {
     // Light fields only: for a long show, asking for every episode's media sources, chapters and
