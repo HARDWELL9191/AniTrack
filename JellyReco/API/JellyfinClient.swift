@@ -377,12 +377,33 @@ final class JellyfinClient: @unchecked Sendable {
         try await get("/Items/\(id)", ["userId": try requireUser(), "fields": Self.detailFields])
     }
 
+    /// Newest shows and films in a library, each show once as the whole show. Jellyfin only folds new
+    /// episodes into their series when two or more came in together (UserViewManager.GetLatestItems),
+    /// so on its own it can hand back a lone episode or a season (e.g. "Specials"): those become their show.
     func latest(parentId: String?, limit: Int = 20) async throws -> [BaseItem] {
-        try await get("/Items/Latest", [
-            "userId": try requireUser(), "parentId": parentId, "limit": limit,
+        let raw: [BaseItem] = try await get("/Items/Latest", [
+            "userId": try requireUser(), "parentId": parentId, "limit": limit * 2,
             "fields": Self.listFields, "imageTypeLimit": 1, "enableImageTypes": ["Primary", "Backdrop", "Thumb"],
             "groupItems": true,
         ])
+        var order: [String] = []
+        var byId: [String: BaseItem] = [:]
+        for item in raw {
+            let showId = (item.type == .season || item.type == .episode) ? item.seriesId : nil
+            let id = showId ?? item.id
+            if order.contains(id) { continue }
+            order.append(id)
+            if id == item.id { byId[id] = item }
+        }
+        let shows = order.filter { byId[$0] == nil }
+        if !shows.isEmpty {
+            var q = ItemQuery()
+            q.ids = shows
+            q.limit = nil
+            q.isMissing = nil
+            for show in try await items(q).items ?? [] { byId[show.id] = show }
+        }
+        return Array(order.compactMap { byId[$0] }.prefix(limit))
     }
 
     func resume(limit: Int = 24, mediaTypes: [String] = ["Video"]) async throws -> [BaseItem] {
