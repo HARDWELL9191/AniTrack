@@ -163,7 +163,7 @@ jobs:
     # Runs real screens in the iOS Simulator and taps them like a finger (screenshots kept).
     needs: samples
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v6
       - name: Get the test files (served over HTTP to the simulator's player)
@@ -186,6 +186,43 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl list devices available | grep "$UDID"
           xcrun simctl boot "$UDID" || true
+      - name: Diagnose the test build (watchdog + build-for-testing)
+        timeout-minutes: 30
+        continue-on-error: true
+        run: |
+          mkdir -p diag
+          sw_vers > diag/env.txt; xcodebuild -version >> diag/env.txt; xcrun swift --version >> diag/env.txt 2>&1
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string >> diag/env.txt
+          xcrun simctl list runtimes >> diag/env.txt
+          (
+            i=0
+            while true; do
+              i=$((i+1))
+              { echo "=== minute $i $(date -u +%H:%M:%S)"; vm_stat | head -6
+                ps -axo pid,ppid,etime,%cpu,rss,state,command | grep -E "swift-frontend|swift-driver|clang|swift-build|SWBBuildService|XCBBuildService|ld64|ld |xcodebuild" | grep -v grep \
+                  | sed -E 's/(-primary-file [^ ]+).*/\1 …/' | cut -c1-400; } >> diag/watch.txt
+              if [ $i -eq 12 ] || [ $i -eq 20 ]; then
+                for pid in $(ps -axo pid,%cpu,etime,command | grep -E "swift-frontend|XCBBuildService|SWBBuildService" | grep -v grep | sort -k3 -r | head -4 | awk '{print $1}'); do
+                  echo "=== sample $pid at minute $i" >> diag/samples.txt
+                  ps -o pid,etime,%cpu,command -p $pid | cut -c1-3000 >> diag/samples.txt
+                  sample $pid 5 -mayDie 2>/dev/null | head -150 >> diag/samples.txt
+                done
+              fi
+              sleep 60
+            done
+          ) &
+          set -o pipefail
+          xcodebuild build-for-testing -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
+            -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation -showBuildTimingSummary \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee diag/build.log | grep -E "error:|\*\* |Build Timing" || true
+      - name: Publish diagnosis
+        if: always()
+        run: |
+          cd diag && tail -80 build.log > build-tail.txt 2>/dev/null; grep -A40 "Build Timing Summary" build.log > timing.txt 2>/dev/null
+          gzip -k build.log 2>/dev/null; rm -f build.log
+          git init -q && git checkout -q -b ci && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "diag ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-uitest-diag
       - name: Run UI tests
         run: |
           set -o pipefail
