@@ -107,4 +107,27 @@ final class KeyEntryDiagUITests: XCTestCase {
         saveReport(app, "D3 end")
         shot(app, "done-then-save-end")
     }
+
+    /// With the keyboard up: tap Save at its left end, centre and lower edge; once with the app's
+    /// keyboard Done bar and once without it.
+    private func spots(noDoneBar: Bool) {
+        let tag = noDoneBar ? "no-donebar" : "with-donebar"
+        for (name, dx, dy) in [("left", 0.08, 0.5), ("centre", 0.5, 0.5), ("lower", 0.5, 0.9)] {
+            let app = XCUIApplication()
+            app.launchEnvironment["JELLYRECO_UITEST"] = "foryou"
+            if noDoneBar { app.launchEnvironment["JELLYRECO_DIAG_NO_DONEBAR"] = "1" }
+            app.launch()
+            let field = app.secureTextFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 30))
+            field.tap(); field.typeText("uitestvalidkey0000000000000000000")
+            let save = app.buttons["Save and find picks"]
+            save.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
+            let worked = field.waitForNonExistence(timeout: 8)
+            print("DIAG SPOT \(tag) \(name): \(worked ? "SAVE WORKED (card replaced)" : "nothing happened") keyboard=\(app.keyboards.count)")
+            if !worked { shot(app, "spot-\(tag)-\(name)") }
+            app.terminate()
+        }
+    }
+    func testSpotsWithDoneBar() { spots(noDoneBar: false) }
+    func testSpotsWithoutDoneBar() { spots(noDoneBar: true) }
 }

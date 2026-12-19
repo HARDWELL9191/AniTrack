@@ -75,7 +75,20 @@ struct DropdownLabel: View {
 extension View {
     /// Adds AniReco's "Done" bar above the keyboard and lets scrolling dismiss it.
     /// Put it once per screen (inside its NavigationStack).
+    @ViewBuilder
     func keyboardDoneBar() -> some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["JELLYRECO_DIAG_NO_DONEBAR"] != nil {
+            self.scrollDismissesKeyboard(.interactively)
+        } else {
+            doneBarBody
+        }
+        #else
+        doneBarBody
+        #endif
+    }
+
+    private var doneBarBody: some View {
         self
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
