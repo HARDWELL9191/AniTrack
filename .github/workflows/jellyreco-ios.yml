@@ -162,7 +162,9 @@ jobs:
   uitest:
     # Runs real screens in the iOS Simulator and taps them like a finger (screenshots kept).
     needs: samples
-    runs-on: xcode-27
+    # macos-26, not xcode-27: on xcode-27 image 20261216.0451 a booted iOS simulator keeps the 3-core
+    # runner overloaded and never settles (actions/runner-images#15553). The app build stays on xcode-27.
+    runs-on: macos-26
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v6
