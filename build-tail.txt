@@ -1,0 +1,80 @@
+XCUIAutomation (Swift): 1 variant
+XPC (Clang): 2 variants
+_AvailabilityInternal (Clang): 2 variants
+_Builtin_float (Clang): 2 variants
+_Builtin_intrinsics (Clang): 2 variants
+_Builtin_inttypes (Clang): 2 variants
+_Builtin_limits (Clang): 2 variants
+_Builtin_stdarg (Clang): 2 variants
+_Builtin_stdatomic (Clang): 2 variants
+_Builtin_stdbool (Clang): 2 variants
+_Builtin_stddef (Clang): 2 variants
+_Builtin_stdint (Clang): 2 variants
+_Builtin_tgmath (Clang): 2 variants
+_DarwinFoundation1 (Clang): 2 variants
+_DarwinFoundation2 (Clang): 2 variants
+_DarwinFoundation3 (Clang): 2 variants
+_LocationEssentials (Clang): 1 variant
+_SwiftConcurrencyShims (Clang): 2 variants
+dnssd (Clang): 2 variants
+os (Clang): 2 variants
+os_object (Clang): 2 variants
+os_workgroup (Clang): 2 variants
+ptrauth (Clang): 2 variants
+ptrcheck (Clang): 2 variants
+simd (Clang): 2 variants
+sys_types (Clang): 2 variants
+
+Full report written to '/Users/runner/work/AniTrack/AniTrack/build/Build/Intermediates.noindex/XCBuildData/swiftmodulesreport'
+Build Timing Summary
+
+SwiftCompile (12 tasks) | 112.551 seconds
+
+CompileAssetCatalogVariant (1 task) | 18.841 seconds
+
+SwiftEmitModule (4 tasks) | 8.330 seconds
+
+SwiftDriver (4 tasks) | 5.971 seconds
+
+Ld (7 tasks) | 1.437 seconds
+
+Copy (29 tasks) | 0.457 seconds
+
+ScanDependencies (1 task) | 0.427 seconds
+
+ExtractAppIntentsMetadata (4 tasks) | 0.426 seconds
+
+GenerateAssetSymbols (1 task) | 0.136 seconds
+
+ConstructStubExecutorLinkFileList (1 task) | 0.110 seconds
+
+CopySwiftLibs (2 tasks) | 0.070 seconds
+
+AppIntentsSSUTraining (2 tasks) | 0.055 seconds
+
+RegisterExecutionPolicyException (5 tasks) | 0.030 seconds
+
+ProcessInfoPlistFile (2 tasks) | 0.025 seconds
+
+Validate (1 task) | 0.023 seconds
+
+CompileC (1 task) | 0.021 seconds
+
+WriteAuxiliaryFile (51 tasks) | 0.012 seconds
+
+SwiftDriver Compilation (4 tasks) | 0.011 seconds
+
+SwiftDriver Compilation Requirements (4 tasks) | 0.008 seconds
+
+Touch (2 tasks) | 0.007 seconds
+
+CopyAndPreserveArchs (1 task) | 0.006 seconds
+
+LinkAssetCatalog (1 task) | 0.006 seconds
+
+CopyPlistFile (1 task) | 0.005 seconds
+
+SwiftMergeGeneratedHeaders (4 tasks) | 0.003 seconds
+
+** TEST BUILD SUCCEEDED **
+

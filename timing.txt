@@ -1,0 +1,41 @@
+Build Timing Summary
+
+SwiftCompile (12 tasks) | 112.551 seconds
+
+CompileAssetCatalogVariant (1 task) | 18.841 seconds
+
+SwiftEmitModule (4 tasks) | 8.330 seconds
+
+SwiftDriver (4 tasks) | 5.971 seconds
+
+Ld (7 tasks) | 1.437 seconds
+
+Copy (29 tasks) | 0.457 seconds
+
+ScanDependencies (1 task) | 0.427 seconds
+
+ExtractAppIntentsMetadata (4 tasks) | 0.426 seconds
+
+GenerateAssetSymbols (1 task) | 0.136 seconds
+
+ConstructStubExecutorLinkFileList (1 task) | 0.110 seconds
+
+CopySwiftLibs (2 tasks) | 0.070 seconds
+
+AppIntentsSSUTraining (2 tasks) | 0.055 seconds
+
+RegisterExecutionPolicyException (5 tasks) | 0.030 seconds
+
+ProcessInfoPlistFile (2 tasks) | 0.025 seconds
+
+Validate (1 task) | 0.023 seconds
+
+CompileC (1 task) | 0.021 seconds
+
+WriteAuxiliaryFile (51 tasks) | 0.012 seconds
+
+SwiftDriver Compilation (4 tasks) | 0.011 seconds
+
+SwiftDriver Compilation Requirements (4 tasks) | 0.008 seconds
+
+Touch (2 tasks) | 0.007 seconds

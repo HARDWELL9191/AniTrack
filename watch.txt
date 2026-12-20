@@ -1,0 +1,41 @@
+=== minute 1 00:25:00
+Swapins: 0 
+Swapouts: 0 
+System-wide memory free percentage: 77%
+total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+  187     1   02:43   0.0   7088 Ss   /usr/libexec/containermanagerd_system --runmode=privileged --user-container-mode=current --bundle-container-mode=global --bundle-container-owner=_appinstalld --system-container-mode=none
+ 2395  2357   00:00   0.0    128 U<   /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild build-for-testing -project JellyReco.xcodeproj -scheme JellyReco -destination id=74815C59-F2D8-41E2-BEEC-1E9FF785356A -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation -showBuildTimingSummary CODE_SIGNING_ALLOWED=NO
+--- top CPU
+  PID  %CPU    RSS ELAPSED COMM
+  286 100.1 125296   02:39 /System/Library/CoreServices/Software Update.app/Contents/Resources/softwareupdated
+  159   7.2  20624   02:44 /usr/libexec/trustd
+ 2395   6.3  11824   00:00 /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild
+ 2191   3.8  37600   00:11 /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/XPCServices/com.apple.CoreSimulator.CoreSimulatorService.xpc/Contents/MacOS/com.apple.CoreSimulator.CoreSimulatorService
+ 2317   3.1  22896   00:08 /System/iOSSupport/System/Library/PrivateFrameworks/HomeEnergyDaemon.framework/Support/homeenergyd
+ 2323   2.9   8752   00:08 /System/Library/PrivateFrameworks/OnDeviceStorage.framework/Support/amsondevicestoraged
+  301   2.5  18272   02:39 /usr/libexec/rtcreportingd
+ 2324   2.3  16320   00:08 /System/Library/Frameworks/ManagedAppDistribution.framework/Support/managedappdistributiond
+ 2171   2.2  28064   00:13 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+=== minute 2 00:26:02
+Swapins: 0 
+Swapouts: 0 
+System-wide memory free percentage: 68%
+total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+  187     1   03:45   0.0   8880 Ss   /usr/libexec/containermanagerd_system --runmode=privileged --user-container-mode=current --bundle-container-mode=global --bundle-container-owner=_appinstalld --system-container-mode=none
+ 2395  2357   01:02   0.0 192016 S<   /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild build-for-testing -project JellyReco.xcodeproj -scheme JellyReco -destination id=74815C59-F2D8-41E2-BEEC-1E9FF785356A -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation -showBuildTimingSummary CODE_SIGNING_ALLOWED=NO
+ 3227  2395   00:46   0.0 264992 S<   /Applications/Xcode_26.6.app/Contents/SharedFrameworks/SwiftBuild.framework/Versions/A/PlugIns/SWBBuildService.bundle/Contents/MacOS/SWBBuildService
+ 3238     1   00:45   0.0 127984 S<s  /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/ibtoold --sending-client-environment
+ 3879  3227   00:10  94.1 468656 R<   /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c /Users/runner/work/AniTrack/AniTrack/JellyReco/Views/Admin/AdminViews.swift /Users/runner/work/AniTrack/AniTrack/JellyReco/AniList/AniListBridge.swift /Users/runner/work/AniTrack/AniTrack/JellyReco/AniList/AniListClient.swift /Users/runner/wo
+ 3907  3227   00:05  94.0 301248 R<   /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c -primary-file /Users/runner/work/AniTrack/AniTrack/JellyReco/Views/Admin/AdminViews.swift …
+ 3913  3227   00:04  91.0 312944 R<   /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c /Users/runner/work/AniTrack/AniTrack/JellyReco/Views/Admin/AdminViews.swift /Users/runner/work/AniTrack/AniTrack/JellyReco/AniList/AniListBridge.swift /Users/runner/work/AniTrack/AniTrack/JellyReco/AniList/AniListClient.swift /Users/runner/wo
+--- top CPU
+  PID  %CPU    RSS ELAPSED COMM
+ 3879  94.1 468928   00:10 /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend
+ 3907  94.0 301312   00:05 /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend
+ 3913  91.0 314752   00:04 /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend
+ 3914   1.8  24960   00:04 /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server
+  465   1.3  83024   03:34 /System/Library/CoreServices/Spotlight.app/Contents/MacOS/Spotlight
+ 2394   1.2   1600   01:02 /bin/bash
+  173   1.1  32832   03:45 /usr/libexec/mobileassetd
+  180   0.7  12592   03:45 /usr/libexec/nehelper
+ 3919   0.6  25584   00:02 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
