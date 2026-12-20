@@ -7,7 +7,7 @@ import { ApiError, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
 import type { Settings } from "./settings";
 import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo } from "./types";
-import { isSpecialEpisode, secondsToTicks, ticksToSeconds } from "./types";
+import { secondsToTicks, startEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
 import { aniListLibrary } from "./anilist";
 
@@ -244,13 +244,9 @@ export class PlayerController {
         const eps = all.Items.filter((e) => e.LocationType !== "Virtual");
         // Next up: the first episode not watched (resuming a started one first).
         const next = await api.nextUp({ seriesId: item.Id, limit: 1, enableResumable: true, disableFirstEpisode: false }).catch(() => null);
-        const target = next?.Items[0]?.Id;
-        let index = target ? eps.findIndex((e) => e.Id === target) : -1;
-        // Nothing to continue: the first unwatched episode of the seasons, not a special (Jellyfin
-        // lists season 0 first).
-        if (index < 0) index = eps.findIndex((e) => !e.UserData?.Played && !isSpecialEpisode(e));
-        if (index < 0) index = eps.findIndex((e) => !e.UserData?.Played);
-        if (index < 0) index = Math.max(0, eps.findIndex((e) => !isSpecialEpisode(e)));
+        // Where you were, else Season 1; specials only once the seasons are watched.
+        const start = startEpisode(eps, next?.Items[0]);
+        const index = Math.max(0, start ? eps.findIndex((e) => e.Id === start.Id) : 0);
         return { queue: eps, index };
       }
       case "Season": {
