@@ -877,14 +877,14 @@ struct TMDBKeyCard: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
+                // The keyboard's own Done key saves: with the keyboard up, Save can be under it.
+                .onSubmit { saveTapped() }
                 .keyboardDoneBar()
                 .padding(12)
                 .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             if let error { Text(error).font(.footnote).foregroundStyle(.red).accessibilityIdentifier("tmdb-error") }
             Button {
-                checking = true          // spinner right away, before anything else
-                Keyboard.dismiss()
-                Task { await save() }
+                saveTapped()
             } label: {
                 HStack { if checking { ProgressView().accessibilityIdentifier("tmdb-checking") }; Text("Save and find picks").fontWeight(.semibold) }.frame(maxWidth: .infinity)
             }
@@ -896,6 +896,13 @@ struct TMDBKeyCard: View {
         }
         .padding()
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.background.secondary))
+    }
+
+    private func saveTapped() {
+        guard !key.trimmingCharacters(in: .whitespaces).isEmpty, !checking else { return }
+        checking = true          // spinner right away, before anything else
+        Keyboard.dismiss()
+        Task { await save() }
     }
 
     private func save() async {

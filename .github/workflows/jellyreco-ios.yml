@@ -112,34 +112,6 @@ jobs:
           path: JellyReco.ipa
           if-no-files-found: error
 
-      - name: Publish the IPA as the "JellyReco latest" release (one fixed download link)
-        # Only builds of the jellyfin branch reach users (test branches just build and test).
-        if: github.ref == 'refs/heads/jellyfin'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          NOTES="Build $(date -u '+%Y-%m-%d %H:%M UTC') from ${GITHUB_SHA::7}: $(git log -1 --format=%s | head -c 300)"
-          gh release delete jellyreco-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
-          gh release create jellyreco-latest JellyReco.ipa -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "JellyReco (latest build)" --notes "$NOTES" --prerelease
-
-      - name: Update the AltStore source (altstore branch)
-        # AltStore reads source.json, sees the higher version/build number and offers the update.
-        if: github.ref == 'refs/heads/jellyfin'
-        run: |
-          set -e
-          RAW="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/altstore"
-          IPA_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/jellyreco-latest/JellyReco.ipa"
-          NOTES="$(git log -1 --format=%s | head -c 500)"
-          python3 tools/altstore/make_source.py build/Build/Products/Release-iphoneos/JellyReco.app \
-            JellyReco.ipa "$IPA_URL" "$RAW" "$NOTES" /tmp/altstore
-          cp JellyReco/Assets.xcassets/Logo.imageset/Logo.png /tmp/altstore/icon.png
-          cd /tmp/altstore
-          git init -q && git checkout -q -b altstore
-          git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "JellyReco build ${JR_BUILD}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" altstore:altstore
-
       - name: Upload build log on failure
         if: failure()
         uses: actions/upload-artifact@v7
@@ -161,8 +133,11 @@ jobs:
 
   uitest:
     # Runs real screens in the iOS Simulator and taps them like a finger (screenshots kept).
+    # macos-26 (Xcode 26, iOS 26 simulator) for now: on the xcode-27 image 20261216.0451 a booted
+    # simulator keeps the 3-core runner overloaded and never settles (actions/runner-images#15553).
+    # The app itself is still built and shipped with Xcode 27 (build job). Back to xcode-27 once fixed.
     needs: samples
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
@@ -185,14 +160,27 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl list devices available | grep "$UDID"
-          xcrun simctl boot "$UDID" || true
-      - name: Run UI tests
+      - name: Build the UI tests
+        # Before the simulator boots: a booting simulator starves the runner and the build crawls.
         run: |
           set -o pipefail
+          xcodebuild build-for-testing -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
+            -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest-build.log | grep -E "error:|\*\* " || true
+          grep -q "TEST BUILD SUCCEEDED" uitest-build.log
+      - name: Run UI tests
+        run: |
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b | tail -1
+          set +e
           TEST_RUNNER_JELLYRECO_SAMPLES_URL="http://127.0.0.1:8765/render" \
-          xcodebuild test -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
+          xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
             -derivedDataPath build -resultBundlePath uitest.xcresult -skipPackagePluginValidation -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest-full.log | grep -E "RESULT|KEYBOARD|STATE|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " || true
+            CODE_SIGNING_ALLOWED=NO > uitest-full.log 2>&1
+          status=$?
+          grep -E "RESULT|KEYBOARD|STATE|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-full.log
+          # A failed UI test fails the job (and so blocks the release).
+          exit $status
       - name: Publish results and screenshots to the ci-logs-uitest branch
         if: always()
         run: |
@@ -374,3 +362,43 @@ jobs:
           name: format-test
           path: formattest.log
           if-no-files-found: ignore
+
+  publish:
+    # Only builds of the jellyfin branch reach users, and only once the app build, the UI tests and
+    # the playback-format tests have all passed.
+    needs: [build, uitest, formats]
+    if: github.ref == 'refs/heads/jellyfin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: JellyReco-ipa
+      - name: Unpack the IPA (the AltStore source reads the app's Info.plist)
+        run: unzip -q JellyReco.ipa -d ipa && ls ipa/Payload/JellyReco.app/Info.plist
+      - name: Publish the IPA as the "JellyReco latest" release (one fixed download link)
+        # Only builds of the jellyfin branch reach users (test branches just build and test).
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          NOTES="Build $(date -u '+%Y-%m-%d %H:%M UTC') from ${GITHUB_SHA::7}: $(git log -1 --format=%s | head -c 300)"
+          gh release delete jellyreco-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create jellyreco-latest JellyReco.ipa -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "JellyReco (latest build)" --notes "$NOTES" --prerelease
+
+      - name: Update the AltStore source (altstore branch)
+        # AltStore reads source.json, sees the higher version/build number and offers the update.
+        run: |
+          set -e
+          RAW="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/altstore"
+          IPA_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/jellyreco-latest/JellyReco.ipa"
+          NOTES="$(git log -1 --format=%s | head -c 500)"
+          python3 tools/altstore/make_source.py ipa/Payload/JellyReco.app \
+            JellyReco.ipa "$IPA_URL" "$RAW" "$NOTES" /tmp/altstore
+          cp JellyReco/Assets.xcassets/Logo.imageset/Logo.png /tmp/altstore/icon.png
+          cd /tmp/altstore
+          git init -q && git checkout -q -b altstore
+          git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "JellyReco build ${JR_BUILD}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" altstore:altstore
