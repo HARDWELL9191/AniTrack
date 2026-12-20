@@ -7,7 +7,7 @@ import { ApiError, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
 import type { Settings } from "./settings";
 import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo } from "./types";
-import { secondsToTicks, startEpisode, ticksToSeconds } from "./types";
+import { isSpecialsSeason, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
 import { aniListLibrary } from "./anilist";
 
@@ -243,9 +243,13 @@ export class PlayerController {
         const all = await api.episodes(item.Id, { limit: 2000 });
         const eps = all.Items.filter((e) => e.LocationType !== "Virtual");
         // Next up: the first episode not watched (resuming a started one first).
-        const next = await api.nextUp({ seriesId: item.Id, limit: 1, enableResumable: true, disableFirstEpisode: false }).catch(() => null);
+        const [next, seasons] = await Promise.all([
+          api.nextUp({ seriesId: item.Id, limit: 1, enableResumable: true, disableFirstEpisode: false }).catch(() => null),
+          api.seasons(item.Id).catch(() => null),
+        ]);
         // Where you were, else Season 1; specials only once the seasons are watched.
-        const start = startEpisode(eps, next?.Items[0]);
+        const specials = new Set((seasons?.Items ?? []).filter(isSpecialsSeason).map((s) => s.Id));
+        const start = startEpisode(eps, next?.Items[0], specials);
         const index = Math.max(0, start ? eps.findIndex((e) => e.Id === start.Id) : 0);
         return { queue: eps, index };
       }

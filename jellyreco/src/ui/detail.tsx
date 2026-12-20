@@ -244,11 +244,13 @@ function SeriesBody({ series }: { series: Item }) {
   const { data: seasons } = useLoad(() => model.api!.seasons(series.Id), [series.Id, model.dataVersion]);
   // Where you were, else Season 1; specials only once the seasons are watched (same rule as Play).
   const { data: nextEp } = useLoad(async () => {
-    const [up, all] = await Promise.all([
+    const [up, all, seasonList] = await Promise.all([
       model.api!.nextUp({ seriesId: series.Id, limit: 1, enableResumable: true }),
       model.api!.episodes(series.Id, { limit: 2000 }),
+      model.api!.seasons(series.Id),
     ]);
-    return startEpisode(all.Items.filter((e) => e.LocationType !== "Virtual"), up.Items[0]) ?? null;
+    const specials = new Set(seasonList.Items.filter(isSpecialsSeason).map((s) => s.Id));
+    return startEpisode(all.Items.filter((e) => e.LocationType !== "Virtual"), up.Items[0], specials) ?? null;
   }, [series.Id, model.dataVersion]);
   const [seasonId, setSeasonId] = useState<string | null>(null);
   const list = specialsLast(seasons?.Items ?? []);
