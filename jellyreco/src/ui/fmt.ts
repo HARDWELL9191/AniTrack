@@ -75,6 +75,8 @@ export function dateOnly(date?: string | null): string {
 export function episodeCode(i: Item): string {
   if (i.Type !== "Episode") return "";
   if (i.ParentIndexNumber === 0) return "Special";
+  // No numbers at all (files Jellyfin can't number, e.g. "NCOP" in Specials): the season's name.
+  if (i.ParentIndexNumber == null && i.IndexNumber == null) return i.SeasonName ?? "";
   const s = i.ParentIndexNumber ?? "?";
   const e = i.IndexNumber ?? "?";
   return `S${s}:E${e}${i.IndexNumberEnd ? `-${i.IndexNumberEnd}` : ""}`;
