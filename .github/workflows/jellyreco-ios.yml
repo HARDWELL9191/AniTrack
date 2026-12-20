@@ -242,7 +242,7 @@ jobs:
             TEST_RUNNER_JELLYRECO_SAMPLES_URL="http://127.0.0.1:8765/render" \
             xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
               -derivedDataPath build -resultBundlePath "uitest-$1.xcresult" -skipPackagePluginValidation -skipMacroValidation \
-              -only-testing:JellyRecoUITests/KeyEntryDiagUITests/testOtherTapWhileTyping -only-testing:JellyRecoUITests/KeyEntryDiagUITests/testSaveTap \
+              -only-testing:JellyRecoUITests/KeyEntryDiagUITests/testVariants \
               CODE_SIGNING_ALLOWED=NO 2>&1 | sed "s/^/[$1] /" | tee -a uitest-full.log | grep -E "DIAG|RESULT|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " || true
           }
           run A-as-today

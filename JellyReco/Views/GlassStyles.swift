@@ -78,8 +78,18 @@ extension View {
     @ViewBuilder
     func keyboardDoneBar() -> some View {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["JELLYRECO_DIAG_NO_DONEBAR"] != nil {
+        let env = ProcessInfo.processInfo.environment
+        if env["JELLYRECO_DIAG_NO_DONEBAR"] != nil && env["JELLYRECO_DIAG_NO_SCROLLDISMISS"] != nil {
+            self
+        } else if env["JELLYRECO_DIAG_NO_DONEBAR"] != nil {
             self.scrollDismissesKeyboard(.interactively)
+        } else if env["JELLYRECO_DIAG_NO_SCROLLDISMISS"] != nil {
+            self.toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { Keyboard.dismiss() }.fontWeight(.semibold)
+                }
+            }
         } else {
             doneBarBody
         }
