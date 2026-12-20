@@ -318,8 +318,10 @@ struct ItemDetailView: View {
                 if current.kind == .series && !seasons.isEmpty { seasonMenu }
             }
             LazyVStack(alignment: .leading, spacing: 14) {
+                // In the Specials season, whatever numbers its files have (Jellyfin can't number "NCOP").
+                let inSpecials = seasons.first { $0.id == selectedSeason }?.isSpecialsSeason == true
                 ForEach(episodes) { ep in
-                    EpisodeRow(episode: ep)
+                    EpisodeRow(episode: ep, special: inSpecials || ep.isSpecialEpisode)
                 }
             }
             // Only while loading: a failed load or an empty season doesn't spin forever.
@@ -607,6 +609,7 @@ struct ItemDetailView: View {
 struct EpisodeRow: View {
     @Environment(AppModel.self) private var model
     let episode: BaseItem
+    var special = false
     @State private var expanded = false
 
     var body: some View {
@@ -635,7 +638,8 @@ struct EpisodeRow: View {
             .accessibilityLabel("Play \(episode.displayName)")
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(episode.indexNumber.map { "Episode \($0)" } ?? "Episode")
+                    let word = special ? "Special" : "Episode"
+                    Text(episode.indexNumber.map { "\(word) \($0)" } ?? word)
                     if let rt = episode.runtimeSeconds { Text("· \(Fmt.runtime(rt))") }
                 }
                 .font(.caption.weight(.semibold))
