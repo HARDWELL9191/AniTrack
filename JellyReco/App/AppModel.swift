@@ -853,11 +853,36 @@ final class AppModel {
         }
     }
 
+    /// Where Play starts a show: where you were, else Season 1. Never a special while regular
+    /// episodes are left: Jellyfin's Next Up can hand back a special (one that aired before season 1,
+    /// when the server shows specials within seasons). A special you're partway through is resumed.
+    func seriesStart(seriesId: String) async -> BaseItem? {
+        guard let client else { return nil }
+        async let up = client.nextUp(seriesId: seriesId, limit: 1, enableRewatching: true)
+        async let all = client.episodes(seriesId: seriesId)
+        let next = (try? await up)?.first
+        let eps = ((try? await all) ?? []).filter { $0.locationType != "Virtual" }
+        return Self.startEpisode(eps, nextUp: next, played: { self.isPlayed($0) })
+    }
+
+    /// The rule behind seriesStart (episodes in Jellyfin's order).
+    static func startEpisode(_ eps: [BaseItem], nextUp: BaseItem?, played: (BaseItem) -> Bool) -> BaseItem? {
+        if let n = nextUp, !n.isSpecialEpisode { return n }
+        if let n = nextUp, n.resumeTicks > 0, !played(n) { return n }
+        let regular = eps.filter { !$0.isSpecialEpisode }
+        if let partway = regular.first(where: { $0.resumeTicks > 0 && !played($0) }) { return partway }
+        if let last = regular.lastIndex(where: played),
+           let after = regular[(last + 1)...].first(where: { !played($0) }) { return after }
+        if let first = regular.first(where: { !played($0) }) { return first }
+        // Every regular episode watched: now the specials.
+        return nextUp ?? eps.first(where: { !played($0) }) ?? regular.first ?? eps.first
+    }
+
     private func nextEpisode(for item: BaseItem) async -> BaseItem? {
         guard let client else { return nil }
         let seriesId = item.kind == .series ? item.id : (item.seriesId ?? item.parentId ?? item.id)
-        if item.kind == .series, let up = try? await client.nextUp(seriesId: seriesId, limit: 1, enableRewatching: true).first {
-            return up
+        if item.kind == .series, let start = await seriesStart(seriesId: seriesId) {
+            return start
         }
         let eps = (try? await client.episodes(seriesId: seriesId, seasonId: item.kind == .season ? item.id : nil)) ?? []
         // A whole show starts with its seasons, not its specials (Jellyfin lists season 0 first).
