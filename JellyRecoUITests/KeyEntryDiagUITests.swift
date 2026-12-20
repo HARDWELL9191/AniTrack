@@ -157,4 +157,25 @@ final class KeyEntryDiagUITests: XCTestCase {
         app.staticTexts["Connect TMDB"].tap(); sleep(1)
         print("DIAG O4 tapped card title while typing: keyboard=\(app.keyboards.count)")
     }
+
+    /// Which part of the keyboard Done bar makes Save dead while typing.
+    func testVariants() {
+        for (tag, env) in [("as-is", [String]()), ("no-donebar", ["JELLYRECO_DIAG_NO_DONEBAR"]),
+                           ("no-scrolldismiss", ["JELLYRECO_DIAG_NO_SCROLLDISMISS"]),
+                           ("neither", ["JELLYRECO_DIAG_NO_DONEBAR", "JELLYRECO_DIAG_NO_SCROLLDISMISS"])] {
+            let app = XCUIApplication()
+            app.launchEnvironment["JELLYRECO_UITEST"] = "foryou"
+            for e in env { app.launchEnvironment[e] = "1" }
+            app.launch()
+            let field = app.secureTextFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 30))
+            field.tap(); field.typeText("uitestvalidkey0000000000000000000")
+            let dones = app.buttons.matching(identifier: "Done").allElementsBoundByIndex.map { "\($0.frame)" }
+            app.buttons["Save and find picks"].tap()
+            let worked = field.waitForNonExistence(timeout: 8)
+            print("DIAG VARIANT \(tag): \(worked ? "SAVE WORKED" : "nothing happened") keyboard=\(app.keyboards.count) dones=\(dones)")
+            shot(app, "variant-\(tag)")
+            app.terminate()
+        }
+    }
 }
