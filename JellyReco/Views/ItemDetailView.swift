@@ -519,10 +519,11 @@ struct ItemDetailView: View {
             switch full.kind {
             case .series:
                 async let s = client.seasons(seriesId: full.id)
-                async let n = client.nextUp(seriesId: full.id, limit: 1, enableRewatching: true)
+                // Where you were, else Season 1; specials only once the seasons are watched.
+                async let n = model.seriesStart(seriesId: full.id)
                 seasons = ((try? await s) ?? []).filter { (model.user?.configuration?.displayMissingEpisodes ?? false) || $0.locationType != "Virtual" }
                     .specialsLast()
-                nextUp = (try? await n)?.first
+                nextUp = await n
                 // Opens on the season you're watching, else the first one you haven't finished;
                 // Specials only once every season is watched.
                 let regular = seasons.filter { !$0.isSpecialsSeason }
