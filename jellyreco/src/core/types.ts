@@ -10,6 +10,33 @@ export const isSpecialsSeason = (s: { Type?: string | null; IndexNumber?: number
 /** An episode in season 0 (a special, OP/ED, recap…). */
 export const isSpecialEpisode = (e: { Type?: string | null; ParentIndexNumber?: number | null }) => e.Type === "Episode" && e.ParentIndexNumber === 0;
 /** Seasons with Specials moved to the end. */
+/**
+ * Where Play starts a show: where you were, else Season 1. Never a special while regular episodes
+ * are left: Jellyfin's Next Up can hand back a special (one that aired before season 1, when the
+ * server shows specials within seasons). A special you're partway through is resumed.
+ * `eps` in Jellyfin's order (season 0 first).
+ */
+export function startEpisode<T extends { Id: string; Type?: string | null; ParentIndexNumber?: number | null; UserData?: { Played?: boolean | null; PlaybackPositionTicks?: number | null } | null }>(
+  eps: T[],
+  nextUp: T | undefined,
+): T | undefined {
+  const played = (e: T) => !!e.UserData?.Played;
+  const partway = (e: T) => (e.UserData?.PlaybackPositionTicks ?? 0) > 0 && !played(e);
+  if (nextUp && !isSpecialEpisode(nextUp)) return eps.find((e) => e.Id === nextUp.Id) ?? nextUp;
+  if (nextUp && partway(nextUp)) return eps.find((e) => e.Id === nextUp.Id) ?? nextUp;
+  const regular = eps.filter((e) => !isSpecialEpisode(e));
+  const inProgress = regular.find(partway);
+  if (inProgress) return inProgress;
+  let last = -1;
+  regular.forEach((e, i) => { if (played(e)) last = i; });
+  const after = regular.slice(last + 1).find((e) => !played(e));
+  if (last >= 0 && after) return after;
+  const first = regular.find((e) => !played(e));
+  if (first) return first;
+  // Every regular episode watched: now the specials.
+  return (nextUp ? eps.find((e) => e.Id === nextUp.Id) ?? nextUp : undefined) ?? eps.find((e) => !played(e)) ?? regular[0] ?? eps[0];
+}
+
 export const specialsLast = <T extends { Type?: string | null; IndexNumber?: number | null }>(seasons: T[]) =>
   [...seasons.filter((s) => !isSpecialsSeason(s)), ...seasons.filter(isSpecialsSeason)];
 

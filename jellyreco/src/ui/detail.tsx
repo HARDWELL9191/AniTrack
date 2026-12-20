@@ -7,7 +7,7 @@ import { LIST_FIELDS } from "../core/api";
 import { toggleMyList } from "./foryou";
 import { AccountStorage } from "../core/storage";
 import type { Item, MediaStream } from "../core/types";
-import { isSpecialsSeason, specialsLast, ticksToSeconds } from "../core/types";
+import { isSpecialsSeason, specialsLast, startEpisode, ticksToSeconds } from "../core/types";
 import {
   backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, Rating, Shelf, Spinner, useLoad,
 } from "./components";
@@ -242,10 +242,16 @@ function SeriesBody({ series }: { series: Item }) {
   const model = useModel();
   const navigate = useNavigate();
   const { data: seasons } = useLoad(() => model.api!.seasons(series.Id), [series.Id, model.dataVersion]);
-  const { data: next } = useLoad(() => model.api!.nextUp({ seriesId: series.Id, limit: 1, enableResumable: true }), [series.Id, model.dataVersion]);
+  // Where you were, else Season 1; specials only once the seasons are watched (same rule as Play).
+  const { data: nextEp } = useLoad(async () => {
+    const [up, all] = await Promise.all([
+      model.api!.nextUp({ seriesId: series.Id, limit: 1, enableResumable: true }),
+      model.api!.episodes(series.Id, { limit: 2000 }),
+    ]);
+    return startEpisode(all.Items.filter((e) => e.LocationType !== "Virtual"), up.Items[0]) ?? null;
+  }, [series.Id, model.dataVersion]);
   const [seasonId, setSeasonId] = useState<string | null>(null);
   const list = specialsLast(seasons?.Items ?? []);
-  const nextEp = next?.Items[0];
   // The season you're watching, else the first one you haven't finished; Specials only once every
   // season is watched.
   const upSeason = list.find((s) => s.Id === nextEp?.SeasonId);
