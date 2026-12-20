@@ -160,6 +160,7 @@ final class KeyEntryDiagUITests: XCTestCase {
 
     /// Which part of the keyboard Done bar makes Save dead while typing.
     func testVariants() {
+        for round in 1...3 { for style in ["element", "coordinate"] {
         for (tag, env) in [("as-is", [String]()), ("no-donebar", ["JELLYRECO_DIAG_NO_DONEBAR"]),
                            ("no-scrolldismiss", ["JELLYRECO_DIAG_NO_SCROLLDISMISS"]),
                            ("neither", ["JELLYRECO_DIAG_NO_DONEBAR", "JELLYRECO_DIAG_NO_SCROLLDISMISS"])] {
@@ -171,11 +172,16 @@ final class KeyEntryDiagUITests: XCTestCase {
             XCTAssertTrue(field.waitForExistence(timeout: 30))
             field.tap(); field.typeText("uitestvalidkey0000000000000000000")
             let dones = app.buttons.matching(identifier: "Done").allElementsBoundByIndex.map { "\($0.frame)" }
-            app.buttons["Save and find picks"].tap()
+            if style == "coordinate" {
+                app.buttons["Save and find picks"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            } else {
+                app.buttons["Save and find picks"].tap()
+            }
             let worked = field.waitForNonExistence(timeout: 8)
-            print("DIAG VARIANT \(tag): \(worked ? "SAVE WORKED" : "nothing happened") keyboard=\(app.keyboards.count) dones=\(dones)")
-            shot(app, "variant-\(tag)")
+            print("DIAG VARIANT \(tag) \(style) round \(round): \(worked ? "SAVE WORKED" : "nothing happened") keyboard=\(app.keyboards.count) dones=\(dones.count)")
+            if round == 1 { shot(app, "variant-\(tag)-\(style)") }
             app.terminate()
         }
+        } }
     }
 }
