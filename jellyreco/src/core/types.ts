@@ -16,10 +16,16 @@ export const isSpecialEpisode = (e: { Type?: string | null; ParentIndexNumber?: 
  * server shows specials within seasons). A special you're partway through is resumed.
  * `eps` in Jellyfin's order (season 0 first).
  */
-export function startEpisode<T extends { Id: string; Type?: string | null; ParentIndexNumber?: number | null; UserData?: { Played?: boolean | null; PlaybackPositionTicks?: number | null } | null }>(
+const isSpecialEp = (e: { Type?: string | null; ParentIndexNumber?: number | null }) => isSpecialEpisode(e);
+
+export function startEpisode<T extends { Id: string; Type?: string | null; ParentIndexNumber?: number | null; SeasonId?: string | null; UserData?: { Played?: boolean | null; PlaybackPositionTicks?: number | null } | null }>(
   eps: T[],
   nextUp: T | undefined,
+  specialsSeasonIds: ReadonlySet<string> = new Set(),
 ): T | undefined {
+  // In the Specials season counts too: files Jellyfin can't number ("NCOP", "S01S01") have no
+  // season number of their own, and Jellyfin sorts them first and offers them as Next Up.
+  const isSpecialEpisode = (e: T) => isSpecialEp(e) || (!!e.SeasonId && specialsSeasonIds.has(e.SeasonId));
   const played = (e: T) => !!e.UserData?.Played;
   const partway = (e: T) => (e.UserData?.PlaybackPositionTicks ?? 0) > 0 && !played(e);
   if (nextUp && !isSpecialEpisode(nextUp)) return eps.find((e) => e.Id === nextUp.Id) ?? nextUp;
