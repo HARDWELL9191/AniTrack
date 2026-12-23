@@ -22,7 +22,7 @@ def drawn(png):
     if not xs: return None
     return round((xs[0] * 1920 / w - 30) / 90) % 20
 LABEL = sys.argv[1] if len(sys.argv) > 1 else "local"
-EXTRA = sys.argv[2:]
+EXTRA = [e.replace("PORT", str(srv.server_address[1])) for e in sys.argv[2:]]
 pipe = rf"\\.\pipe\mpv-shot-{os.getpid()}" if os.name == "nt" else f"/tmp/mpv-shot-{os.getpid()}.sock"
 opts = ["--idle=no", "--ao=null", "--no-config", f"--input-ipc-server={pipe}",
         "--cache=yes", "--cache-secs=300", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB",
