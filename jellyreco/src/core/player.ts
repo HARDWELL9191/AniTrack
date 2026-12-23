@@ -136,6 +136,9 @@ export interface PlayOptions {
   shuffle?: boolean;
 }
 
+/** The Up next card comes up this long before the end of an episode (as on the iPhone). */
+const UP_NEXT_LEAD_SECONDS = 30;
+
 export class PlayerController {
   state: PlayerState;
   private listeners = new Set<() => void>();
@@ -144,6 +147,8 @@ export class PlayerController {
   private unsub: (() => void) | null = null;
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
+  /** The Up next card counts down to the end of the file (not its own countdown). */
+  private countdownUntilEnd = false;
   private skippedSegments = new Set<string>();
   private seriesCache = new Map<string, { series: Item; animeLibrary: boolean }>();   // by series (or movie) ID
   private reportedStart = false;
@@ -652,17 +657,53 @@ export class PlayerController {
         void this.skipSegment(seg);
       }
     }
-    // Up next: during the credits (Outro segment) or the last seconds.
-    if (st.upNext && !this.upNextDismissed && st.upNextCountdown === null && st.item?.Type === "Episode" && s.autoNext !== "off") {
-      // Credits that run to the end. An ending with more of the episode after it (anime: a scene or
-      // the preview after the ending song) only gets its skip button.
-      const outro = st.segments.find((x) => x.Type === "Outro" && st.duration - ticksToSeconds(x.EndTicks) <= 5);
-      const remaining = st.duration - pos;
-      const credits = outro ? pos >= ticksToSeconds(outro.StartTicks) : false;
-      if ((s.autoNext === "smart" && (credits || (remaining > 0 && remaining <= Math.max(s.upNextSeconds + 5, 20)))) || (s.autoNext === "always" && remaining > 0 && remaining <= s.upNextSeconds + 1)) {
-        this.startCountdown();
-      }
+    this.updateUpNext(pos);
+  }
+
+  /**
+   * Up next, the same as on the iPhone:
+   * - Credits that run to the end of the file ("At the credits"): at their start, with the countdown
+   *   setting, then the next episode.
+   * - Otherwise 30 s before the end, or once credits with more of the episode after them (anime: a
+   *   scene or the preview after the ending song) are over if that's later. The card then counts
+   *   down to the end of the file and the next episode starts when this one ends, so nothing is cut.
+   * Going back before that point (a seek) takes the card away again without counting as a Hide.
+   */
+  private updateUpNext(pos: number) {
+    const st = this.state;
+    const s = this.getSettings();
+    const eligible = !!st.upNext && st.item?.Type === "Episode" && s.autoNext !== "off" && st.duration > 0;
+    const at = eligible ? this.upNextShowsAt() : null;
+    if (this.countdownUntilEnd) {
+      if (at === null || pos < at - 1) { this.clearUpNext(); return; }
+      const left = Math.max(0, Math.ceil((st.duration - pos) / Math.max(0.25, st.speed || 1)));
+      if (left !== st.upNextCountdown) this.patch({ upNextCountdown: left });
+      return;
     }
+    if (!eligible || this.upNextDismissed || st.upNextCountdown !== null) return;
+    const creditsToEnd = s.autoNext === "smart"
+      ? st.segments.find((x) => x.Type === "Outro" && st.duration - ticksToSeconds(x.EndTicks) <= 5 && ticksToSeconds(x.EndTicks) > ticksToSeconds(x.StartTicks))
+      : undefined;
+    if (creditsToEnd) {
+      if (pos >= ticksToSeconds(creditsToEnd.StartTicks) && st.duration - pos > 0.5) this.startCountdown();
+      return;
+    }
+    if (at !== null && pos >= at && st.duration - pos > 0.5) {
+      this.countdownUntilEnd = true;
+      this.patch({ upNextCountdown: Math.max(0, Math.ceil((st.duration - pos) / Math.max(0.25, st.speed || 1))) });
+    }
+  }
+
+  /** When the counting-to-the-end card comes up (null: credits that run to the end handle it). */
+  private upNextShowsAt(): number | null {
+    const st = this.state;
+    const s = this.getSettings();
+    const outros = st.segments.filter((x) => x.Type === "Outro" && ticksToSeconds(x.EndTicks) > ticksToSeconds(x.StartTicks));
+    if (s.autoNext === "smart" && outros.some((x) => st.duration - ticksToSeconds(x.EndTicks) <= 5)) return null;
+    // Credits only hold the card back while they can be skipped (their action isn't "Never").
+    const skippable = s.autoNext === "smart" && (s.segmentActions.Outro ?? "none") !== "none";
+    const creditsEnd = skippable ? Math.max(0, ...outros.map((x) => ticksToSeconds(x.EndTicks))) : 0;
+    return Math.max(creditsEnd, st.duration - UP_NEXT_LEAD_SECONDS);
   }
 
   async skipSegment(seg: MediaSegment) {
@@ -710,6 +751,7 @@ export class PlayerController {
   private clearUpNext() {
     if (this.countdownTimer) clearInterval(this.countdownTimer);
     this.countdownTimer = null;
+    this.countdownUntilEnd = false;
     if (this.state.upNextCountdown !== null) this.patch({ upNextCountdown: null });
   }
 
