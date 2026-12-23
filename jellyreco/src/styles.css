@@ -1319,26 +1319,26 @@ html.platform-linux.video-mode .player :is(button, [role="button"], .pd-button, 
    the bottom inside (how a glass lens bends it), the rim lens behind and the pointer light. --- */
 .glass-button.prominent, .glass-button.danger-fill, .next-up-play, .mini-player .player-icon.big, .card-play:hover {
   --tint: var(--accent);
-  background-color: color-mix(in srgb, var(--tint) 68%, transparent);
+  background-color: color-mix(in srgb, var(--tint) 78%, transparent);
   background-image:
-    radial-gradient(90px circle at var(--mx, 50%) var(--my, -40%), rgba(255, 255, 255, 0.18), transparent 70%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0) 58%, rgba(255, 255, 255, 0.06) 100%);
+    radial-gradient(90px circle at var(--mx, 50%) var(--my, -40%), rgba(255, 255, 255, 0.06), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0) 58%, rgba(255, 255, 255, 0.03) 100%);
   background-repeat: no-repeat;
   color: #fff;
   border-color: transparent;
   box-shadow:
-    inset 1px 1.5px 0 -0.5px rgba(255, 255, 255, 0.6),
-    inset -1px -1.5px 0 -0.5px rgba(255, 255, 255, 0.25),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
-    inset 0 -10px 14px -12px rgba(255, 255, 255, 0.3),
-    0 6px 18px color-mix(in srgb, var(--tint) 22%, transparent), 0 1px 2px rgba(0, 0, 0, 0.3);
+    inset 1px 1.5px 0 -0.5px rgba(255, 255, 255, 0.22),
+    inset -1px -1.5px 0 -0.5px rgba(255, 255, 255, 0.08),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
+    inset 0 -10px 14px -12px rgba(255, 255, 255, 0.06),
+    0 6px 18px color-mix(in srgb, var(--tint) 12%, transparent), 0 1px 2px rgba(0, 0, 0, 0.3);
   -webkit-backdrop-filter: var(--lg-lens);
   backdrop-filter: var(--lg-lens);
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
 }
 .glass-button.danger-fill { --tint: var(--low); }
 .glass-button.prominent:hover:not(:disabled), .glass-button.danger-fill:hover:not(:disabled), .next-up-play:hover, .mini-player .player-icon.big:hover {
-  background-color: color-mix(in srgb, var(--tint) 80%, transparent);
+  background-color: color-mix(in srgb, var(--tint) 88%, transparent);
 }
 
 /* --- Poster bubbles: one glass for both (match % in pink, age in black): the same rim, a top sheen
