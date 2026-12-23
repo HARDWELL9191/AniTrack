@@ -4,7 +4,48 @@
 
 use jellyreco_lib::ai::{tokenizer::WordPiece, Engine, Hardware, Paths, SEQ_LEN};
 
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod diag {
+    use std::ffi::c_void;
+    #[repr(C)] struct Rec { code: u32, flags: u32, next: *mut Rec, addr: *mut c_void, n: u32, info: [usize; 15] }
+    #[repr(C)] struct Ptrs { rec: *mut Rec, ctx: *mut c_void }
+    extern "system" {
+        fn AddVectoredExceptionHandler(first: u32, h: unsafe extern "system" fn(*mut Ptrs) -> i32) -> *mut c_void;
+        fn GetModuleHandleExW(flags: u32, addr: *const c_void, out: *mut *mut c_void) -> i32;
+        fn GetModuleFileNameW(m: *mut c_void, buf: *mut u16, n: u32) -> u32;
+    }
+    unsafe extern "system" fn handler(p: *mut Ptrs) -> i32 {
+        let r = &*(*p).rec;
+        if r.code == 0xC000001D || r.code == 0xC0000005 || r.code == 0xC0000096 {
+            let mut m: *mut c_void = std::ptr::null_mut();
+            let mut name = [0u16; 512];
+            let mut module = String::from("?");
+            if GetModuleHandleExW(0x4 | 0x2, r.addr, &mut m) != 0 {
+                let n = GetModuleFileNameW(m, name.as_mut_ptr(), 512);
+                module = String::from_utf16_lossy(&name[..n as usize]);
+            }
+            let bytes = std::slice::from_raw_parts(r.addr as *const u8, 16);
+            let hex: Vec<String> = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            eprintln!("DIAG-CRASH code=0x{:08X} addr={:?} module={} offset=0x{:X} bytes={}", r.code, r.addr, module, r.addr as usize - m as usize, hex.join(" "));
+        }
+        0
+    }
+    pub fn install() {
+        unsafe {
+            AddVectoredExceptionHandler(1, handler);
+            let c7 = core::arch::x86_64::__cpuid_count(7, 0);
+            let c71 = core::arch::x86_64::__cpuid_count(7, 1);
+            let xcr0: u64 = { let (lo, hi): (u32, u32); std::arch::asm!("xgetbv", in("ecx") 0, out("eax") lo, out("edx") hi); ((hi as u64) << 32) | lo as u64 };
+            let b = |v: u32, i: u32| (v >> i) & 1;
+            eprintln!("DIAG-CPU amx_tile={} amx_int8={} amx_bf16={} avx512_fp16={} avx512_vnni={} avx512_bf16={} avx_vnni={} xcr0=0x{:x} (tile state enabled={})",
+                b(c7.edx, 24), b(c7.edx, 25), b(c7.edx, 22), b(c7.edx, 23), b(c7.ecx, 11), b(c71.eax, 5), b(c71.eax, 4), xcr0, (xcr0 >> 17) & 3 == 3);
+        }
+    }
+}
+
 fn main() {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    diag::install();
     let args: Vec<String> = std::env::args().collect();
     let (res, data, texts) = (&args[1], &args[2], &args[3]);
     let texts: Vec<String> = serde_json::from_str(&std::fs::read_to_string(texts).unwrap()).unwrap();

@@ -272,7 +272,7 @@ impl Engine {
             .map(|n| dir.join("openvino").join(n))
             .find(|p| p.exists());
         trace(&format!("intel cpu: {}, OpenVINO plugin present: {}", intel_cpu(), openvino_plugin.is_some()));
-        if let Some(plugin) = openvino_plugin.filter(|_| npu.is_none() && intel_cpu()) {
+        if let Some(plugin) = openvino_plugin.filter(|_| npu.is_none() && intel_cpu() && std::env::var_os("JR_DIAG_NO_OPENVINO").is_none()) {
             match env.register_ep_library("openvino", &plugin) {
                 Ok(()) if env.devices().any(|d| is_openvino_npu(&d)) => npu = Some((NpuKind::OpenVino, "Intel NPU")),
                 Ok(()) => notes.push(NO_INTEL_NPU.to_string()),
