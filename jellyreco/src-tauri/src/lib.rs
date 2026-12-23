@@ -384,6 +384,20 @@ fn save_subtitle(app: tauri::AppHandle, name: String, data: String) -> Result<St
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Deletes a subtitle copy from save_subtitle once its episode is over (only files in that folder).
+#[tauri::command]
+fn delete_subtitle(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("subtitles");
+    let path = std::path::PathBuf::from(path);
+    if path.parent() != Some(dir.as_path()) || path.extension().is_none_or(|e| e != "mks") {
+        return Err("not a subtitle copy".into());
+    }
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -466,7 +480,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
-            accounts_save, power_saver, device_name, platform, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, anilist_login, keep_awake::keep_awake
+            accounts_save, power_saver, device_name, platform, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake
         ])
         .run(tauri::generate_context!())
         .expect("error while running JellyReco");

@@ -151,6 +151,8 @@ export class PlayerController {
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   /** The Up next card counts down to the end of the file (not its own countdown). */
   private countdownUntilEnd = false;
+  /** Local subtitle copies (pgs.ts) the current file uses: removed when it ends. */
+  private tempSubs: string[] = [];
   private skippedSegments = new Set<string>();
   private seriesCache = new Map<string, { series: Item; animeLibrary: boolean }>();   // by series (or movie) ID
   private reportedStart = false;
@@ -512,7 +514,7 @@ export class PlayerController {
       case "property": this.onProperty(e.name, e.value); break;
       case "file-loaded": void this.onFileLoaded(); void this.readMotionRates(); break;
       case "playback-restart": this.patch({ loading: false, buffering: false }); this.sync?.ready(); void this.readMotionRates(); break;
-      case "end-file": void this.onEndFile(e.reason, e.error); break;
+      case "end-file": this.removeTempSubs(); void this.onEndFile(e.reason, e.error); break;
       case "shutdown": this.started = false; break;
       default: break;
     }
@@ -1074,10 +1076,17 @@ export class PlayerController {
       let bin = "";
       for (let i = 0; i < mks.length; i += 0x8000) bin += String.fromCharCode(...mks.subarray(i, i + 0x8000));
       const id = (this.state.mediaSource?.Id ?? this.state.item?.Id ?? "sub").replace(/[^A-Za-z0-9]/g, "");
-      return await invoke<string>("save_subtitle", { name: `${id}-s${index}.mks`, data: btoa(bin) });
+      const path = await invoke<string>("save_subtitle", { name: `${id}-${Date.now()}-s${index}.mks`, data: btoa(bin) });
+      this.tempSubs.push(path);
+      return path;
     } catch {
       return url;
     }
+  }
+
+  /** Deletes the local subtitle copies once the episode they belong to has ended (or was stopped). */
+  private removeTempSubs() {
+    for (const path of this.tempSubs.splice(0)) void invoke("delete_subtitle", { path }).catch(() => {});
   }
 
   /** Loads a subtitle file from disk (drag & drop or the menu). */
@@ -1122,6 +1131,7 @@ export class PlayerController {
   /** Called when the app quits or the user signs out. */
   async shutdown() {
     await this.close();
+    this.removeTempSubs();
     this.unsub?.();
     this.unsub = null;
     if (this.started) await this.engine.destroy().catch(() => {});
