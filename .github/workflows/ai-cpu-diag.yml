@@ -46,17 +46,10 @@ jobs:
       - name: Build the AI check
         working-directory: jellyreco/src-tauri
         run: cargo build --release --example embed_check --target x86_64-pc-windows-msvc
-      - name: "A: as shipped"
+      - name: "With the AMX fix"
         working-directory: jellyreco/src-tauri
         env: { JELLYRECO_AI_TRACE: "1" }
         continue-on-error: true
         run: |
           python -I ../tools/ai_check.py target/x86_64-pc-windows-msvc/release/examples/embed_check.exe resources/ai "$env:RUNNER_TEMP/a" 2>&1 | Select-String -Pattern "DIAG|\[ai\]|backend|failed|error" | ForEach-Object { $_.Line }
-          "::notice::A exit $LASTEXITCODE on $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim())"
-      - name: "B: OpenVINO plugin not loaded"
-        working-directory: jellyreco/src-tauri
-        env: { JELLYRECO_AI_TRACE: "1", JR_DIAG_NO_OPENVINO: "1" }
-        continue-on-error: true
-        run: |
-          python -I ../tools/ai_check.py target/x86_64-pc-windows-msvc/release/examples/embed_check.exe resources/ai "$env:RUNNER_TEMP/b" 2>&1 | Select-String -Pattern "DIAG|\[ai\]|backend|failed|error" | ForEach-Object { $_.Line }
-          "::notice::B exit $LASTEXITCODE on $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim())"
+          "::notice::FIX exit $LASTEXITCODE on $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim())"
