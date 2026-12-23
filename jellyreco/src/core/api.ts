@@ -15,6 +15,8 @@ type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 let fetchImpl: FetchFn = (url, init) => fetch(url, init);
 /** The installed app sends requests from the native side (no CORS limits, any server). */
 export const setFetch = (f: FetchFn) => (fetchImpl = f);
+/** The same fetch the API uses (native in the installed app). */
+export const appFetch: FetchFn = (url, init) => fetchImpl(url, init);
 
 export class ApiError extends Error {
   status: number;
