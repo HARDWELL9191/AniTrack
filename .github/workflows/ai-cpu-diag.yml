@@ -1,0 +1,62 @@
+name: AI check crash diagnosis (x64, many runners; no app build)
+on:
+  push:
+    branches: [ai-cpu-diag]
+jobs:
+  diag:
+    name: diag ${{ matrix.n }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: jellyreco
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      JR_ARCH: x64
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 26, cache: npm, cache-dependency-path: jellyreco/package-lock.json }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.14" }
+      - name: CPU
+        run: |
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
+          "::notice::CPU $cpu"
+          (Get-CimInstance Win32_OperatingSystem).Caption + " " + [Environment]::OSVersion.Version
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            jellyreco/src-tauri/target
+          key: cargo-aidiag-${{ hashFiles('jellyreco/src-tauri/Cargo.lock') }}
+          restore-keys: cargo-jellyreco-x64-
+      - run: npm ci
+      - run: ./tools/prepare_deps.ps1
+      - run: npx vite build
+      - name: Build the AI check
+        working-directory: jellyreco/src-tauri
+        run: cargo build --release --example embed_check --target x86_64-pc-windows-msvc
+      - name: "A: as shipped"
+        working-directory: jellyreco/src-tauri
+        env: { JELLYRECO_AI_TRACE: "1" }
+        continue-on-error: true
+        run: |
+          python -I ../tools/ai_check.py target/x86_64-pc-windows-msvc/release/examples/embed_check.exe resources/ai "$env:RUNNER_TEMP/a" 2>&1 | Select-String -Pattern "DIAG|\[ai\]|backend|failed|error" | ForEach-Object { $_.Line }
+          "::notice::A exit $LASTEXITCODE on $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim())"
+      - name: "B: OpenVINO plugin not loaded"
+        working-directory: jellyreco/src-tauri
+        env: { JELLYRECO_AI_TRACE: "1", JR_DIAG_NO_OPENVINO: "1" }
+        continue-on-error: true
+        run: |
+          python -I ../tools/ai_check.py target/x86_64-pc-windows-msvc/release/examples/embed_check.exe resources/ai "$env:RUNNER_TEMP/b" 2>&1 | Select-String -Pattern "DIAG|\[ai\]|backend|failed|error" | ForEach-Object { $_.Line }
+          "::notice::B exit $LASTEXITCODE on $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim())"
