@@ -49,10 +49,14 @@ jobs:
           & $env:MPV --version | Select-Object -First 1
           # Control: subtitles 3 s early must show up as wrong, or the check can't see the problem.
           $env:FILE = "novsub.mkv"
-          python shot.py "external .sup as the server sends it (before)" --vo=null "--sub-file=http://127.0.0.1:PORT/subs_pos.sup"
-          python shot.py "external PGS through JellyReco's Matroska copy (after)" --vo=null "--sub-file=http://127.0.0.1:PORT/jr.mks"
+          python shot.py "after, vo=null, run 1" --vo=null "--sub-file=http://127.0.0.1:PORT/jr.mks" --log-file=log1.txt
+          "exit: $LASTEXITCODE"; Get-Content log1.txt -Tail 25
+          python shot.py "after, vo=null, run 2" --vo=null "--sub-file=http://127.0.0.1:PORT/jr.mks" --log-file=log2.txt
+          "exit: $LASTEXITCODE"; Get-Content log2.txt -Tail 25
+          python shot.py "before, vo=null (same setup)" --vo=null "--sub-file=http://127.0.0.1:PORT/subs_pos.sup" --log-file=log3.txt
+          "exit: $LASTEXITCODE"; Get-Content log3.txt -Tail 8
           $env:SHOT = "window"
-          python shot.py "after, gpu-next window + smooth motion" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360 --video-sync=display-resample --interpolation=yes --tscale=oversample "--sub-file=http://127.0.0.1:PORT/jr.mks"
+          python shot.py "after, gpu-next window, smooth motion off" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360 "--sub-file=http://127.0.0.1:PORT/jr.mks"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: wrong-shots, path: subrepro2/s*.png, if-no-files-found: ignore }
