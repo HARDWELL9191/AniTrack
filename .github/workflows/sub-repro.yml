@@ -1,4 +1,4 @@
-name: Subtitle seek check (PGS, Windows libmpv; no app build)
+name: Subtitle seek check v2 (screenshots, PGS, Windows libmpv; no app build)
 on:
   push:
     branches: [sub-repro]
@@ -7,18 +7,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Test video with PGS subtitles (embedded, and as a separate .sup)
-        working-directory: subrepro
+      - name: Anime-like test file (10 s keyframes, back-to-back PGS lines, mkvmerge)
+        working-directory: subrepro2
         run: |
-          sudo apt-get install -y -qq ffmpeg > /dev/null
+          sudo apt-get install -y -qq ffmpeg mkvtoolnix > /dev/null
           pip install -q pillow
-          python make_pgs.py
-          ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=frequency=440 -t 300 \
-            -c:v libx264 -preset ultrafast -g 120 -keyint_min 120 -sc_threshold 0 -c:a aac -shortest base.mp4
-          ffmpeg -v error -i base.mp4 -i subs.sup -map 0 -map 1 -c copy test-pgs.mkv
-          ls -la
+          python make_pgs_pos.py
+          ffmpeg -v error -f lavfi -i color=black:size=640x360:rate=24000/1001 -f lavfi -i sine=frequency=440 -t 600 \
+            -c:v libx264 -preset ultrafast -x264-params keyint=250:min-keyint=24:scenecut=0 -c:a aac -shortest black.mp4
+          mkvmerge -q -o pos-pgs.mkv black.mp4 subs_pos.sup
       - uses: actions/upload-artifact@v4
-        with: { name: media, path: "subrepro/*.m*\nsubrepro/subs.sup" }
+        with: { name: media2, path: subrepro2/pos-pgs.mkv }
 
   windows:
     needs: media
@@ -27,29 +26,30 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
-        with: { name: media, path: subrepro }
-      - name: The mpv the app ships (newest zhongfly/mpv-winbuild, same source as its libmpv-2.dll)
+        with: { name: media2, path: subrepro2 }
+      - name: The mpv the app ships (newest zhongfly/mpv-winbuild)
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           $rel = gh api repos/zhongfly/mpv-winbuild/releases/latest | ConvertFrom-Json
           $asset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1
           if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-v3-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1 }
-          "Using $($asset.name) from $($rel.tag_name)"
+          "Using $($asset.name)"
           gh release download $rel.tag_name -R zhongfly/mpv-winbuild -p $asset.name -D mpvdl
           7z x "mpvdl/$($asset.name)" -ompv -y | Out-Null
           Get-ChildItem mpv -Recurse -Filter mpv.exe | Select-Object -First 1 | ForEach-Object { "MPV=$($_.FullName)" | Out-File -Append $env:GITHUB_ENV }
-      - name: Seek checks
+      - name: Screenshot checks
         shell: pwsh
-        working-directory: subrepro
+        working-directory: subrepro2
         run: |
-          Start-Process python -ArgumentList "serve.py" -WindowStyle Hidden
-          Start-Sleep 2
+          pip install -q pillow
           & $env:MPV --version | Select-Object -First 1
-          $u = "http://127.0.0.1:8765"
-          # Control: a separate .sup (mpv's known bug) must show up as wrong, or the check can't see it.
-          python repro_win.py $env:MPV "$u/base.mp4" "separate .sup (control), no video output" --vo=null "--sub-file=$u/subs.sup"
-          # Embedded PGS like Tim's files: no video output, then a real gpu-next window with smooth motion.
-          python repro_win.py $env:MPV "$u/test-pgs.mkv" "embedded PGS, no video output" --vo=null
-          python repro_win.py $env:MPV "$u/test-pgs.mkv" "embedded PGS, gpu-next + smooth motion" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360 --video-sync=display-resample --interpolation=yes --tscale=oversample
-          python repro_win.py $env:MPV "$u/test-pgs.mkv" "embedded PGS, gpu-next, smooth motion off" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360
+          # Control: subtitles 3 s early must show up as wrong, or the check can't see the problem.
+          python shot.py "control: sub-delay -3" --vo=null --sub-delay=-3
+          python shot.py "vo=null" --vo=null
+          $env:SHOT = "window"
+          python shot.py "gpu-next window + smooth motion" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360 --video-sync=display-resample --interpolation=yes --tscale=oversample
+          python shot.py "gpu-next window, smooth motion off" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: wrong-shots, path: subrepro2/s*.png, if-no-files-found: ignore }
