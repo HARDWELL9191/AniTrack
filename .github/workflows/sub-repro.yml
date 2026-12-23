@@ -16,8 +16,11 @@ jobs:
           ffmpeg -v error -f lavfi -i color=black:size=640x360:rate=24000/1001 -f lavfi -i sine=frequency=440 -t 600 \
             -c:v libx264 -preset ultrafast -x264-params keyint=250:min-keyint=24:scenecut=0 -c:a aac -shortest black.mp4
           mkvmerge -q -o pos-pgs.mkv black.mp4 subs_pos.sup
+          mkvmerge -q -o novsub.mkv black.mp4
+          node -e 'import("./pgs.mjs").then(({supToMatroska})=>{const fs=require("fs");fs.writeFileSync("jr.mks",supToMatroska(new Uint8Array(fs.readFileSync("subs_pos.sup"))))})'
+          mkvinfo jr.mks | head -25
       - uses: actions/upload-artifact@v4
-        with: { name: media2, path: subrepro2/pos-pgs.mkv }
+        with: { name: media2, path: "subrepro2/pos-pgs.mkv\nsubrepro2/novsub.mkv\nsubrepro2/jr.mks\nsubrepro2/subs_pos.sup" }
 
   windows:
     needs: media
@@ -45,11 +48,11 @@ jobs:
           pip install -q pillow
           & $env:MPV --version | Select-Object -First 1
           # Control: subtitles 3 s early must show up as wrong, or the check can't see the problem.
-          python shot.py "control: sub-delay -3" --vo=null --sub-delay=-3
-          python shot.py "vo=null" --vo=null
+          $env:FILE = "novsub.mkv"
+          python shot.py "external .sup as the server sends it (before)" --vo=null "--sub-file=http://127.0.0.1:PORT/subs_pos.sup"
+          python shot.py "external PGS through JellyReco's Matroska copy (after)" --vo=null "--sub-file=http://127.0.0.1:PORT/jr.mks"
           $env:SHOT = "window"
-          python shot.py "gpu-next window + smooth motion" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360 --video-sync=display-resample --interpolation=yes --tscale=oversample
-          python shot.py "gpu-next window, smooth motion off" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360
+          python shot.py "after, gpu-next window + smooth motion" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360 --video-sync=display-resample --interpolation=yes --tscale=oversample "--sub-file=http://127.0.0.1:PORT/jr.mks"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: wrong-shots, path: subrepro2/s*.png, if-no-files-found: ignore }
