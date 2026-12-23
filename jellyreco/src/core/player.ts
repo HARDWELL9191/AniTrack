@@ -3,13 +3,15 @@
 // episode. mpv plays every container/codec FFmpeg knows, so the file is played as stored
 // (direct play) unless a lower quality is chosen, which asks the server to transcode.
 
-import { ApiError, type Jellyfin } from "./api";
+import { invoke } from "@tauri-apps/api/core";
+import { ApiError, appFetch, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
 import type { Settings } from "./settings";
 import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo } from "./types";
 import { isSpecialsSeason, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
 import { aniListLibrary } from "./anilist";
+import { supToMatroska } from "./pgs";
 
 export interface MpvTrack {
   id: number;
@@ -945,7 +947,7 @@ export class PlayerController {
   private mpvTrackFor(stream: MediaStream, type: MpvTrack["type"]): MpvTrack | undefined {
     const tracks = this.state.tracks.filter((t) => t.type === type);
     if (stream.IsExternal) {
-      return tracks.find((t) => t.external && t["external-filename"]?.includes(`/Subtitles/${stream.Index}/`));
+      return tracks.find((t) => t.external && (t["external-filename"]?.includes(`/Subtitles/${stream.Index}/`) || t["external-filename"]?.endsWith(`-s${stream.Index}.mks`)));
     }
     const byIndex = tracks.find((t) => !t.external && t["ff-index"] === stream.Index);
     if (byIndex) return byIndex;
@@ -1024,7 +1026,8 @@ export class PlayerController {
       await this.engine.set(prop, String(opt.mpvId));
     } else if (opt.pendingUrl) {
       const s = this.streams("Subtitle").find((x) => x.Index === opt.jfIndex);
-      await this.engine.command(["sub-add", opt.pendingUrl, secondary ? "auto" : "select", s?.DisplayTitle ?? s?.Title ?? "External", s?.Language ?? ""]);
+      const source = s && externalFormat(s) === "sup" ? await this.pgsAsMatroska(opt.pendingUrl, s.Index) : opt.pendingUrl;
+      await this.engine.command(["sub-add", source, secondary ? "auto" : "select", s?.DisplayTitle ?? s?.Title ?? "External", s?.Language ?? ""]);
       if (secondary) {
         const t = await this.engine.get("track-list");
         const list: MpvTrack[] = t ? JSON.parse(t) : [];
@@ -1056,6 +1059,25 @@ export class PlayerController {
     const opt = this.state.subOptions.find((o) => o.jfIndex === index);
     if (opt) await this.selectSub(opt);
     if (report) this.reportProgress("SubtitleTrackChange");
+  }
+
+  /**
+   * An external PGS file (.sup) as a local Matroska copy (see pgs.ts: a plain .sup shows the wrong
+   * line after a seek). Falls back to the server's .sup if anything goes wrong.
+   */
+  private async pgsAsMatroska(url: string, index: number): Promise<string> {
+    try {
+      const res = await appFetch(url);
+      if (!res.ok) return url;
+      const mks = supToMatroska(new Uint8Array(await res.arrayBuffer()));
+      if (!mks) return url;
+      let bin = "";
+      for (let i = 0; i < mks.length; i += 0x8000) bin += String.fromCharCode(...mks.subarray(i, i + 0x8000));
+      const id = (this.state.mediaSource?.Id ?? this.state.item?.Id ?? "sub").replace(/[^A-Za-z0-9]/g, "");
+      return await invoke<string>("save_subtitle", { name: `${id}-s${index}.mks`, data: btoa(bin) });
+    } catch {
+      return url;
+    }
   }
 
   /** Loads a subtitle file from disk (drag & drop or the menu). */

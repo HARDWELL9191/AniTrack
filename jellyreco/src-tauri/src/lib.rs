@@ -359,6 +359,31 @@ fn read_file_base64(path: String) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
+/// Saves a subtitle the player made (an external PGS .sup rewritten as Matroska, see pgs.ts) in the
+/// app's cache and returns its path for mpv. Copies older than a day are cleared out.
+#[tauri::command]
+fn save_subtitle(app: tauri::AppHandle, name: String, data: String) -> Result<String, String> {
+    use base64::Engine as _;
+    let name: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.').collect();
+    if name.is_empty() || name.starts_with('.') {
+        return Err("bad name".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("subtitles");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 86_400);
+            if old {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let path = dir.join(&name);
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -441,7 +466,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
-            accounts_save, power_saver, device_name, platform, launch_file, set_app_icon, write_text_file, read_file_base64, anilist_login, keep_awake::keep_awake
+            accounts_save, power_saver, device_name, platform, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, anilist_login, keep_awake::keep_awake
         ])
         .run(tauri::generate_context!())
         .expect("error while running JellyReco");
