@@ -29,37 +29,30 @@ for _ in range(200):
 else:
     sys.exit(f"{LABEL}: mpv IPC never came up")
 
-replies, events = {}, queue.Queue()
-def reader():
-    buf = b""
-    while True:
-        try: chunk = f.read(4096)
-        except OSError: return
-        if not chunk: return
-        buf += chunk
-        while b"\n" in buf:
-            line, buf = buf.split(b"\n", 1)
-            try: m = json.loads(line)
-            except Exception: continue
-            if "request_id" in m: replies[m["request_id"]] = m
-            elif "event" in m: events.put(m["event"])
-threading.Thread(target=reader, daemon=True).start()
-lock = threading.Lock(); rid = [0]
+# One thread only: on Windows a blocking read on a pipe handle also blocks writes on it.
+buf = [b""]
+def readline():
+    while b"\n" not in buf[0]:
+        chunk = f.read(4096)
+        if not chunk: raise SystemExit(f"{LABEL}: mpv closed the pipe")
+        buf[0] += chunk
+    line, buf[0] = buf[0].split(b"\n", 1)
+    return json.loads(line)
+pending = []
+rid = [0]
 def cmd(*c):
-    with lock:
-        rid[0] += 1; i = rid[0]
-        f.write((json.dumps({"command": list(c), "request_id": i}) + "\n").encode())
-    for _ in range(400):
-        if i in replies: return replies.pop(i).get("data")
-        time.sleep(0.01)
-    return None
+    rid[0] += 1; i = rid[0]
+    f.write((json.dumps({"command": list(c), "request_id": i}) + "\n").encode())
+    while True:
+        m = readline()
+        if m.get("request_id") == i: return m.get("data")
+        if "event" in m: pending.append(m["event"])
 def wait_event(name, timeout=15):
-    end = time.time() + timeout
-    while time.time() < end:
-        try:
-            if events.get(timeout=0.2) == name: return True
-        except queue.Empty: pass
-    return False
+    # mpv sends the event once; it may have come in while we waited for a reply.
+    if name in pending: pending.clear(); return True
+    while True:
+        m = readline()
+        if m.get("event") == name: pending.clear(); return True
 
 def shown(t):
     st = cmd("get_property", "sub-start"); en = cmd("get_property", "sub-end")
