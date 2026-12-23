@@ -223,6 +223,20 @@ export function PlayerOverlay() {
   }, [stats, p]);
 
   const item = st.item;
+  // Skip and Up next sit just above the control bar, whatever its height: the bar's real height
+  // goes into --pd-bar-h (a fixed offset left a big gap once the bar got slimmer).
+  const playerRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = barRef.current, root = playerRef.current;
+    if (!bar || !root) return;
+    const measure = () => root.style.setProperty("--pd-bar-h", `${bar.offsetHeight}px`);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [item?.Id, st.isAudio]);
+
   if (!item) return null;
   if (st.isAudio) return null; // audio plays under the app with the mini player
 
@@ -242,7 +256,7 @@ export function PlayerOverlay() {
   const logo = isEpisode ? logoUrl(model.api!, item, 500) : undefined;
 
   return (
-    <div className={`player ${visible || panel ? "controls-on" : "controls-off"}`} onMouseMove={poke}
+    <div className={`player ${visible || panel ? "controls-on" : "controls-off"}`} onMouseMove={poke} ref={playerRef}
       onDoubleClick={(e) => { if (model.settings.doubleClickFullscreen && (e.target as HTMLElement).classList.contains("player-surface")) void toggleFull(); }}
       onWheel={(e) => { if (model.settings.wheelVolume && !panel && (e.target as HTMLElement).classList.contains("player-surface")) { void p.setVolume(st.volume + (e.deltaY < 0 ? 5 : -5)); poke(); } }}
       data-tauri-drag-region={pip ? "" : undefined}>
@@ -298,7 +312,7 @@ export function PlayerOverlay() {
             {model.settings.showClock && st.duration > 0 && <span className="pd-ends">Ends at {ends.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>}
           </div>
         </div>
-        <div className="pd-bar lg">
+        <div className="pd-bar lg" ref={barRef}>
           <div className="pd-timeline">
             <span className="pd-time tabular">{clock(st.position)}</span>
             <Timeline st={st} p={p} />
