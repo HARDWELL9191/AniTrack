@@ -272,7 +272,14 @@ impl Engine {
             .map(|n| dir.join("openvino").join(n))
             .find(|p| p.exists());
         trace(&format!("intel cpu: {}, OpenVINO plugin present: {}", intel_cpu(), openvino_plugin.is_some()));
-        if let Some(plugin) = openvino_plugin.filter(|_| npu.is_none() && intel_cpu()) {
+        // Not on processors with AMX switched on (Xeon servers and workstations, which have no NPU):
+        // just loading OpenVINO there crashes the CPU model with an illegal instruction (its run-time
+        // generated code uses AMX tiles that aren't set up; seen on GitHub's Xeon Platinum 8573C).
+        let amx = amx_enabled();
+        if amx {
+            trace("AMX processor: OpenVINO not loaded");
+        }
+        if let Some(plugin) = openvino_plugin.filter(|_| npu.is_none() && intel_cpu() && !amx) {
             match env.register_ep_library("openvino", &plugin) {
                 Ok(()) if env.devices().any(|d| is_openvino_npu(&d)) => npu = Some((NpuKind::OpenVino, "Intel NPU")),
                 Ok(()) => notes.push(NO_INTEL_NPU.to_string()),
@@ -613,6 +620,32 @@ fn trace(step: &str) {
 }
 
 /// Whether this is an Intel processor (the only ones with an Intel NPU).
+/// Intel AMX (matrix tiles) present and switched on by the OS (Sapphire Rapids and later Xeons).
+fn amx_enabled() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use core::arch::x86_64::{__cpuid, __cpuid_count};
+        #[allow(unused_unsafe)]
+        // SAFETY: CPUID leaves 0, 1 and 7 are read only when the processor reports them.
+        let (max, osxsave, amx_tile) = unsafe {
+            let max = __cpuid(0).eax;
+            (max, (__cpuid(1).ecx >> 27) & 1 == 1, max >= 7 && (__cpuid_count(7, 0).edx >> 24) & 1 == 1)
+        };
+        if max < 7 || !osxsave || !amx_tile {
+            return false;
+        }
+        let (lo, _hi): (u32, u32);
+        // SAFETY: XGETBV is available once the OS has enabled XSAVE (OSXSAVE, checked above).
+        unsafe { core::arch::asm!("xgetbv", in("ecx") 0, out("eax") lo, out("edx") _hi, options(nomem, nostack, preserves_flags)) };
+        // XCR0 bits 17 and 18: tile configuration and tile data state.
+        (lo >> 17) & 3 == 3
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        false
+    }
+}
+
 fn intel_cpu() -> bool {
     #[cfg(target_arch = "x86_64")]
     {
