@@ -190,7 +190,11 @@ private struct ServerIndexLoader: ViewModifier {
     @State private var revision = -1
 
     func body(content: Content) -> some View {
-        content.task(id: model.reco.libraryRevision) {
+        content
+        // Back on Anime lists / My List: titles scanned in since the last read (over 3 minutes ago)
+        // move to "On your server" without a pull to refresh.
+        .onAppear { model.reco.refreshIfStale(olderThan: 3 * 60) }
+        .task(id: model.reco.libraryRevision) {
             if model.reco.libraryItems.isEmpty { await model.reco.ensureBuilt() }
             guard revision != model.reco.libraryRevision else { return }
             index = ServerTitleIndex(items: model.reco.libraryItems)

@@ -237,11 +237,11 @@ final class RecoEngine {
         Task { await self.build(force: false) }
     }
 
-    /// Re-reads the libraries in the background when the last read is over 15 minutes old (or
-    /// never finished), so titles added to the server since are known as yours.
-    func refreshIfStale() {
+    /// Re-reads the libraries in the background when the last read is older than `age` (15 minutes
+    /// unless said otherwise) or never finished, so titles added to the server since are known as yours.
+    func refreshIfStale(olderThan age: TimeInterval = 15 * 60) {
         guard buildTask == nil, !byId.isEmpty else { return }
-        if let at = snapshotAt, Date().timeIntervalSince(at) < 15 * 60 { return }
+        if let at = snapshotAt, Date().timeIntervalSince(at) < age { return }
         Task { await build(force: false) }
     }
 
