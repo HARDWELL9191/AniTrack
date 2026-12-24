@@ -203,6 +203,12 @@ const fmt = (list: { Type: string; StartTicks: number; EndTicks: number }[]) => 
 for (const [name, url, parse] of [["TheIntroDB", S.theIntroDbUrl({ ...live, tmdb: undefined }), S.parseTheIntroDb], ["IntroDB", S.introDbUrl(live), S.parseIntroDb]] as const) {
   try {
     const r = await fetch(url!, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
+    // Cloudflare blocks many of GitHub's machines (its own HTML page, any request style, 24 Dec 2026:
+    // 6 of 8 machines), which says nothing about the app. A refusal by the database itself is JSON: warned.
+    if (r.status === 403 && r.headers.get("server") === "cloudflare" && r.headers.get("content-type")?.includes("text/html")) {
+      console.log(`::notice::${name} live lookup: not checked, Cloudflare blocks this GitHub machine`);
+      continue;
+    }
     const found = r.ok ? parse(await r.json(), live) : [];
     console.log(`${found.length ? "::notice::" : "::warning::"}${name} live lookup: HTTP ${r.status}, ${fmt(found)}`);
   } catch (e) {
