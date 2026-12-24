@@ -1,0 +1,52 @@
+boot took 197 s
+04:44:50 before-app load { 370.96 179.27 82.32 } | diskimagesiod 51.5; (NewsToday2) 30.8; (ScreenTimeWidget) 27.3; (PhotosReliveWidg) 26.9; iOS 26.5; | JellyReco cpu 
+04:45:47 before-app load { 441.55 230.71 107.50 } | iOS 62.8; iOS 55.0; iOS 41.0; iOS 28.0; diagnosticd 25.2; | JellyReco cpu 
+04:46:26 before-app load { 509.88 273.92 128.94 } | iOS 69.2; iOS 49.3; iOS 38.5; diskimagesiod 29.5; iOS 25.2; | JellyReco cpu 
+04:46:48 before-app load { 546.96 297.60 140.80 } | iOS 57.2; iOS 40.6; iOS 36.9; diagnosticd 29.4; iOS 22.3; | JellyReco cpu 
+04:47:09 before-app load { 587.85 323.00 153.55 } | IDSBlastDoorService 61.2; iOS 49.0; iOS 31.8; diagnosticd 28.2; iOS 27.9; | JellyReco cpu 
+04:47:30 before-app load { 573.66 338.18 163.00 } | iconservicesagent 41.8; iOS 33.1; FedStatsPluginStatic 30.6; iOS 22.2; diagnosticd 20.0; | JellyReco cpu 
+04:47:50 testing load { 460.68 330.75 165.41 } | iOS 54.8; iOS 35.4; diagnosticd 30.6; diskimagesiod 15.1; spindump 15.0; | JellyReco cpu 
+04:48:11 testing load { 362.61 316.66 164.19 } | iconservicesagent 37.9; iOS 23.2; secinitd 18.8; iOS 18.4; diagnosticd 14.5; | JellyReco cpu 
+04:48:35 testing load { 336.03 313.60 166.64 } | iconservicesagent 46.0; iOS 41.5; iOS 30.4; diagnosticd 23.5; mds_stores 13.6; | JellyReco cpu 
+04:48:56 testing load { 293.99 305.81 168.10 } | mds_stores 28.5; mds 20.9; spindump 16.2; diskimagesiod 15.3; iOS 13.4; | JellyReco cpu 
+04:49:16 testing load { 289.30 304.30 170.78 } | mdworker_shared 24.4; mdworker_shared 20.8; mdworker_shared 20.4; mdworker_shared 19.2; mdworker_shared 17.7; | JellyReco cpu 
+04:49:37 testing load { 271.90 299.15 172.02 } | iOS 112.3; diskimagesiod 36.2; diagnosticd 20.4; iOS 19.4; iOS 13.5; | JellyReco cpu 
+04:49:57 testing load { 302.59 304.12 176.74 } | iOS 43.4; iOS 24.9; diagnosticd 24.4; diskimagesiod 24.0; iOS 14.4; | JellyReco cpu 
+04:50:20 testing load { 340.25 312.53 182.71 } | JellyRecoUITests-Runner 84.6; iOS 48.5; iOS 30.6; diagnosticd 24.9; mdworker_shared 16.7; | JellyReco cpu 
+04:50:40 testing load { 336.60 314.54 187.23 } | iOS 52.9; iOS 38.5; diagnosticd 28.3; iOS 5.3; iOS 5.3; | JellyReco cpu 
+04:51:01 testing load { 364.36 321.94 192.82 } | JellyReco 55.5; iOS 38.7; iOS 29.8; iOS 27.1; diagnosticd 25.3; | JellyReco cpu 61.9 
+04:51:26 testing load { 423.25 339.13 202.75 } | iOS 120.0; iOS 80.3; iOS 21.9; iOS 14.2; diagnosticd 13.4; | JellyReco cpu 70.0 
+04:51:49 testing load { 387.39 336.56 205.01 } | iOS 93.1; iOS 39.9; iOS 30.2; diagnosticd 26.2; provjobd1600425817 10.6; | JellyReco cpu 0.0 
+04:52:09 testing load { 372.72 336.43 208.02 } | iOS 52.5; iOS 35.8; diagnosticd 29.9; provjobd1600425817 15.2; iOS 3.8; | JellyReco cpu 0.0 
+04:52:32 testing load { 343.64 332.24 210.21 } | diskimagesiod 112.3; (NewsToday2) 14.6; assetsd 7.9; iOS 6.1; iOS 5.6; | JellyReco cpu 0.0 
+04:53:11 testing load { 387.35 344.42 220.24 } | iOS 98.2; diskimagesiod 24.7; iOS 17.7; iOS 16.9; xcodebuild 11.7; | JellyReco cpu 
+04:53:42 testing load { 417.51 355.88 228.70 } | iOS 57.4; iOS 41.3; iOS 31.0; diagnosticd 26.6; iOS 12.9; | JellyReco cpu 8.6 
+04:54:14 testing load { 430.83 364.93 236.38 } | JellyReco 97.2; iOS 35.8; iOS 26.4; diagnosticd 23.2; SimRenderServer 11.6; | JellyReco cpu 100.0 
+04:54:38 testing load { 448.65 374.43 243.53 } | iOS 55.4; iOS 47.2; JellyReco 44.6; iOS 31.9; diagnosticd 31.5; | JellyReco cpu 10.5 
+04:54:59 testing load { 436.68 376.65 247.38 } | iOS 25.1; diskimagesiod 23.5; iOS 23.3; diagnosticd 14.8; iOS 12.5; | JellyReco cpu 4.6 
+04:55:24 testing load { 420.32 377.08 251.24 } | iOS 65.5; iOS 24.1; dasd 23.1; iOS 15.0; diskimagesiod 14.6; | JellyReco cpu 
+tests exit 0
+Test Case '-[JellyRecoUITests.ListsUITests testAnimeLists]' started.
+RESULT lists lists-anime: LISTS ready
+Test Case '-[JellyRecoUITests.ListsUITests testAnimeLists]' passed (156.323 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testAnimeListsCounts]' started.
+RESULT lists lists-anime: LISTS ready
+RESULT filter choice: Not on server yet (7)
+RESULT filter button: Filter
+Test Case '-[JellyRecoUITests.ListsUITests testAnimeListsCounts]' passed (69.721 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testLongTitleDetails]' started.
+RESULT lists lists-detail: LISTS ready
+RESULT detail text (126.0, 148.0, 260.0, 72.0) window (0.0, 0.0, 402.0, 874.0)
+RESULT detail text (126.0, 224.0, 260.0, 32.0) window (0.0, 0.0, 402.0, 874.0)
+RESULT detail text (16.0, 430.0, 370.0, 200.0) window (0.0, 0.0, 402.0, 874.0)
+RESULT detail text (126.0, 148.0, 258.36779594421387, 71.6015625) window (0.0, 0.0, 402.0, 874.0)
+RESULT detail text (126.0, 224.0, 249.52734375, 32.0) window (0.0, 0.0, 402.0, 874.0)
+RESULT detail text (16.0, 430.0, 360.97412109375, 160.0) window (0.0, 0.0, 402.0, 874.0)
+RESULT detail text (16.0, 610.0, 145.80322265625, 20.0) window (0.0, 0.0, 402.0, 874.0)
+Test Case '-[JellyRecoUITests.ListsUITests testLongTitleDetails]' passed (27.047 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testMovieList]' started.
+RESULT lists lists-movies: LISTS ready
+Test Case '-[JellyRecoUITests.ListsUITests testMovieList]' passed (41.990 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' started.
+RESULT lists lists-pick: LISTS ready
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' passed (53.569 seconds).
