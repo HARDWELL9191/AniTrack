@@ -9,12 +9,11 @@
    "sub-color": "#FFFFFFFF",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "scale",
    "sub-ass-style-overrides": "",
    "sub-border-style": "outline-and-shadow",
-   "sub-back-color": "#00000000",
+   "sub-back-color": "#AF000000",
    "sub-border-size": "3",
    "sub-shadow-offset": "1"
   }
@@ -29,12 +28,11 @@
    "sub-color": "#FFFFFFFF",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "scale",
    "sub-ass-style-overrides": "",
    "sub-border-style": "outline-and-shadow",
-   "sub-back-color": "#00000000",
+   "sub-back-color": "#AF000000",
    "sub-border-size": "1",
    "sub-shadow-offset": "3"
   }
@@ -49,7 +47,6 @@
    "sub-color": "#FFFFFFFF",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "scale",
    "sub-ass-style-overrides": "",
@@ -69,12 +66,11 @@
    "sub-color": "#FFFFEB3B",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "scale",
    "sub-ass-style-overrides": "",
    "sub-border-style": "outline-and-shadow",
-   "sub-back-color": "#00000000",
+   "sub-back-color": "#AF000000",
    "sub-border-size": "3",
    "sub-shadow-offset": "1"
   }
@@ -89,12 +85,11 @@
    "sub-color": "#FFFFFFFF",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "no",
    "sub-ass-style-overrides": "",
    "sub-border-style": "outline-and-shadow",
-   "sub-back-color": "#00000000",
+   "sub-back-color": "#AF000000",
    "sub-border-size": "3",
    "sub-shadow-offset": "1"
   }
@@ -109,12 +104,11 @@
    "sub-color": "#FFFFFFFF",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "scale",
    "sub-ass-style-overrides": "",
    "sub-border-style": "outline-and-shadow",
-   "sub-back-color": "#00000000",
+   "sub-back-color": "#AF000000",
    "sub-border-size": "3",
    "sub-shadow-offset": "1"
   }
@@ -129,12 +123,11 @@
    "sub-color": "#FFFFFFFF",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "force",
    "sub-ass-style-overrides": "",
    "sub-border-style": "outline-and-shadow",
-   "sub-back-color": "#00000000",
+   "sub-back-color": "#AF000000",
    "sub-border-size": "3",
    "sub-shadow-offset": "1"
   }
@@ -149,12 +142,11 @@
    "sub-color": "#FFFFFFFF",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "scale",
-   "sub-ass-style-overrides": "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H80000000,Bold=-1,BorderStyle=1,Outline=3,Shadow=1",
+   "sub-ass-style-overrides": "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H50000000,Bold=-1,BorderStyle=1,Outline=3,Shadow=1",
    "sub-border-style": "outline-and-shadow",
-   "sub-back-color": "#00000000",
+   "sub-back-color": "#AF000000",
    "sub-border-size": "3",
    "sub-shadow-offset": "1"
   }
@@ -169,12 +161,11 @@
    "sub-color": "#FFFFFFFF",
    "sub-bold": "yes",
    "sub-border-color": "#FF000000",
-   "sub-shadow-color": "#80000000",
    "sub-margin-y": "34",
    "sub-ass-override": "strip",
    "sub-ass-style-overrides": "",
    "sub-border-style": "outline-and-shadow",
-   "sub-back-color": "#00000000",
+   "sub-back-color": "#AF000000",
    "sub-border-size": "3",
    "sub-shadow-offset": "1"
   }
