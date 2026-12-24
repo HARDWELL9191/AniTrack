@@ -1,0 +1,5 @@
+1.0.91
+• Anime lists: the filter shows how many anime are in it, and so does every choice in its menu.
+• Anime lists, Movie list and TV Show list: something you just added to your server moves to "On your server" when you open the app or the list. No need to pull to refresh.
+• The count on the filter button no longer gets cut off.
+• Several people using the app on one phone: everyone has their own TMDB key now.
