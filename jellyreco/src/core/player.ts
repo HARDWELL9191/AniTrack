@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ApiError, appFetch, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
-import type { Settings } from "./settings";
+import { SUBTITLE_COLORS, type Settings, type SubtitleStyle } from "./settings";
 import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo } from "./types";
 import { isSpecialsSeason, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
@@ -1142,8 +1142,14 @@ export class PlayerController {
   async applySettings(s: Settings) {
     if (!this.started) return;
     this.smooth = this.wantSmooth;
-    for (const [k, v] of Object.entries(liveOptions(s, this.smooth))) await this.engine.set(k, v).catch(() => {});
+    const opts = liveOptions(s, this.smooth);
+    // The player's own Size slider changes sub-scale for this video: only a new Size in Settings
+    // (not another setting) puts it back.
+    if (opts["sub-scale"] === this.appliedSubScale) delete opts["sub-scale"];
+    else this.appliedSubScale = opts["sub-scale"];
+    for (const [k, v] of Object.entries(opts)) await this.engine.set(k, v).catch(() => {});
   }
+  private appliedSubScale: string | undefined;
 
   private fail(e: unknown) {
     const msg = e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e);
@@ -1294,16 +1300,49 @@ export function liveOptions(s: Settings, smooth = s.smoothMotion === "on"): Reco
     // mpv recreates its output when this changes. (Linux: ignored.)
     "d3d11-flip": s.videoFlipModel ? "yes" : "no",
     ...motionOptions(smooth),
-    "sub-font": st.font,
-    "sub-font-size": String(st.fontSize),
-    "sub-bold": st.bold ? "yes" : "no",
-    "sub-color": st.color,
-    "sub-border-color": st.borderColor,
-    "sub-border-size": String(st.borderSize),
-    "sub-back-color": st.backgroundColor,
-    "sub-border-style": st.backgroundColor.endsWith("00") ? "outline-and-shadow" : "background-box",
-    "sub-margin-y": String(st.marginY),
-    "sub-ass-override": st.assOverride,
+    ...subtitleOptions(st),
   };
+  return o;
+}
+
+/**
+ * The iPhone's subtitle look for mpv (PlaybackController.configuration): a 52 px base scaled by
+ * Size, the text colour, then Outline (black outline of the chosen thickness and a slight shadow),
+ * Drop shadow (thin outline, deep shadow) or Dark box (translucent black box). mpv's colours are
+ * #AARRGGBB, alpha first. Styled (ASS) subtitles follow the Styled subtitles setting; "Force my style,
+ * keep fonts" (the iPhone's own libmpv patch) is done here with mpv's style overrides: your colour,
+ * outline and weight on every style, each with its own font and place.
+ */
+export function subtitleOptions(st: SubtitleStyle): Record<string, string> {
+  const rgb = SUBTITLE_COLORS[st.color] ?? "FFFFFF";
+  const o: Record<string, string> = {
+    "sub-font": st.font,
+    "sub-font-size": "52",
+    "sub-scale": st.size.toFixed(2),
+    "sub-color": `#FF${rgb}`,
+    "sub-bold": st.bold ? "yes" : "no",
+    "sub-border-color": "#FF000000",
+    "sub-shadow-color": "#80000000",
+    "sub-margin-y": String(Math.round(st.marginY)),
+    "sub-ass-override": st.assMode === "forcefonts" ? "scale" : st.assMode,
+    "sub-ass-style-overrides": "",
+  };
+  if (st.background === "box") {
+    Object.assign(o, { "sub-border-style": "background-box", "sub-back-color": "#99000000", "sub-border-size": "3", "sub-shadow-offset": "0" });
+  } else if (st.background === "shadow") {
+    Object.assign(o, { "sub-border-style": "outline-and-shadow", "sub-back-color": "#00000000", "sub-border-size": "1", "sub-shadow-offset": "3" });
+  } else {
+    Object.assign(o, { "sub-border-style": "outline-and-shadow", "sub-back-color": "#00000000", "sub-border-size": String(st.outline), "sub-shadow-offset": "1" });
+  }
+  if (st.assMode === "forcefonts") {
+    // ASS colours are &HAABBGGRR (alpha 00 = solid).
+    const bgr = rgb.slice(4, 6) + rgb.slice(2, 4) + rgb.slice(0, 2);
+    const box = st.background === "box";
+    o["sub-ass-style-overrides"] = [
+      `PrimaryColour=&H00${bgr}`, "OutlineColour=&H00000000", `BackColour=${box ? "&H66000000" : "&H80000000"}`,
+      `Bold=${st.bold ? -1 : 0}`, `BorderStyle=${box ? 3 : 1}`,
+      `Outline=${box ? 3 : st.background === "shadow" ? 1 : st.outline}`, `Shadow=${box ? 0 : st.background === "shadow" ? 3 : 1}`,
+    ].join(",");
+  }
   return o;
 }

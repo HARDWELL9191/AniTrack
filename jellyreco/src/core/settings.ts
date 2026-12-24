@@ -14,17 +14,47 @@ export type ToneMapping = "auto" | "bt.2390" | "spline" | "hable" | "mobius" | "
 export type Upscaler = "default" | "ewa_lanczossharp" | "spline36" | "lanczos" | "bilinear";
 export type Theme = "system" | "dark" | "light";
 
+export type SubtitleColor = "white" | "yellow" | "cyan" | "green";
+export type SubtitleBackground = "outline" | "shadow" | "box";
+export type SubtitleASSMode = "no" | "scale" | "force" | "forcefonts" | "strip";
+
+/** The iPhone's subtitle settings (same names and values, shared through the server), plus the
+ *  PC's own font and distance from the bottom. */
 export interface SubtitleStyle {
-  fontSize: number; // mpv sub-font-size (scaled 720p)
+  /** Size, 0.6–2 (mpv sub-scale on a 52 px base, as on the iPhone). */
+  size: number;
+  color: SubtitleColor;
+  background: SubtitleBackground;
   bold: boolean;
-  color: string;
-  borderColor: string;
-  borderSize: number;
-  backgroundColor: string; // #00000000 = none
-  marginY: number;
+  /** Outline thickness for plain text subtitles (with the Outline background). */
+  outline: number;
+  /** Styled (ASS) subtitles: keep their styling, keep it with your size, force your style,
+   *  force it but keep each style's font, or plain text. */
+  assMode: SubtitleASSMode;
   font: string;
-  /** Use the subtitle's own styling (ASS); when off, styles are forced. */
-  assOverride: "no" | "yes" | "force" | "scale" | "strip";
+  marginY: number;
+}
+
+export const SUBTITLE_COLORS: Record<SubtitleColor, string> = { white: "FFFFFF", yellow: "FFEB3B", cyan: "4DD0E1", green: "81C784" };
+const ASS_MODES: SubtitleASSMode[] = ["no", "scale", "force", "forcefonts", "strip"];
+
+/** A saved style (also one from before the iPhone's options) as today's style. */
+export function normalizeSubStyle(raw: unknown): SubtitleStyle {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const d = DEFAULT_SUB_STYLE;
+  const num = (v: unknown, lo: number, hi: number, fb: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fb);
+  const assMode = ASS_MODES.includes(o.assMode as SubtitleASSMode) ? (o.assMode as SubtitleASSMode)
+    : ASS_MODES.includes(o.assOverride as SubtitleASSMode) ? (o.assOverride as SubtitleASSMode) : d.assMode;
+  return {
+    size: num(o.size, 0.6, 2, d.size),
+    color: (o.color as string) in SUBTITLE_COLORS ? (o.color as SubtitleColor) : d.color,
+    background: o.background === "outline" || o.background === "shadow" || o.background === "box" ? o.background : d.background,
+    bold: typeof o.bold === "boolean" ? o.bold : d.bold,
+    outline: num(o.outline, 0, 6, d.outline),
+    assMode,
+    font: typeof o.font === "string" && o.font ? o.font : d.font,
+    marginY: num(o.marginY, 0, 150, d.marginY),
+  };
 }
 
 export interface Settings {
@@ -126,15 +156,14 @@ export const ALL_HOME_SECTIONS: { id: HomeSection; label: string }[] = [
 ];
 
 export const DEFAULT_SUB_STYLE: SubtitleStyle = {
-  fontSize: 46,
-  bold: false,
-  color: "#FFFFFFFF",
-  borderColor: "#000000FF",
-  borderSize: 2.5,
-  backgroundColor: "#00000000",
-  marginY: 34,
+  size: 1,
+  color: "white",
+  background: "outline",
+  bold: true,
+  outline: 3,
+  assMode: "scale",
   font: "Segoe UI",
-  assOverride: "no",
+  marginY: 34,
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -236,6 +265,13 @@ export function sharedPart(s: Settings): Record<string, unknown> {
     autoSkipRecap: s.segmentActions.Recap === "skip",
     autoSkipOutro: s.segmentActions.Outro === "skip",
     onlineSkipDatabase: s.skipDatabase,
+    subtitleSize: s.subtitleStyle.size,
+    subtitleColor: s.subtitleStyle.color,
+    subtitleBackground: s.subtitleStyle.background,
+    subtitleBold: s.subtitleStyle.bold,
+    subtitleOutlineSize: s.subtitleStyle.outline,
+    subtitleASSMode: s.subtitleStyle.assMode,
+    overrideASSStyles: s.subtitleStyle.assMode === "force" || s.subtitleStyle.assMode === "forcefonts",
   };
 }
 
@@ -259,6 +295,15 @@ export function applyShared(s: Settings, phone: Record<string, unknown> | null):
   };
   seg("Intro", phone.autoSkipIntro); seg("Recap", phone.autoSkipRecap); seg("Outro", phone.autoSkipOutro);
   if (typeof phone.onlineSkipDatabase === "boolean") out.skipDatabase = phone.onlineSkipDatabase;
+  // Subtitles: the iPhone's settings (this PC keeps its own font and distance from the bottom).
+  const st = { ...out.subtitleStyle };
+  if (typeof phone.subtitleSize === "number") st.size = phone.subtitleSize;
+  if (typeof phone.subtitleColor === "string") st.color = phone.subtitleColor as SubtitleColor;
+  if (typeof phone.subtitleBackground === "string") st.background = phone.subtitleBackground as SubtitleBackground;
+  if (typeof phone.subtitleBold === "boolean") st.bold = phone.subtitleBold;
+  if (typeof phone.subtitleOutlineSize === "number") st.outline = phone.subtitleOutlineSize;
+  if (typeof phone.subtitleASSMode === "string") st.assMode = phone.subtitleASSMode as SubtitleASSMode;
+  out.subtitleStyle = normalizeSubStyle(st);
   return out;
 }
 
@@ -275,7 +320,7 @@ export function mergeServerSettings(local: Settings, server: Record<string, unkn
     ...m,
     resumeBehavior: m.resumeBehavior === "start" ? "start" : "resume",   // the old "ask" choice resumes
     segmentActions: { ...DEFAULT_SETTINGS.segmentActions, ...(m.segmentActions ?? {}) },
-    subtitleStyle: { ...DEFAULT_SUB_STYLE, ...(m.subtitleStyle ?? {}) },
+    subtitleStyle: normalizeSubStyle(m.subtitleStyle),
   };
 }
 
@@ -291,7 +336,7 @@ export function loadSettings(): Settings {
       // The old on/off "Motion interpolation" toggle: on stays on, off (the default) becomes automatic.
       smoothMotion: saved.smoothMotion ?? ((saved as { interpolation?: boolean }).interpolation ? "on" : "auto"),
       segmentActions: { ...DEFAULT_SETTINGS.segmentActions, ...(saved.segmentActions ?? {}) },
-      subtitleStyle: { ...DEFAULT_SUB_STYLE, ...(saved.subtitleStyle ?? {}) },
+      subtitleStyle: normalizeSubStyle(saved.subtitleStyle),
     };
   } catch {
     return structuredClone(DEFAULT_SETTINGS);
