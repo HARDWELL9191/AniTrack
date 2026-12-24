@@ -31,6 +31,11 @@ struct RootView: View {
             if phase == .active, model.phase == .ready, model.client != nil, model.libraries.isEmpty {
                 Task { await model.refreshSession() }
             }
+            // Back in the app: the libraries are read again if the last read is over 3 minutes old
+            // (in the background, only then: nothing runs while the app isn't open).
+            if phase == .active, model.phase == .ready, model.client != nil {
+                model.reco.refreshIfStale(olderThan: 3 * 60)
+            }
             if phase == .background, model.settings.requireFaceID, model.phase == .ready, model.playback == nil {
                 model.isLocked = true
                 // Straight away, so the app-switcher snapshot already shows the lock.
