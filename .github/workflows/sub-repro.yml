@@ -1,62 +1,48 @@
-name: Subtitle seek check v2 (screenshots, PGS, Windows libmpv; no app build)
+name: Subtitle look preview (Windows libmpv; no app build)
 on:
   push:
-    branches: [sub-repro]
+    branches: [sub-preview]
+permissions:
+  contents: write
 jobs:
-  media:
+  frame:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - name: Anime-like test file (10 s keyframes, back-to-back PGS lines, mkvmerge)
-        working-directory: subrepro2
+      - name: A bright, busy frame (white areas show whether the outline works)
         run: |
-          sudo apt-get install -y -qq ffmpeg mkvtoolnix > /dev/null
-          pip install -q pillow
-          python make_pgs_pos.py
-          ffmpeg -v error -f lavfi -i color=black:size=640x360:rate=24000/1001 -f lavfi -i sine=frequency=440 -t 600 \
-            -c:v libx264 -preset ultrafast -x264-params keyint=250:min-keyint=24:scenecut=0 -c:a aac -shortest black.mp4
-          mkvmerge -q -o pos-pgs.mkv black.mp4 subs_pos.sup
-          mkvmerge -q -o novsub.mkv black.mp4
-          node -e 'import("./pgs.mjs").then(({supToMatroska})=>{const fs=require("fs");fs.writeFileSync("jr.mks",supToMatroska(new Uint8Array(fs.readFileSync("subs_pos.sup"))))})'
-          mkvinfo jr.mks | head -25
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          ffmpeg -v error -f lavfi -i "gradients=s=1920x1080:c0=0xf2efe9:c1=0x5a5550:x0=0:y0=0:x1=1920:y1=1080:d=5,format=yuv420p" -f lavfi -i "testsrc2=s=600x1080:d=5" \
+            -filter_complex "[0][1]overlay=1320:0" -t 5 -c:v libx264 -preset ultrafast frame.mp4
       - uses: actions/upload-artifact@v4
-        with: { name: media2, path: "subrepro2/pos-pgs.mkv\nsubrepro2/novsub.mkv\nsubrepro2/jr.mks\nsubrepro2/subs_pos.sup" }
-
+        with: { name: frame, path: frame.mp4 }
   windows:
-    needs: media
+    needs: frame
     runs-on: windows-latest
-    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
-        with: { name: media2, path: subrepro2 }
+        with: { name: frame, path: subprev }
       - name: The mpv the app ships (newest zhongfly/mpv-winbuild)
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           $rel = gh api repos/zhongfly/mpv-winbuild/releases/latest | ConvertFrom-Json
           $asset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1
-          if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-v3-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1 }
           "Using $($asset.name)"
           gh release download $rel.tag_name -R zhongfly/mpv-winbuild -p $asset.name -D mpvdl
           7z x "mpvdl/$($asset.name)" -ompv -y | Out-Null
           Get-ChildItem mpv -Recurse -Filter mpv.exe | Select-Object -First 1 | ForEach-Object { "MPV=$($_.FullName)" | Out-File -Append $env:GITHUB_ENV }
-      - name: Screenshot checks
+      - name: Render every case with the app's options
         shell: pwsh
-        working-directory: subrepro2
+        working-directory: subprev
         run: |
           pip install -q pillow
           & $env:MPV --version | Select-Object -First 1
-          # Control: subtitles 3 s early must show up as wrong, or the check can't see the problem.
-          $env:FILE = "novsub.mkv"
-          python shot.py "after, vo=null, run 1" --vo=null "--sub-file=http://127.0.0.1:PORT/jr.mks" --log-file=log1.txt
-          "exit: $LASTEXITCODE"; Get-Content log1.txt -Tail 25
-          python shot.py "after, vo=null, run 2" --vo=null "--sub-file=http://127.0.0.1:PORT/jr.mks" --log-file=log2.txt
-          "exit: $LASTEXITCODE"; Get-Content log2.txt -Tail 25
-          python shot.py "before, vo=null (same setup)" --vo=null "--sub-file=http://127.0.0.1:PORT/subs_pos.sup" --log-file=log3.txt
-          "exit: $LASTEXITCODE"; Get-Content log3.txt -Tail 8
-          $env:SHOT = "window"
-          python shot.py "after, gpu-next window, smooth motion off" --vo=gpu-next --gpu-api=d3d11 --force-window=yes --geometry=640x360 "--sub-file=http://127.0.0.1:PORT/jr.mks"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: wrong-shots, path: subrepro2/s*.png, if-no-files-found: ignore }
+          python render.py
+      - name: Publish to the ci-logs-subpreview branch
+        shell: bash
+        working-directory: subprev/out
+        run: |
+          git init -q && git checkout -q -b ci && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "sub preview ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-subpreview
