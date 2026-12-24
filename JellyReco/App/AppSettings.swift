@@ -281,6 +281,16 @@ final class AppSettings {
     }
     @ObservationIgnored var onTMDBKeyChange: (() -> Void)?
 
+    /// Another user signs in or is switched to: the key belongs to the account, not to this phone.
+    /// Only the copy here goes (each account's own is on the server and is read when it loads).
+    func forgetTMDBKey() {
+        guard !tmdbKey.isEmpty else { return }
+        let applying = isApplyingRemote
+        isApplyingRemote = true   // not a change to save
+        tmdbKey = ""
+        isApplyingRemote = applying
+    }
+
     // Security
     var requireFaceID: Bool { didSet { save(requireFaceID, "requireFaceID") } }
 
