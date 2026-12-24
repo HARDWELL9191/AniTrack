@@ -1315,6 +1315,9 @@ export function liveOptions(s: Settings, smooth = s.smoothMotion === "on"): Reco
  */
 export function subtitleOptions(st: SubtitleStyle): Record<string, string> {
   const rgb = SUBTITLE_COLORS[st.color] ?? "FFFFFF";
+  // mpv has one colour for the box and the shadow (sub-shadow-color is an alias of sub-back-color):
+  // transparent would remove the shadow. This is mpv's default, which the iPhone uses.
+  const SHADOW = "#AF000000";
   const o: Record<string, string> = {
     "sub-font": st.font,
     "sub-font-size": "52",
@@ -1322,7 +1325,6 @@ export function subtitleOptions(st: SubtitleStyle): Record<string, string> {
     "sub-color": `#FF${rgb}`,
     "sub-bold": st.bold ? "yes" : "no",
     "sub-border-color": "#FF000000",
-    "sub-shadow-color": "#80000000",
     "sub-margin-y": String(Math.round(st.marginY)),
     "sub-ass-override": st.assMode === "forcefonts" ? "scale" : st.assMode,
     "sub-ass-style-overrides": "",
@@ -1330,16 +1332,16 @@ export function subtitleOptions(st: SubtitleStyle): Record<string, string> {
   if (st.background === "box") {
     Object.assign(o, { "sub-border-style": "background-box", "sub-back-color": "#99000000", "sub-border-size": "3", "sub-shadow-offset": "0" });
   } else if (st.background === "shadow") {
-    Object.assign(o, { "sub-border-style": "outline-and-shadow", "sub-back-color": "#00000000", "sub-border-size": "1", "sub-shadow-offset": "3" });
+    Object.assign(o, { "sub-border-style": "outline-and-shadow", "sub-back-color": SHADOW, "sub-border-size": "1", "sub-shadow-offset": "3" });
   } else {
-    Object.assign(o, { "sub-border-style": "outline-and-shadow", "sub-back-color": "#00000000", "sub-border-size": String(st.outline), "sub-shadow-offset": "1" });
+    Object.assign(o, { "sub-border-style": "outline-and-shadow", "sub-back-color": SHADOW, "sub-border-size": String(st.outline), "sub-shadow-offset": "1" });
   }
   if (st.assMode === "forcefonts") {
     // ASS colours are &HAABBGGRR (alpha 00 = solid).
     const bgr = rgb.slice(4, 6) + rgb.slice(2, 4) + rgb.slice(0, 2);
     const box = st.background === "box";
     o["sub-ass-style-overrides"] = [
-      `PrimaryColour=&H00${bgr}`, "OutlineColour=&H00000000", `BackColour=${box ? "&H66000000" : "&H80000000"}`,
+      `PrimaryColour=&H00${bgr}`, "OutlineColour=&H00000000", `BackColour=${box ? "&H66000000" : "&H50000000"}`,
       `Bold=${st.bold ? -1 : 0}`, `BorderStyle=${box ? 3 : 1}`,
       `Outline=${box ? 3 : st.background === "shadow" ? 1 : st.outline}`, `Shadow=${box ? 0 : st.background === "shadow" ? 3 : 1}`,
     ].join(",");
