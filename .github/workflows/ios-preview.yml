@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [xcode-27]
+        image: [macos-26]
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     steps:
@@ -52,4 +52,4 @@ jobs:
         run: |
           cd shots && git init -q && git checkout -q -b ci && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm "preview ${{ github.run_id }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-preview
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-preview-${{ matrix.image }}
