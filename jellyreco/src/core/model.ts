@@ -181,16 +181,36 @@ export class AppModel {
         this.api = api;
         this.server = server;
         this.user = { Id: account.userId, Name: account.name, HasPassword: true, HasConfiguredPassword: true, PrimaryImageTag: account.imageTag };
+        this.claimTmdbKey();
         this.anilist.syncAccount();
         this.errorMessage = `Can't reach ${server.name} right now. ${(e as Error).message}`;
       }
     }
   }
 
+  /**
+   * The TMDB key belongs to the account, not to this PC: when another user signs in or is switched
+   * to, the previous user's copy here goes (each account's own is on the server, read when it loads).
+   * The other settings stay.
+   */
+  private claimTmdbKey() {
+    const owner = this.server && this.user ? `${this.server.id}|${this.user.Id}` : null;
+    if (!owner) return;
+    try {
+      const before = localStorage.getItem("tmdb-key-owner");
+      if (before && before !== owner && this.settings.tmdbKey) {
+        this.settings = { ...this.settings, tmdbKey: "" };
+        saveSettings(this.settings);
+      }
+      localStorage.setItem("tmdb-key-owner", owner);
+    } catch { /* storage blocked */ }
+  }
+
   private async enter(server: SavedServer, api: Jellyfin, user: User) {
     this.api = api;
     this.user = user;
     this.server = server;
+    this.claimTmdbKey();
     server.lastUserId = user.Id;
     this.tab = "home";
     this.libraryId = null;
