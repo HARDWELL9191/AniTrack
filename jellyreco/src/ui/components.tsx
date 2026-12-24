@@ -456,6 +456,21 @@ export function PageHeader({ title, children, back, subtitle }: { title: ReactNo
   );
 }
 
+/** "Refresh" in a page's header: reloads what the page shows (the icon spins until it's done). */
+export function RefreshButton({ run }: { run: () => unknown }) {
+  const [busy, setBusy] = useState(false);
+  const click = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await run(); } finally { setBusy(false); }
+  };
+  return (
+    <button className={`glass-button refresh-button${busy ? " busy" : ""}`} title="Refresh" onClick={() => void click()} disabled={busy}>
+      <Icon name="refresh" size={15} /> Refresh
+    </button>
+  );
+}
+
 /** Loads more when the end of a list scrolls into view. */
 export function LoadMore({ onVisible, active }: { onVisible: () => void; active: boolean }) {
   const ref = useRef<HTMLDivElement>(null);

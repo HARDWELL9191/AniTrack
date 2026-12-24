@@ -6,7 +6,7 @@ import { LIST_FIELDS, type Query } from "../core/api";
 import type { Item, ItemsResult } from "../core/types";
 import { ticksToSeconds } from "../core/types";
 import {
-  backdropUrl, cardImage, Cover, Dropdown, Empty, ErrorNote, Grid, isPlayable, ItemCard, ItemRow, LoadMore, PageHeader, Segmented, shapeFor, Shelf, Spinner, useLoad,
+  backdropUrl, cardImage, Cover, Dropdown, Empty, ErrorNote, Grid, isPlayable, ItemCard, ItemRow, LoadMore, PageHeader, RefreshButton, Segmented, shapeFor, Shelf, Spinner, useLoad,
 } from "./components";
 import { clock, dateOnly } from "./fmt";
 import { Icon } from "./icons";
@@ -116,6 +116,7 @@ export function LibraryPage({ view, back, refreshKey }: { view: Item; back?: () 
   return (
     <div className="page">
       <PageHeader title={view.Name} back={back}>
+        <RefreshButton run={() => { model.dataChanged(); return model.reco.ensure(true).catch(() => {}); }} />
         {model.isAdmin && <Dropdown label="" compact icon="ellipsis" title="Manage library" items={libraryAdminItems(model, view)} onPick={(f) => f()} />}
         {tabs.length > 1 && (
           <div className="tabbar">
