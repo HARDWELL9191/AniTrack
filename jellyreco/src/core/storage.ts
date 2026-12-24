@@ -138,25 +138,6 @@ export class AccountStorage {
     await this.saveMyList();
   }
 
-  /**
-   * Titles you put on My List before you had them come off it once they're on your server (added to
-   * the server after you added them to the list). Returns the titles that went.
-   */
-  async dropArrived(onServer: (t: ExternalTitle) => { DateCreated?: string | null } | undefined): Promise<ExternalTitle[]> {
-    const gone: ExternalTitle[] = [];
-    this.myList = this.myList.filter((e) => {
-      if (!e.external) return true;
-      const item = onServer(e.external);
-      const arrived = item?.DateCreated ? Date.parse(item.DateCreated) / 1000 : NaN;
-      // addedAt is a Swift date (seconds since 2001-01-01).
-      if (!item || !Number.isFinite(arrived) || arrived <= e.addedAt + 978_307_200) return true;
-      gone.push(e.external);
-      return false;
-    });
-    if (gone.length) await this.saveMyList();
-    return gone;
-  }
-
   async removeEntries(ids: Set<string>, key: (e: MyListEntry) => string) {
     const before = this.myList.length;
     this.myList = this.myList.filter((e) => !ids.has(key(e)));

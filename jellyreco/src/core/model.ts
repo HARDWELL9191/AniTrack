@@ -9,7 +9,6 @@ import type { PlayerController } from "./player";
 import { Reco, sourcesOf } from "./reco";
 import { applyShared, loadSettings, mergeServerSettings, saveSettings, type Settings, sharedPart, syncedPart } from "./settings";
 import { AccountStorage } from "./storage";
-import { isAniList } from "./titles";
 import { Tmdb } from "./tmdb";
 import type { Item, User } from "./types";
 
@@ -75,7 +74,7 @@ export class AppModel {
     settings: () => ({ hideChinese: this.settings.anilistHideChinese, includeUnreleased: this.settings.anilistIncludeUnreleased, titleLanguage: this.settings.anilistTitleLanguage, useAI: this.settings.useOnDeviceAI && !this.powerSaver }),
     owned: () => this.reco.owned,
     ensureLibrary: () => this.reco.ensure(),
-    listRefreshed: () => { void this.migrateAnimeLists().then(() => this.dropArrivedPlans()); },
+    listRefreshed: () => void this.migrateAnimeLists(),
   });
   /** AniList logins by "<server id>|<user id>", kept with the sign-ins (DPAPI / desktop keyring). */
   private anilistTokens: Record<string, string> = {};
@@ -88,7 +87,6 @@ export class AppModel {
   private toastId = 0;
 
   constructor(store: TokenStore, deviceName: string) {
-    this.reco.onLoaded = () => { setTimeout(() => void this.dropArrivedPlans(), 0); };
     this.store = store;
     this.deviceName = deviceName;
   }
@@ -342,30 +340,6 @@ export class AppModel {
       serverId: this.server.id, userId: this.user.Id, useAI: this.settings.useOnDeviceAI && !this.powerSaver,
     };
   }
-
-  /**
-   * Plan to watch is for titles you don't have: once one is on your server (added after you planned
-   * it), it comes off My List / your AniList Planning list. Runs after each library read and each
-   * AniList list read (the iPhone does the same).
-   */
-  async dropArrivedPlans() {
-    if (this.droppingPlans || !this.reco.owned.length) return;
-    this.droppingPlans = true;
-    try {
-      const c = this.discoveryContext();
-      const gone = this.storage && c
-        ? await this.storage.dropArrived((t) => (isAniList(t) ? this.anilist.ownedItem(t) : this.discovery.ownedItem(c, t)))
-        : [];
-      const anime = await this.anilist.dropArrived();
-      const n = gone.length + anime;
-      if (n) {
-        this.tasteChanged();
-        const name = gone.length === 1 && !anime ? gone[0].title : null;
-        this.toast(name ? `${name} is on your server now, so it's off Plan to watch` : `${n} planned title${n === 1 ? " is" : "s are"} on your server now, so they're off Plan to watch`, "success");
-      }
-    } catch { /* tried again after the next library read */ } finally { this.droppingPlans = false; }
-  }
-  private droppingPlans = false;
 
   /** Anime on My List / Not for me (server) move to AniList once both are loaded. */
   async migrateAnimeLists() {

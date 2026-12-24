@@ -157,8 +157,6 @@ export class Reco {
   itemLibrary = new Map<string, string>();
   /** Movies and shows in every video library (also ones For You doesn't use), for "already have it". */
   owned: Item[] = [];
-  /** Called after every library read (plans for titles that have since arrived are dropped). */
-  onLoaded: (() => void) | null = null;
   weights = new Map<string, number>();
   profile = new TasteProfile();
   private tagScale = { lo: 0, hi: 0.55 };
@@ -204,7 +202,6 @@ export class Reco {
       this.owned = [...this.byId.values(), ...others];
       this.rebuild();
       this.loadedAt = Date.now();
-      this.onLoaded?.();
     } catch (e) {
       this.error = (e as Error).message;
       if (!this.ready) throw e;
@@ -216,7 +213,7 @@ export class Reco {
     for (let start = 0; ;) {
       const r = await api.items({
         parentId: id, recursive: true, includeItemTypes: type === "movies" ? ["Movie"] : type === "tvshows" ? ["Series"] : ["Movie", "Series"],
-        fields: light ? ["ProviderIds", "OriginalTitle", "ProductionYear", "DateCreated"] : FIELDS, enableUserData: !light, enableImageTypes: ["Primary", "Backdrop", "Thumb"], imageTypeLimit: 1,
+        fields: light ? ["ProviderIds", "OriginalTitle", "ProductionYear"] : FIELDS, enableUserData: !light, enableImageTypes: ["Primary", "Backdrop", "Thumb"], imageTypeLimit: 1,
         sortBy: ["SortName"], startIndex: start, limit: 400,
       });
       all.push(...r.Items);
