@@ -520,6 +520,47 @@ export class AniListService {
     } catch (e) { this.host.toast(`Couldn't update your AniList: ${(e as Error).message}`, "error"); return false; }
   }
 
+  /**
+   * Planning entries for shows that arrived on your server after you planned them come off your
+   * AniList Planning list (with the show's other seasons you planned before it arrived). Shows you
+   * planned while they were already on the server stay. Returns how many entries went.
+   */
+  async dropArrived(): Promise<number> {
+    if (!this.loggedIn || this.droppingArrived) return 0;
+    const owned = this.ownedIndex();
+    if (owned.isEmpty) return 0;
+    const planning = this.entries.filter((e) => e.status === "PLANNING");
+    const drop = new Map<number, ListEntry>();
+    for (const e of planning) {
+      const item = owned.find(e.media);
+      const arrived = item?.DateCreated ? Date.parse(item.DateCreated) / 1000 : NaN;
+      if (!item || !Number.isFinite(arrived) || !e.createdAt || e.createdAt >= arrived) continue;
+      drop.set(e.id, e);
+      if (isSeasonMedia(e.media)) {
+        for (const o of planning) {
+          if (o.id !== e.id && o.createdAt && o.createdAt < arrived && isSeasonMedia(o.media) && Seasons.sameShow(e.media.title, o.media.title)) drop.set(o.id, o);
+        }
+      }
+    }
+    if (!drop.size) return 0;
+    const account = this.viewer?.id;
+    this.droppingArrived = true;
+    this.setEntries(this.entries.filter((e) => !drop.has(e.id)));
+    this.removeKnownFromFeeds();
+    this.changed();
+    let failed = false;
+    try {
+      for (const e of drop.values()) {
+        if (this.viewer?.id !== account) return 0;
+        try { await this.client.run(Queries.deleteEntry, { id: e.id }); } catch { failed = true; }
+        await sleep(WRITE_SPACING);
+      }
+    } finally { this.droppingArrived = false; }
+    if (failed) await this.refreshList();
+    return drop.size;
+  }
+  private droppingArrived = false;
+
   /** Off your Planning list (and its other seasons'). */
   async removeFromPlanning(mediaId: number) {
     const entry = this.entry(mediaId);
