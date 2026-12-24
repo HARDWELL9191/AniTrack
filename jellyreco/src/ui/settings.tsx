@@ -8,7 +8,7 @@ import { type AiAvailable, getEmbedder, type EngineStatus } from "../core/ai";
 import { APP_VERSION } from "../core/api";
 import { getEngine } from "../core/engine";
 import { availableUpdate, checkForUpdate, installUpdate, updatesSupported } from "../core/updater";
-import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, type AiHardware, type HomeSection, type SegmentAction, type Settings } from "../core/settings";
+import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, SUBTITLE_COLORS, type AiHardware, type SubtitleASSMode, type SubtitleBackground, type SubtitleColor, type HomeSection, type SegmentAction, type Settings } from "../core/settings";
 import type { Culture, UserConfiguration } from "../core/types";
 import { Range, Cover, Field, Group, PageHeader, Segmented, Toggle, useAction, useLoad } from "./components";
 import darkIcon from "../assets/app-icon-dark.png";
@@ -379,26 +379,40 @@ function SubtitleSettings() {
   const model = useModel();
   const s = model.settings.subtitleStyle;
   const set = (patch: Partial<typeof s>) => model.updateSettings({ subtitleStyle: { ...s, ...patch } });
-  const toHex = (rgba: string) => rgba.slice(0, 7);
+  // The preview, drawn the way mpv draws it (as on the iPhone): 52 px base on a 720p picture, at half size.
+  const unit = 0.5 * s.size;
+  const color = `#${SUBTITLE_COLORS[s.color]}`;
+  const outline = s.background === "box" ? 0 : (s.background === "shadow" ? 1 : s.outline) * unit;
+  const shadow = s.background === "box" ? 0 : (s.background === "shadow" ? 3 : 1) * unit;
   return (
-    <Group title="Subtitle style">
-      <div className="sub-preview" style={{ fontFamily: s.font, fontWeight: s.bold ? 700 : 500, color: toHex(s.color), fontSize: s.fontSize / 2, WebkitTextStroke: `${s.borderSize / 3}px ${toHex(s.borderColor)}`, background: s.backgroundColor.endsWith("00") ? "transparent" : toHex(s.backgroundColor) }}>
-        The quick brown fox jumps over the lazy dog
+    <Group title="Subtitles">
+      <div className="sub-preview">
+        <span style={{
+          fontFamily: s.font, fontWeight: s.bold ? 700 : 500, color, fontSize: 52 * unit, lineHeight: 1.25,
+          WebkitTextStroke: outline ? `${outline * 2}px #000` : undefined,
+          textShadow: shadow ? `${shadow}px ${shadow}px 0 rgba(0,0,0,0.5)` : undefined,
+          background: s.background === "box" ? "rgba(0,0,0,0.6)" : undefined, padding: s.background === "box" ? `0 ${3 * unit}px` : undefined,
+          boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone",
+        }}>A lot has happened,<br />but things are going pretty well.</span>
       </div>
-      <Field label="Font"><Select value={s.font} onChange={(e) => set({ font: e.target.value })}>{["Segoe UI", "Arial", "Verdana", "Tahoma", "Trebuchet MS", "Georgia", "Times New Roman", "Consolas", "Bahnschrift", "Yu Gothic UI", "Meiryo UI"].map((f) => <option key={f}>{f}</option>)}</Select></Field>
-      <div className="slider-row"><div className="slider-head"><span>Size</span><span className="muted tabular">{s.fontSize}</span></div><Range min={24} max={90} value={s.fontSize} onChange={(e) => set({ fontSize: Number(e.target.value) })} /></div>
+      <div className="slider-row"><div className="slider-head"><span>Size</span><span className="muted tabular">{Math.round(s.size * 100)}%</span></div><Range min={0.6} max={2} step={0.05} value={s.size} onChange={(e) => set({ size: Number(e.target.value) })} /></div>
       <Toggle label="Bold" checked={s.bold} onChange={(v) => set({ bold: v })} />
-      <div className="toggle-row"><span>Text color</span><input type="color" value={toHex(s.color)} onChange={(e) => set({ color: `${e.target.value.toUpperCase()}FF` })} /></div>
-      <div className="toggle-row"><span>Outline color</span><input type="color" value={toHex(s.borderColor)} onChange={(e) => set({ borderColor: `${e.target.value.toUpperCase()}FF` })} /></div>
-      <div className="slider-row"><div className="slider-head"><span>Outline</span><span className="muted tabular">{s.borderSize}</span></div><Range min={0} max={6} step={0.5} value={s.borderSize} onChange={(e) => set({ borderSize: Number(e.target.value) })} /></div>
-      <div className="toggle-row"><span>Background box</span>
-        <span className="row-line"><input type="checkbox" className="switch" checked={!s.backgroundColor.endsWith("00")} onChange={(e) => set({ backgroundColor: e.target.checked ? "#000000B0" : "#00000000" })} />
-          {!s.backgroundColor.endsWith("00") && <input type="color" value={toHex(s.backgroundColor)} onChange={(e) => set({ backgroundColor: `${e.target.value.toUpperCase()}B0` })} />}</span></div>
-      <div className="slider-row"><div className="slider-head"><span>Distance from the bottom</span><span className="muted tabular">{s.marginY}</span></div><Range min={0} max={150} value={s.marginY} onChange={(e) => set({ marginY: Number(e.target.value) })} /></div>
-      <div className="toggle-row"><span>Styled subtitles (ASS, anime typesetting)</span>
-        <Select value={s.assOverride} onChange={(e) => set({ assOverride: e.target.value as typeof s.assOverride })}>
-          <option value="no">Keep their own styling (recommended)</option><option value="scale">Keep styling, use my size</option><option value="force">Force my style</option><option value="strip">Plain text</option>
+      <div className="toggle-row"><span>Text color</span>
+        <Select value={s.color} onChange={(e) => set({ color: e.target.value as SubtitleColor })}>
+          <option value="white">White</option><option value="yellow">Yellow</option><option value="cyan">Cyan</option><option value="green">Green</option>
         </Select></div>
+      <div className="toggle-row"><span>Background</span>
+        <Select value={s.background} onChange={(e) => set({ background: e.target.value as SubtitleBackground })}>
+          <option value="outline">Outline</option><option value="shadow">Drop shadow</option><option value="box">Dark box</option>
+        </Select></div>
+      {s.background === "outline" && <div className="slider-row"><div className="slider-head"><span>Outline</span><span className="muted tabular">{s.outline}</span></div><Range min={0} max={6} step={0.5} value={s.outline} onChange={(e) => set({ outline: Number(e.target.value) })} /></div>}
+      <Field label="Font"><Select value={s.font} onChange={(e) => set({ font: e.target.value })}>{["Segoe UI", "Arial", "Verdana", "Tahoma", "Trebuchet MS", "Georgia", "Times New Roman", "Consolas", "Bahnschrift", "Yu Gothic UI", "Meiryo UI"].map((f) => <option key={f}>{f}</option>)}</Select></Field>
+      <div className="slider-row"><div className="slider-head"><span>Distance from the bottom</span><span className="muted tabular">{s.marginY}</span></div><Range min={0} max={150} value={s.marginY} onChange={(e) => set({ marginY: Number(e.target.value) })} /></div>
+      <div className="toggle-row"><span>Styled subtitles</span>
+        <Select value={s.assMode} onChange={(e) => set({ assMode: e.target.value as SubtitleASSMode })}>
+          <option value="no">Keep their own styling</option><option value="scale">Keep styling, use my size</option><option value="force">Force my style</option><option value="forcefonts">Force my style, keep fonts</option><option value="strip">Plain text</option>
+        </Select></div>
+      <p className="muted small">Size, color, background, outline, bold and Styled subtitles are shared with the iPhone app. Plain subtitles (SRT, WebVTT) always use your style. Styled subtitles are ASS/SSA (typical for anime typesetting): they keep their own fonts, colors and positions unless you choose Force my style or Plain text. Force my style, keep fonts uses your color, outline and weight with each file's own fonts.</p>
       <button className="text-button" onClick={() => model.updateSettings({ subtitleStyle: DEFAULT_SUB_STYLE })}><Icon name="undo" size={15} /> Reset subtitle style</button>
     </Group>
   );

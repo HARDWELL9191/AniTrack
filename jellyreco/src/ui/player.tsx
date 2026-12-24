@@ -544,6 +544,7 @@ function AudioPanel({ st, p }: { st: PlayerState; p: PlayerController }) {
 }
 
 function SubsPanel({ st, p }: { st: PlayerState; p: PlayerController }) {
+  const settingsSize = useModel().settings.subtitleStyle.size;
   const [secondary, setSecondary] = useState(false);
   const pickFile = async () => {
     try {
@@ -564,7 +565,7 @@ function SubsPanel({ st, p }: { st: PlayerState; p: PlayerController }) {
       <button className="glass-button wide" onClick={() => void pickFile()}><Icon name="plus" size={15} /> Load a subtitle file…</button>
       <p className="muted small">Or drop a subtitle file onto the window.</p>
       <Slider label="Delay" value={st.subDelay} min={-10} max={10} step={0.1} format={(v) => `${v.toFixed(1)}s`} onChange={(v) => void p.setSubDelay(v)} reset={0} />
-      <Slider label="Size" value={st.subScale} min={0.5} max={2.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => void p.setSubScale(v)} reset={1} />
+      <Slider label="Size" value={st.subScale} min={0.5} max={2.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => void p.setSubScale(v)} reset={settingsSize} />
       <Slider label="Position" value={st.subPos} min={50} max={110} step={1} format={(v) => `${Math.round(v)}`} onChange={(v) => void p.setSubPos(v)} reset={100} />
     </>
   );
