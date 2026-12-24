@@ -1,0 +1,39 @@
+name: Xcode 27 simulator WITH JellyReco (is the hang ours?)
+on: { push: { branches: [x27-app] } }
+permissions: { contents: write }
+jobs:
+  a:
+    name: app ${{ matrix.n }}
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcodebuild build-for-testing -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO > b.log 2>&1
+      - name: Boot, wait, then the Lists tests; hung after 14 minutes = record why
+        run: |
+          mkdir out; L=out/app.txt
+          log() { echo "$(date +%T) $1 load $(sysctl -n vm.loadavg) | $(ps -Aro pcpu,comm | sed 1d | head -5 | awk '{n=split($2,a,"/"); printf "%s %s; ", a[n], $1}')| JellyReco cpu $(ps -Ao pcpu,comm | awk '/JellyReco.app\/JellyReco$/{print $1}' | tr '\n' ' ')" >> $L; }
+          s=$(date +%s); xcrun simctl boot "$UDID"
+          perl -e 'alarm 400; exec @ARGV' xcrun simctl bootstatus "$UDID" -b | tail -1 || true
+          echo "boot took $(( $(date +%s) - s )) s" >> $L
+          for i in 1 2 3 4 5 6; do log "before-app"; sleep 20; done
+          xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" -derivedDataPath build -only-testing:JellyRecoUITests/ListsUITests CODE_SIGNING_ALLOWED=NO > ui.log 2>&1 &
+          XC=$!
+          for i in $(seq 1 42); do kill -0 $XC 2>/dev/null || break; log "testing"; sleep 20; done
+          if kill -0 $XC 2>/dev/null; then
+            echo "HUNG" >> $L
+            for n in JellyReco JellyRecoUITests-Runner SpringBoard backboardd; do for p in $(pgrep -x $n); do perl -e 'alarm 60; exec @ARGV' sample $p 3 -file out/sample-$n.txt >/dev/null 2>&1; done; done
+            kill -9 $XC
+          else wait $XC; echo "tests exit $?" >> $L; fi
+          grep -E "Test Case|RESULT|error:" ui.log >> $L
+          cat $L
+      - if: always()
+        run: |
+          cd out && git init -q && git checkout -q -b ci && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "app ${{ matrix.n }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-app-${{ matrix.n }}
