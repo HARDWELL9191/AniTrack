@@ -18,8 +18,8 @@ export type SubtitleColor = "white" | "yellow" | "cyan" | "green";
 export type SubtitleBackground = "outline" | "shadow" | "box";
 export type SubtitleASSMode = "no" | "scale" | "force" | "forcefonts" | "strip";
 
-/** The iPhone's subtitle settings (same names and values, shared through the server), plus the
- *  PC's own font and distance from the bottom. */
+/** The same subtitle options as the iPhone app, plus a font and the distance from the bottom. These are
+ *  the PC's own: never read from or written to the iPhone's settings. */
 export interface SubtitleStyle {
   /** Size, 0.6–2 (mpv sub-scale on a 52 px base, as on the iPhone). */
   size: number;
@@ -265,13 +265,6 @@ export function sharedPart(s: Settings): Record<string, unknown> {
     autoSkipRecap: s.segmentActions.Recap === "skip",
     autoSkipOutro: s.segmentActions.Outro === "skip",
     onlineSkipDatabase: s.skipDatabase,
-    subtitleSize: s.subtitleStyle.size,
-    subtitleColor: s.subtitleStyle.color,
-    subtitleBackground: s.subtitleStyle.background,
-    subtitleBold: s.subtitleStyle.bold,
-    subtitleOutlineSize: s.subtitleStyle.outline,
-    subtitleASSMode: s.subtitleStyle.assMode,
-    overrideASSStyles: s.subtitleStyle.assMode === "force" || s.subtitleStyle.assMode === "forcefonts",
   };
 }
 
@@ -295,15 +288,6 @@ export function applyShared(s: Settings, phone: Record<string, unknown> | null):
   };
   seg("Intro", phone.autoSkipIntro); seg("Recap", phone.autoSkipRecap); seg("Outro", phone.autoSkipOutro);
   if (typeof phone.onlineSkipDatabase === "boolean") out.skipDatabase = phone.onlineSkipDatabase;
-  // Subtitles: the iPhone's settings (this PC keeps its own font and distance from the bottom).
-  const st = { ...out.subtitleStyle };
-  if (typeof phone.subtitleSize === "number") st.size = phone.subtitleSize;
-  if (typeof phone.subtitleColor === "string") st.color = phone.subtitleColor as SubtitleColor;
-  if (typeof phone.subtitleBackground === "string") st.background = phone.subtitleBackground as SubtitleBackground;
-  if (typeof phone.subtitleBold === "boolean") st.bold = phone.subtitleBold;
-  if (typeof phone.subtitleOutlineSize === "number") st.outline = phone.subtitleOutlineSize;
-  if (typeof phone.subtitleASSMode === "string") st.assMode = phone.subtitleASSMode as SubtitleASSMode;
-  out.subtitleStyle = normalizeSubStyle(st);
   return out;
 }
 

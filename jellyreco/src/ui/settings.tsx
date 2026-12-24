@@ -412,7 +412,7 @@ function SubtitleSettings() {
         <Select value={s.assMode} onChange={(e) => set({ assMode: e.target.value as SubtitleASSMode })}>
           <option value="no">Keep their own styling</option><option value="scale">Keep styling, use my size</option><option value="force">Force my style</option><option value="forcefonts">Force my style, keep fonts</option><option value="strip">Plain text</option>
         </Select></div>
-      <p className="muted small">Size, color, background, outline, bold and Styled subtitles are shared with the iPhone app. Plain subtitles (SRT, WebVTT) always use your style. Styled subtitles are ASS/SSA (typical for anime typesetting): they keep their own fonts, colors and positions unless you choose Force my style or Plain text. Force my style, keep fonts uses your color, outline and weight with each file's own fonts.</p>
+      <p className="muted small">Plain subtitles (SRT, WebVTT) always use your style. Styled subtitles are ASS/SSA (typical for anime typesetting): they keep their own fonts, colors and positions unless you choose Force my style or Plain text. Force my style, keep fonts uses your color, outline and weight with each file's own fonts.</p>
       <button className="text-button" onClick={() => model.updateSettings({ subtitleStyle: DEFAULT_SUB_STYLE })}><Icon name="undo" size={15} /> Reset subtitle style</button>
     </Group>
   );
