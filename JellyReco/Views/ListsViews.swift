@@ -286,6 +286,24 @@ struct AnimeListsView: View {
         return result
     }
 
+    /// How many anime a "Show" choice lists for the list that's open (with the category and search).
+    private func shown(_ f: ServerFilter) -> Int {
+        if showingNotForMe {
+            return anilist.notForMeTitles.filter {
+                f.keeps(onServer: index.item(for: $0) != nil) && (category?.matches($0) ?? true)
+                    && matchesText([$0.title.english, $0.title.romaji, $0.title.native])
+            }.count
+        }
+        let shows = anilist.shows(in: [status]).filter { row in
+            f.keeps(onServer: index.item(for: row.entry.media) != nil)
+                && (category?.matches(row.entry.media) ?? true)
+                && ([row.entry.media.title] + row.foldedTitles).contains { matchesText([$0.english, $0.romaji, $0.native]) }
+        }.count
+        let fromServer = status == .PLANNING && f != .notOnServer && category == nil
+            ? serverAnime.filter { matchesText([$0.1.displayName, $0.1.originalTitle]) }.count : 0
+        return shows + fromServer
+    }
+
     private func sortShows(_ list: inout [AniListService.ShowRow]) {
         switch sort {
         case .updated: list.sort { ($0.entry.updatedAt ?? 0) > ($1.entry.updatedAt ?? 0) }
@@ -388,12 +406,12 @@ struct AnimeListsView: View {
         return Menu {
             Section("Show") {
                 ForEach(ServerFilter.allCases) { f in
-                    Button { server = f } label: { Label(f.label, systemImage: server == f ? "checkmark" : f.symbol) }
+                    Button { server = f } label: { Label("\(f.label) (\(shown(f)))", systemImage: server == f ? "checkmark" : f.symbol) }
                 }
             }
             AniCategoryMenuItems(selected: $category, showAll: $showAllCategories)
         } label: {
-            DropdownLabel(text: label.isEmpty ? "All" : label, symbol: "line.3.horizontal.decrease")
+            DropdownLabel(text: "\(label.isEmpty ? "All" : label) (\(shown(server)))", symbol: "line.3.horizontal.decrease")
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
