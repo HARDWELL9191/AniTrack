@@ -59,10 +59,13 @@ extension View {
 struct DropdownLabel: View {
     let text: String
     var symbol: String? = nil
+    /// Shown after the text and never cut off (the text shortens first).
+    var count: Int? = nil
     var body: some View {
         HStack(spacing: 6) {
             if let symbol { Image(systemName: symbol) }
             Text(text).lineLimit(1)
+            if let count { Text("(\(count))").lineLimit(1).fixedSize().layoutPriority(1) }
             Image(systemName: "chevron.down").font(.caption.weight(.semibold))
         }
         .menuButtonHeight()

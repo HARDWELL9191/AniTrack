@@ -13,6 +13,14 @@ enum ServerFilter: Int, CaseIterable, Identifiable {
         case .notOnServer: "Not on server yet"
         }
     }
+    /// For the filter button, where the width is tight next to the lists dropdown.
+    var shortLabel: String {
+        switch self {
+        case .all: "All"
+        case .onServer: "On server"
+        case .notOnServer: "Not on server"
+        }
+    }
     var symbol: String {
         switch self {
         case .all: "bookmark"
@@ -406,7 +414,7 @@ struct AnimeListsView: View {
 
     /// On your server or not, and AniReco's categories (popular genres and tags, "All categories…").
     private var filterMenu: some View {
-        let label = [server == .all ? nil : server.label, category?.name].compactMap { $0 }.joined(separator: " · ")
+        let label = [server == .all ? nil : server.shortLabel, category?.name].compactMap { $0 }.joined(separator: " · ")
         return Menu {
             Section("Show") {
                 ForEach(ServerFilter.allCases) { f in
@@ -415,7 +423,7 @@ struct AnimeListsView: View {
             }
             AniCategoryMenuItems(selected: $category, showAll: $showAllCategories)
         } label: {
-            DropdownLabel(text: "\(label.isEmpty ? "All" : label) (\(shown(server)))", symbol: "line.3.horizontal.decrease")
+            DropdownLabel(text: label.isEmpty ? "All" : label, symbol: "line.3.horizontal.decrease", count: shown(server))
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
@@ -735,7 +743,7 @@ struct TitleListView: View {
                     }
                 }
             } label: {
-                DropdownLabel(text: "\(server.label) (\(count(server)))", symbol: server.symbol)
+                DropdownLabel(text: server.shortLabel, symbol: server.symbol, count: count(server))
             }
             .menuStyle(.button)
             .buttonStyle(.glass)
