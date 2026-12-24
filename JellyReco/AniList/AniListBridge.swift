@@ -89,11 +89,6 @@ struct AniListOwnedIndex: Sendable {
     private var malIds: Set<Int> = []
     private var showTitles: Set<String> = []
     private var movieTitles: [String: [Int?]] = [:]   // normalized title → years
-    /// When each match was added to the server (the earliest copy; unknown = distantPast, never "new").
-    private var anilistAdded: [Int: Date] = [:]
-    private var malAdded: [Int: Date] = [:]
-    private var showAdded: [String: Date] = [:]
-    private var movieAdded: [String: [(year: Int?, added: Date)]] = [:]
 
     init() {}
 
@@ -106,19 +101,12 @@ struct AniListOwnedIndex: Sendable {
                 }
                 return nil
             }
-            let added = item.dateCreated ?? .distantPast
-            if let a = provider("AniList") { anilistIds.insert(a); anilistAdded[a] = min(anilistAdded[a] ?? added, added) }
-            if let m = provider("MyAnimeList", "Mal") { malIds.insert(m); malAdded[m] = min(malAdded[m] ?? added, added) }
+            if let a = provider("AniList") { anilistIds.insert(a) }
+            if let m = provider("MyAnimeList", "Mal") { malIds.insert(m) }
             for name in [item.name, item.originalTitle].compactMap({ $0 }) {
                 let key = TitleKey.make(name)
                 guard key.count >= 3 else { continue }
-                if item.kind == .series {
-                    showTitles.insert(key)
-                    showAdded[key] = min(showAdded[key] ?? added, added)
-                } else {
-                    movieTitles[key, default: []].append(item.productionYear)
-                    movieAdded[key, default: []].append((item.productionYear, added))
-                }
+                if item.kind == .series { showTitles.insert(key) } else { movieTitles[key, default: []].append(item.productionYear) }
             }
         }
     }
@@ -139,24 +127,6 @@ struct AniListOwnedIndex: Sendable {
             }
         }
         return false
-    }
-
-    /// When this AniList show was added to your server (nil: you don't have it), matched the same
-    /// way as `contains`.
-    func addedDate(_ m: Media) -> Date? {
-        if let d = anilistAdded[m.id] { return d }
-        if let mal = m.idMal, let d = malAdded[mal] { return d }
-        for name in m.allTitles {
-            let key = TitleKey.make(name)
-            guard key.count >= 3 else { continue }
-            if m.isMovie {
-                let hits = (movieAdded[key] ?? []).filter { m.seasonYear == nil || $0.year == nil || abs(($0.year ?? 0) - (m.seasonYear ?? 0)) <= 1 }
-                if let d = hits.map({ $0.added }).min() { return d }
-            } else if let d = showAdded[key] {
-                return d
-            }
-        }
-        return nil
     }
 
     func contains(_ t: ExternalTitle) -> Bool {

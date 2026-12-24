@@ -72,7 +72,6 @@ final class AppModel {
         reco.attach(model: self)
         discovery.attach(model: self)
         anilist.attach(model: self)
-        reco.onLibraryLoaded = { [weak self] in self?.dropArrivedPlans() }
         // Installed here (not after the server answers) so a saved key always starts For You.
         settings.onTMDBKeyChange = { [weak self] in
             guard let self else { return }
@@ -405,7 +404,6 @@ final class AppModel {
             storageLoaded = true
             scheduleFlush()   // anything changed before the first load can be saved now
             migrateAnimeListsToAniList()
-            dropArrivedPlans()
         }
         settings.onChange = { [weak self] in self?.scheduleSettingsSync() }
     }
@@ -712,32 +710,6 @@ final class AppModel {
     }
 
     private func saveExternal(_ list: ExternalList) { markDirty(list.rawValue) }
-
-    // MARK: Plans for titles that arrived on the server
-
-    @ObservationIgnored private var droppingPlans: Task<Void, Never>?
-
-    /// Plan to watch is for titles you don't have: once one is on your server (added after you
-    /// planned it), it comes off My List / your AniList Planning list. Runs after each library read,
-    /// AniList list read and My List load (the PC app does the same).
-    func dropArrivedPlans() {
-        guard droppingPlans == nil, !reco.libraryItems.isEmpty else { return }
-        droppingPlans = Task {
-            defer { droppingPlans = nil }
-            if storageLoaded {
-                let before = myList.count
-                myList.removeAll { entry in
-                    guard let t = entry.external, !t.isAniList, let arrived = discovery.addedToServer(t) else { return false }
-                    return arrived > entry.addedAt
-                }
-                if myList.count != before {
-                    reco.listChanged()
-                    saveMyList()
-                }
-            }
-            if await anilist.dropArrived() > 0 { reco.listChanged() }
-        }
-    }
 
     // MARK: Anime My List / Not for me → AniList (once)
 
