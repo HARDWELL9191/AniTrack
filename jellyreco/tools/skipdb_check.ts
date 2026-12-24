@@ -179,12 +179,13 @@ r = await S.skipDbSegments(S.skipLookup({ Id: "a7", Type: "Movie", RunTimeTicks:
 assert.deepEqual(calls.slice(-1).map((u) => u.split("?")[0]), ["https://api.aniskip.com/v2/skip-times/164/1"]);
 console.log("ok: anime gets from AniSkip what the other databases lack (ID list, seasons and cours, answers, lookup order)");
 
-// Live: the real anime ID list, then Frieren S01E01 and Re:ZERO S02E14 through it to AniSkip.
+// Live: the real anime ID list, then Frieren S01E01 and Re:ZERO S02E19 through it to AniSkip
+// (S02E14, used before, has no times there: it warned on every build).
 A.setAniSkipFetch((url, init) => fetch(url, init));
 A.setAnimeIndex(null);
 const mem = new Map<string, string>();
 A.setAniSkipStorage({ get: (k) => mem.get(k) ?? null, set: (k, v) => void mem.set(k, v) });
-for (const [name, ids, season, episode, seconds] of [["Frieren S01E01", { Tvdb: "424536", Tmdb: "209867" }, 1, 1, 1510.102], ["Re:ZERO S02E14", { Tvdb: "305089", Tmdb: "65942" }, 2, 14, 0]] as const) {
+for (const [name, ids, season, episode, seconds] of [["Frieren S01E01", { Tvdb: "424536", Tmdb: "209867" }, 1, 1, 1510.102], ["Re:ZERO S02E19", { Tvdb: "305089", Tmdb: "65942" }, 2, 19, 0]] as const) {
   try {
     const lk = S.skipLookup(item(`live-${name}`, { ParentIndexNumber: season, IndexNumber: episode, RunTimeTicks: seconds * 1e7, ProviderIds: { Tvdb: "1" } }), show(ids))!;
     const found = await aniSkipLive(lk);
