@@ -1,0 +1,9 @@
+cores 3
+boot took 151 s
+04:31:58 launch rc=0 52s load { 306.65 178.22 79.98 } | iOS 47.9; iOS 35.0; diagnosticd 26.1; PlaceholderSettingsSearchTermsIntents 25.4; 
+04:34:43 launch rc=0 7s load { 364.86 273.36 136.96 } | iOS 97.2; iOS 38.3; iOS 27.8; diagnosticd 25.0; 
+04:35:02 launch rc=0 5s load { 367.36 279.64 142.37 } | iOS 81.4; iOS 49.7; iOS 29.8; diagnosticd 29.2; 
+04:35:21 launch rc=0 3s load { 383.82 287.59 147.61 } | iOS 95.8; iOS 69.4; iOS 10.4; diskimagesiod 8.4; 
+04:35:44 launch rc=0 8s load { 414.91 302.36 156.97 } | iOS 108.9; iOS 31.9; iOS 29.2; iOS 18.0; 
+04:36:11 launch rc=0 6s load { 459.28 322.42 168.45 } | iOS 62.2; iOS 26.4; iOS 24.6; iOS 20.8; 
+04:36:40 launch rc=0 15s load { 374.39 316.24 171.62 } | iOS 95.8; iOS 19.0; diskimagesiod 17.5; diagnosticd 15.6; 
