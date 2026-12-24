@@ -12,6 +12,8 @@ type Msg = { MessageType: string; Data?: unknown; MessageId?: string };
 export interface SocketHooks {
   player: () => PlayerController | null;
   dataChanged: () => void;
+  /** Titles were added to or removed from a library (a scan found new files): "on your server" changes. */
+  libraryChanged: () => void;
   toast: (text: string) => void;
   message: (header: string, text: string) => void;
   goHome: () => void;
@@ -84,6 +86,13 @@ export class ServerSocket {
     } catch { /* keep 0 */ }
   }
 
+  /** A scan sends many LibraryChanged messages: read the libraries once it has been quiet for 10 s. */
+  private libraryChangedSoon() {
+    if (this.libraryTimer) clearTimeout(this.libraryTimer);
+    this.libraryTimer = setTimeout(() => this.hooks.libraryChanged(), 10_000);
+  }
+  private libraryTimer: ReturnType<typeof setTimeout> | null = null;
+
   private dataChangedSoon() {
     if (this.dataTimer) clearTimeout(this.dataTimer);
     this.dataTimer = setTimeout(() => this.hooks.dataChanged(), 1500);
@@ -104,6 +113,10 @@ export class ServerSocket {
       case "LibraryChanged":
       case "RefreshProgress":
         if (m.MessageType !== "RefreshProgress") this.dataChangedSoon();
+        if (m.MessageType === "LibraryChanged") {
+          const d = (m.Data ?? {}) as { ItemsAdded?: unknown[]; ItemsRemoved?: unknown[] };
+          if (d.ItemsAdded?.length || d.ItemsRemoved?.length) this.libraryChangedSoon();
+        }
         break;
       case "Play": {
         const d = m.Data as { ItemIds: string[]; StartPositionTicks?: number; PlayCommand: string; StartIndex?: number; MediaSourceId?: string; AudioStreamIndex?: number; SubtitleStreamIndex?: number };
