@@ -346,6 +346,11 @@ final class RecoEngine {
         return all
     }
 
+    #if DEBUG
+    /// UI tests: a pretend library (titles "on your server").
+    func injectLibraryForTesting(_ items: [BaseItem]) { ingest(["test": items]) }
+    #endif
+
     private func ingest(_ libs: [String: [BaseItem]]) {
         snapshot = libs
         itemLibrary = [:]

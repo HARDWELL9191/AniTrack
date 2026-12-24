@@ -45,6 +45,27 @@ final class ListsUITests: XCTestCase {
         shot(app, "anime-lists-sort")
     }
 
+    /// Anime lists' filter shows how many anime each choice lists (Planning, with some on the server).
+    func testAnimeListsCounts() {
+        let app = launch("lists-anime")
+        app.buttons["Lists"].firstMatch.tap()
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Planning'")).firstMatch.tap()
+        sleep(2)
+        shot(app, "anime-counts-planning")
+        app.buttons["Filter"].firstMatch.tap()
+        sleep(1)
+        shot(app, "anime-counts-filter-menu")
+        let notYet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Not on server yet ('")).firstMatch
+        XCTAssertTrue(notYet.waitForExistence(timeout: 5), "Filter choices show their counts")
+        print("RESULT filter choice: \(notYet.label)")
+        notYet.tap()
+        sleep(2)
+        shot(app, "anime-counts-not-on-server")
+        let label = app.buttons["Filter"].firstMatch.label
+        print("RESULT filter button: \(label)")
+    }
+
     func testMovieList() {
         let app = launch("lists-movies")
         shot(app, "movie-list")

@@ -341,6 +341,14 @@ private struct ListsScreensHost: View {
         }
         #if DEBUG
         model.anilist.injectForTesting(entries: entries)
+        // A few of the planned shows are on the pretend server (Anime lists' "On your server" counts).
+        let owned = entries.filter { $0.status == .PLANNING }.prefix(3).enumerated().map { i, e in
+            ["Id": "srv\(i)", "Name": e.media.title.romaji ?? "Show \(i)", "Type": "Series", "ProviderIds": ["AniList": "\(e.mediaId)"]] as [String: Any]
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: owned),
+           let items = try? JSONCoding.decoder.decode([BaseItem].self, from: data) {
+            model.reco.injectLibraryForTesting(items)
+        }
         let movies: [(String, Int, [String])] = [("Smile", 2022, ["Horror", "Mystery"]), ("Arrival", 2016, ["Drama", "Science Fiction"]),
                                                   ("The Grand Budapest Hotel", 2014, ["Comedy", "Drama"]), ("Hereditary", 2018, ["Horror"])]
         model.injectMyListForTesting(movies.enumerated().map { i, m in
