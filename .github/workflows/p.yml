@@ -1,0 +1,9 @@
+name: TheIntroDB probe
+on: { push: { branches: [tidb-probe] } }
+jobs:
+  p:
+    strategy: { fail-fast: false, matrix: { n: [1,2,3,4,5,6,7,8] } }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 p.py
