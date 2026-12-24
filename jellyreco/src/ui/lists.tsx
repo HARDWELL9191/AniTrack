@@ -12,7 +12,7 @@ import { ageBucket } from "../core/age";
 import { type ExternalListName } from "../core/storage";
 import { type ExternalTitle, entryId, isAniList, isMovie, metaLine, type MyListEntry, resized, titleId } from "../core/titles";
 import type { Item } from "../core/types";
-import { cardImage, Cover, Dropdown, type DropItem, Empty, Grid, MatchBubble, Modal, PageHeader, SearchField, useLoad } from "./components";
+import { cardImage, Cover, Dropdown, type DropItem, Empty, Grid, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, useLoad } from "./components";
 import { AniListAgeBubble, TitleCard, titleAction } from "./foryou";
 import { Icon } from "./icons";
 import { type MenuAction, routeFor, ui, useModel, useNavigate } from "./state";
@@ -264,10 +264,15 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
       badges={<><ScoreBadge score={m.averageScore} /><MatchBadge value={ani.match(m)} /><AniListAgeBubble id={m.id} /></>} />
   );
 
-  const filterLabel = [server === "all" ? null : serverLabel(server).label, category?.name].filter(Boolean).join(" · ") || "All";
+  // How many anime each "Show" choice lists, for the list that's open (with the category and search).
+  const shownFor = (f: ServerFilter) => notForMe
+    ? ani.notForMeTitles.filter((m) => keeps(f, !!owned(m)) && (!category || categoryMatches(category, m)) && textMatches(text, [m.title.english, m.title.romaji, m.title.native])).length
+    : ani.shows([status]).filter((r) => keeps(f, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r))).length
+      + (status === "PLANNING" && f !== "outside" && !category ? serverAnime.filter((x) => textMatches(text, [x.item.Name, x.item.OriginalTitle])).length : 0);
+  const filterLabel = `${[server === "all" ? null : serverLabel(server).label, category?.name].filter(Boolean).join(" · ") || "All"} (${shownFor(server)})`;
   const filterItems: DropItem<string>[] = [
     { section: "Show" },
-    ...SERVER_FILTERS.map((f) => ({ value: `server:${f.value}`, label: f.label, icon: f.icon, selected: server === f.value })),
+    ...SERVER_FILTERS.map((f) => ({ value: `server:${f.value}`, label: `${f.label} (${shownFor(f.value)})`, icon: f.icon, selected: server === f.value })),
     "divider",
     ...aniCategoryItems(model, category),
   ];
@@ -308,6 +313,7 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   return (
     <div className="page">
       <PageHeader title="Anime lists" back={back} subtitle={ani.viewer ? `Your AniList lists (${ani.viewer.name})` : "Your AniList lists"}>
+        <RefreshButton run={() => Promise.all([ani.refreshList(), model.storage?.load(), model.reco.ensure(true)].map((p) => p?.catch(() => {}))).then(() => model.dataChanged())} />
         <SortMenu value={sort} options={ANIME_SORTS} onPick={setSort} />
       </PageHeader>
       <div className="toolbar-row list-controls">
@@ -389,6 +395,7 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
   return (
     <div className="page">
       <PageHeader title={kind === "movies" ? "Movie list" : "TV Show list"} back={back} subtitle={`My List's ${noun}, saved on your Jellyfin server`}>
+        <RefreshButton run={() => Promise.all([model.storage?.load(), model.reco.ensure(true)].map((p) => p?.catch(() => {}))).then(() => model.dataChanged())} />
         <SortMenu value={sort} options={TITLE_SORTS} onPick={setSort} />
       </PageHeader>
       <div className="toolbar-row list-controls">
@@ -440,6 +447,7 @@ export function NotForMePage({ back }: { back?: () => void }) {
   return (
     <div className="page">
       <PageHeader title="Not for me" back={back} subtitle="For You picks you turned down, saved on your Jellyfin server">
+        <RefreshButton run={() => Promise.all([model.storage?.load(), model.anilist.refreshList()].map((p) => p?.catch(() => {}))).then(() => model.dataChanged())} />
         <Dropdown label={label(tab)} icon={tab === "notforme" ? "thumbsDown" : "eye"}
           items={(["notforme", "seenelsewhere"] as ExternalListName[]).map((t) => ({ value: t, label: label(t), selected: t === tab, icon: t === "notforme" ? "thumbsDown" : "eye" }))} onPick={setTab} />
         {serverList.length > 0 && <button className="glass-button" onClick={() => ui.openSheet({ kind: "confirm", title: tab === "notforme" ? "Clear Not for me?" : "Clear Already seen?", text: tab === "notforme" && aniOut.length ? 'These titles can be suggested by For You again. Anime on your AniList "Not for me" list stay: right-click one to undo it.' : "These titles can be suggested by For You again.", confirmLabel: "Clear all", danger: true, run: async () => { await st?.clear(tab); model.tasteChanged(); } })}>Clear all</button>}
