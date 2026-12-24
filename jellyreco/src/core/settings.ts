@@ -246,10 +246,10 @@ export function syncedPart(s: Settings): Record<string, unknown> {
 
 // MARK: Settings shared with the iPhone app (its names and values, in its settings JSON)
 
-/** What this PC writes into the iPhone's settings: only settings both apps have. */
+/** What this PC writes into the iPhone's settings: only what decides For You's picks, so both apps show
+ *  the same ones. Theme, playback (skip buttons, speed, auto skip) and subtitles are each device's own. */
 export function sharedPart(s: Settings): Record<string, unknown> {
   return {
-    appearance: s.theme,
     useOnDeviceAI: s.useOnDeviceAI,
     recoSource: s.forYouLibrary,
     includeWatchingAsLiked: s.includeWatchingAsLiked,
@@ -258,21 +258,13 @@ export function sharedPart(s: Settings): Record<string, unknown> {
     anilistHideChinese: s.anilistHideChinese,
     anilistIncludeUnreleased: s.anilistIncludeUnreleased,
     anilistTitleLanguage: s.anilistTitleLanguage,
-    jumpBackward: s.seekShort,
-    jumpForward: s.seekShort,
-    defaultSpeed: s.defaultSpeed,
-    autoSkipIntro: s.segmentActions.Intro === "skip",
-    autoSkipRecap: s.segmentActions.Recap === "skip",
-    autoSkipOutro: s.segmentActions.Outro === "skip",
-    onlineSkipDatabase: s.skipDatabase,
   };
 }
 
 /** The iPhone's values for the shared settings, on top of this PC's. */
 export function applyShared(s: Settings, phone: Record<string, unknown> | null): Settings {
   if (!phone) return s;
-  const out: Settings = { ...s, segmentActions: { ...s.segmentActions } };
-  if (phone.appearance === "system" || phone.appearance === "light" || phone.appearance === "dark") out.theme = phone.appearance;
+  const out: Settings = { ...s };
   if (typeof phone.useOnDeviceAI === "boolean") out.useOnDeviceAI = phone.useOnDeviceAI;
   if (typeof phone.recoSource === "string") out.forYouLibrary = phone.recoSource;
   if (typeof phone.includeWatchingAsLiked === "boolean") out.includeWatchingAsLiked = phone.includeWatchingAsLiked;
@@ -280,14 +272,6 @@ export function applyShared(s: Settings, phone: Record<string, unknown> | null):
   if (typeof phone.anilistHideChinese === "boolean") out.anilistHideChinese = phone.anilistHideChinese;
   if (typeof phone.anilistIncludeUnreleased === "boolean") out.anilistIncludeUnreleased = phone.anilistIncludeUnreleased;
   if (phone.anilistTitleLanguage === "" || phone.anilistTitleLanguage === "english" || phone.anilistTitleLanguage === "romaji" || phone.anilistTitleLanguage === "native") out.anilistTitleLanguage = phone.anilistTitleLanguage;
-  if (typeof phone.jumpForward === "number" && phone.jumpForward > 0) out.seekShort = phone.jumpForward;
-  if (typeof phone.defaultSpeed === "number" && phone.defaultSpeed > 0) out.defaultSpeed = phone.defaultSpeed;
-  const seg = (k: "Intro" | "Recap" | "Outro", v: unknown) => {
-    if (v === true) out.segmentActions[k] = "skip";
-    else if (v === false && out.segmentActions[k] === "skip") out.segmentActions[k] = "ask";
-  };
-  seg("Intro", phone.autoSkipIntro); seg("Recap", phone.autoSkipRecap); seg("Outro", phone.autoSkipOutro);
-  if (typeof phone.onlineSkipDatabase === "boolean") out.skipDatabase = phone.onlineSkipDatabase;
   return out;
 }
 
