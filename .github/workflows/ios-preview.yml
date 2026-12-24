@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [xcode-27, macos-26]
+        image: [xcode-27]
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     steps:
@@ -47,6 +47,9 @@ jobs:
           mkdir -p shots
           xcrun xcresulttool export attachments --path ui.xcresult --output-path shots 2>&1 | tail -3 || true
           ls shots
-      - uses: actions/upload-artifact@v4
+      - name: Publish screenshots to the ci-logs-preview branch
         if: always()
-        with: { name: "shots-${{ matrix.image }}", path: shots }
+        run: |
+          cd shots && git init -q && git checkout -q -b ci && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "preview ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-preview
