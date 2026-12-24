@@ -133,10 +133,11 @@ jobs:
 
   uitest:
     # Runs real screens in the iOS Simulator and taps them like a finger (screenshots kept).
-    # Xcode 27 again (was macos-26 while the xcode-27 image 20261216.0451's simulator overloaded the
-    # runner, actions/runner-images#15553). If that comes back: runs-on: macos-26.
+    # Xcode 26: this one decides whether the release goes out. The same tests on Xcode 27 run next to
+    # it (uitest27) but don't hold it up: that image's simulator hangs now and then
+    # (actions/runner-images#15553).
     needs: samples
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
@@ -191,6 +192,83 @@ jobs:
           cd out && git init -q && git checkout -q -b ci && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm "uitest ${{ github.run_id }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-uitest
+
+  uitest27:
+    # The UI tests on Xcode 27, for information: not in publish's needs.
+    needs: samples
+    runs-on: xcode-27
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Get the test files (served over HTTP to the simulator's player)
+        uses: actions/download-artifact@v7
+        with:
+          name: format-samples
+          path: samples
+      - name: Serve the subtitle test files
+        run: |
+          (cd samples && nohup python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          curl -sfI http://127.0.0.1:8765/render/render_pgs.mkv | head -1
+          ls samples/render
+      - name: Generate project
+        run: brew install xcodegen && xcodegen generate
+      - name: Pick a simulator (software keyboard on)
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$UDID"
+      - name: Build the UI tests
+        # Before the simulator boots: a booting simulator starves the runner and the build crawls.
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
+            -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee uitest-build.log | grep -E "error:|\*\* " || true
+          grep -q "TEST BUILD SUCCEEDED" uitest-build.log
+      - name: Run UI tests
+        run: |
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b | tail -1
+          set +e
+          TEST_RUNNER_JELLYRECO_SAMPLES_URL="http://127.0.0.1:8765/render" \
+          xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
+            -derivedDataPath build -resultBundlePath uitest.xcresult -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO > uitest-full.log 2>&1 &
+          XC=$!
+          # Every 20 s: load and the busiest processes. Still going after 25 minutes = hung: record
+          # what JellyReco and the simulator are doing, then stop.
+          for i in $(seq 1 75); do
+            kill -0 $XC 2>/dev/null || break
+            { echo "== $(date +%T) $(sysctl -n vm.loadavg)"; ps -Aro pcpu,pid,comm | head -8; } >> cpu.log
+            sleep 20
+          done
+          if kill -0 $XC 2>/dev/null; then
+            echo "RESULT hung after 25 minutes"
+            for n in JellyReco SpringBoard backboardd; do
+              for pid in $(pgrep -x $n); do sample $pid 5 -file "sample-$n-$pid.txt" >/dev/null 2>&1; done
+            done
+            kill -9 $XC
+          fi
+          wait $XC
+          status=$?
+          grep -E "RESULT|KEYBOARD|STATE|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-full.log
+          # A failed UI test fails the job (and so blocks the release).
+          exit $status
+      - name: Publish results and screenshots to the ci-logs-uitest27 branch
+        if: always()
+        run: |
+          mkdir -p out
+          cp cpu.log sample-*.txt out/ 2>/dev/null || true
+          grep -E "RESULT|KEYBOARD|STATE|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-full.log > out/uitest.txt 2>/dev/null || true
+          tail -60 uitest-full.log >> out/uitest.txt 2>/dev/null || true
+          xcrun xcresulttool export attachments --path uitest.xcresult --output-path out/shots 2>&1 | tail -3 || true
+          ls -la out/shots || true
+          cd out && git init -q && git checkout -q -b ci && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "uitest ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-uitest27
 
   samples:
     # Test files are made on Linux (ffmpeg installs in seconds there; Homebrew builds it from source on new macOS).
