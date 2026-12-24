@@ -133,9 +133,6 @@ final class DiscoveryEngine {
     /// Everything on the server, indexed for "already yours" checks. Built again only when the
     /// library snapshot changes (or, with `exact`, when more TMDB ids of your titles are known):
     /// indexing every title used to be redone on every build and every "More like this".
-    /// When an outside title was added to your server (nil: you don't have it).
-    func addedToServer(_ t: ExternalTitle) -> Date? { ownedIndex(exact: true)?.addedDate(t) }
-
     private func ownedIndex(exact: Bool) -> OwnedIndex? {
         guard let reco = model?.reco else { return nil }
         let revision = reco.libraryRevision   // read here, so For You updates when the library does
@@ -614,45 +611,19 @@ struct OwnedIndex {
     private var imdb: Set<String> = []
     private var tvdb: Set<Int> = []
     private var titles: [String: [Int?]] = [:]   // normalized title → years
-    /// When each match was added to the server (earliest copy; unknown = distantPast, never "new").
-    private var movieAdded: [Int: Date] = [:]
-    private var tvAdded: [Int: Date] = [:]
-    private var imdbAdded: [String: Date] = [:]
-    private var tvdbAdded: [Int: Date] = [:]
-    private var titleAdded: [String: [(year: Int?, added: Date)]] = [:]
 
     init(items: [BaseItem], idMap: [String: Int]) {
         for item in items {
             let ids = item.providerIds ?? [:]
             func provider(_ name: String) -> String? { ids.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value }
             let tmdbId = provider("Tmdb").flatMap(Int.init) ?? idMap[item.id]
-            let added = item.dateCreated ?? .distantPast
-            if let tmdbId {
-                if item.kind == .series { tvIds.insert(tmdbId); tvAdded[tmdbId] = min(tvAdded[tmdbId] ?? added, added) }
-                else { movieIds.insert(tmdbId); movieAdded[tmdbId] = min(movieAdded[tmdbId] ?? added, added) }
-            }
-            if let i = provider("Imdb"), !i.isEmpty { imdb.insert(i); imdbAdded[i] = min(imdbAdded[i] ?? added, added) }
-            if let t = provider("Tvdb").flatMap(Int.init) { tvdb.insert(t); tvdbAdded[t] = min(tvdbAdded[t] ?? added, added) }
+            if let tmdbId { if item.kind == .series { tvIds.insert(tmdbId) } else { movieIds.insert(tmdbId) } }
+            if let i = provider("Imdb"), !i.isEmpty { imdb.insert(i) }
+            if let t = provider("Tvdb").flatMap(Int.init) { tvdb.insert(t) }
             for name in [item.name, item.originalTitle].compactMap({ $0 }) {
                 titles[TitleKey.make(name), default: []].append(item.productionYear)
-                titleAdded[TitleKey.make(name), default: []].append((item.productionYear, added))
             }
         }
-    }
-
-    /// When this TMDB title was added to your server (nil: you don't have it), matched like `contains`.
-    func addedDate(_ t: ExternalTitle) -> Date? {
-        if let d = t.isMovie ? movieAdded[t.sourceId] : tvAdded[t.sourceId] { return d }
-        if let i = t.imdbId, let d = imdbAdded[i] { return d }
-        if let v = t.tvdbId, let d = tvdbAdded[v] { return d }
-        for name in [t.title, t.originalTitle].compactMap({ $0 }) {
-            let key = TitleKey.make(name)
-            guard key.count >= 3, let found = titleAdded[key] else { continue }
-            let sameYear = found.filter { t.year == nil || $0.year == nil || abs(($0.year ?? 0) - (t.year ?? 0)) <= 1 }
-            if let d = sameYear.map({ $0.added }).min() { return d }
-            if !t.isMovie, let d = found.map({ $0.added }).min() { return d }
-        }
-        return nil
     }
 
     func contains(_ t: ExternalTitle) -> Bool {

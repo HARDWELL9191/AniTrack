@@ -239,7 +239,6 @@ final class AniListService {
             mergeNotForMe(remote: notForMe)
             removeKnownFromFeeds()
             model?.migrateAnimeListsToAniList()
-            model?.dropArrivedPlans()
         } catch {
             if isAuthError(error) {
                 model?.errorMessage = "Your AniList login expired. Log in again in Settings → For You."
@@ -691,41 +690,6 @@ final class AniListService {
             model?.errorMessage = "Couldn't update your AniList: \(error.localizedDescription)"
             return false
         }
-    }
-
-    @ObservationIgnored private var droppingArrived = false
-
-    /// Planning entries for shows that arrived on your server after you planned them come off your
-    /// AniList Planning list (with the show's other seasons you planned before it arrived). Shows you
-    /// planned while they were already on the server stay. Returns how many entries went.
-    func dropArrived() async -> Int {
-        guard isLoggedIn, !droppingArrived else { return 0 }
-        let owned = ownedIndex()
-        guard !owned.isEmpty else { return 0 }
-        let planning = entries.filter { $0.status == .PLANNING }
-        var drop: [Int: ListEntry] = [:]
-        for e in planning {
-            guard let arrived = owned.addedDate(e.media), let created = e.createdAt,
-                  TimeInterval(created) < arrived.timeIntervalSince1970 else { continue }
-            drop[e.id] = e
-            guard e.media.isSeason else { continue }
-            for o in planning where o.id != e.id && o.media.isSeason && Seasons.sameShow(e.media.title, o.media.title) {
-                if let c = o.createdAt, TimeInterval(c) < arrived.timeIntervalSince1970 { drop[o.id] = o }
-            }
-        }
-        guard !drop.isEmpty else { return 0 }
-        let account = viewer?.id
-        droppingArrived = true
-        defer { droppingArrived = false }
-        entries.removeAll { drop[$0.id] != nil }
-        var failed = false
-        for (index, e) in drop.values.enumerated() {
-            guard viewer?.id == account else { return 0 }
-            if index > 0 { try? await Task.sleep(nanoseconds: Self.writeSpacing) }
-            do { _ = try await client.run(Queries.deleteEntry, variables: ["id": e.id], as: DeleteEntryData.self) } catch { failed = true }
-        }
-        if failed { await refreshList() }
-        return drop.count
     }
 
     /// Off your Planning list (and its other seasons'), as AniReco's "Remove".

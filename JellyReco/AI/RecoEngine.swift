@@ -357,11 +357,7 @@ final class RecoEngine {
             }
         }
         libraryRevision &+= 1
-        onLibraryLoaded?()
     }
-
-    /// After every library read (the app drops plans for titles that have since arrived).
-    @ObservationIgnored var onLibraryLoaded: (@MainActor () -> Void)?
 
     // MARK: Signals
 
