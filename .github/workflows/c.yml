@@ -1,0 +1,30 @@
+name: Xcode 27 simulator WITHOUT JellyReco (is the hang ours?)
+on: { push: { branches: [x27-control] } }
+permissions: { contents: write }
+jobs:
+  c:
+    name: control ${{ matrix.n }}
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { n: [1, 2, 3, 4] } }
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - name: Boot a simulator, open only Apple's apps, watch the load for 10 minutes
+        run: |
+          mkdir out; L=out/control.txt
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "cores $(sysctl -n hw.ncpu)" >> $L
+          xcrun simctl boot "$UDID"; s=$(date +%s)
+          perl -e 'alarm 400; exec @ARGV' xcrun simctl bootstatus "$UDID" -b | tail -1 || true
+          echo "boot took $(( $(date +%s) - s )) s" >> $L
+          for i in $(seq 1 30); do
+            s=$(date +%s)
+            app=com.apple.Preferences; [ $((i % 2)) = 0 ] && app=com.apple.mobilesafari
+            perl -e 'alarm 60; exec @ARGV' xcrun simctl launch --terminate-running-process "$UDID" $app >/dev/null 2>&1; rc=$?
+            echo "$(date +%T) launch rc=$rc $(( $(date +%s) - s ))s load $(sysctl -n vm.loadavg) | $(ps -Aro pcpu,comm | sed 1d | head -4 | awk '{n=split($2,a,"/"); printf "%s %s; ", a[n], $1}')" >> $L
+            sleep 15
+          done
+          cat $L
+      - if: always()
+        run: |
+          cd out && git init -q && git checkout -q -b ci && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "control ${{ matrix.n }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-control-${{ matrix.n }}
