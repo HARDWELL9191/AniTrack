@@ -106,6 +106,8 @@ model.subscribe(() => {
   startSocket(model.api!, {
     player: () => model.player,
     dataChanged: () => model.dataChanged(),
+    // New files scanned in: Anime lists / My List move them to "On your server", For You drops them.
+    libraryChanged: () => void model.reco.ensure(true).then(() => model.dataChanged()).catch(() => {}),
     toast: (t) => model.toast(t),
     message: (header, text) => model.toast(`${header}: ${text}`),
     goHome: () => { ui.popToRoot(model.tab); model.tab = "home"; model.notify(); },
