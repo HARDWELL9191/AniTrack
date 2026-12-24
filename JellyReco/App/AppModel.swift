@@ -270,6 +270,7 @@ final class AppModel {
         myList = []; externalSeen = []; externalNotForMe = []
         baseMyList = []; baseTitles = [:]
         settings.dismissedPicks = []
+        settings.forgetTMDBKey()   // after `dirty` is emptied: never saved over anyone's key
         reco.reset()
         discovery.reset()
         anilistMigration?.cancel(); anilistMigration = nil
