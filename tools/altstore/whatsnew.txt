@@ -1,0 +1,3 @@
+• All seasons of a show are now one row in your lists, also when each season has its own name (The Seven Deadly Sins, To Love Ru).
+• Sequels are their own show: The Seven Deadly Sins and Four Knights of the Apocalypse are two rows, and adding one no longer adds the other.
+• New versions now arrive as updates in AltStore.

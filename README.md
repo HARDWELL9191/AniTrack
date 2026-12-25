@@ -116,7 +116,7 @@ Everything is built by GitHub Actions; nothing is built by hand.
 | `jellyfin` | JellyReco for iPhone (SwiftUI) | **JellyReco iOS**: builds the IPA, publishes [JellyReco (latest build)](https://github.com/HARDWELL9191/AniTrack/releases/tag/jellyreco-latest) and updates the AltStore source (`altstore` branch) |
 | `jellyreco` | JellyReco PC (Tauri + mpv) | **JellyReco PC**: builds Windows x64, Windows on Arm and Linux together and publishes [JellyReco PC (latest build)](https://github.com/HARDWELL9191/AniTrack/releases/tag/jellyreco-pc-latest) |
 | `libmpv-build` | JellyReco's patches for the iPhone player engine (libmpv) | **libmpv build**: builds the engine and stores it on the `libmpv-binaries` branch |
-| `main` | AniReco (side app) and this page | **Build IPA** |
+| `main` | AniReco (side app) and this page | **Build IPA**: builds the IPA, publishes [AniReco (latest build)](https://github.com/HARDWELL9191/AniTrack/releases/tag/anireco-latest) and updates its AltStore source (`altstore-anireco` branch) |
 
 Each build is version `1.0.<build number>`, so AltStore and Gear Lever see every new build as an update.
 
@@ -125,6 +125,8 @@ Each build is version `1.0.<build number>`, so AltStore and Gear Lever see every
 ## AniReco (side app)
 
 A personal **AniList** client for iPhone: your lists, airing countdowns, discovery, and AI-ranked "For You" picks with a personal match % for every show. It syncs both ways with your AniList account.
+
+**AltStore source** (updates arrive automatically): `https://raw.githubusercontent.com/HARDWELL9191/AniTrack/altstore-anireco/source.json`
 
 Setup, building and installation: see **[ANIRECO.md](ANIRECO.md)**.
 

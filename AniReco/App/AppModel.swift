@@ -225,7 +225,15 @@ final class AppModel {
         }
     }
 
+    /// Which seasons belong together (IMDb ids), checked online when it's due.
+    private func checkSeries() async {
+        guard await AnimeSeries.refresh() else { return }
+        grouping = nil
+        seriesVersion += 1
+    }
+
     func refreshList() async {
+        Task { await checkSeries() }
         guard let userId = viewer?.id else { listLoadedOnce = true; return }
         isLoadingList = true
         defer {
@@ -339,9 +347,12 @@ final class AppModel {
     /// Worked out once per list change (Lists asks for it many times per redraw: every
     /// status count in its dropdown, the rows, Home's rows).
     @ObservationIgnored private var grouping: Grouping?
+    /// Counts up when the season list changed, so the rows are worked out again.
+    private var seriesVersion = 0
 
     func shows(in statuses: [ListStatus]) -> [ShowRow] {
         let wanted = Set(statuses)
+        _ = seriesVersion
         let g = grouping ?? makeGrouping()
         return entries
             .filter { wanted.contains($0.status) && !g.folded.contains($0.mediaId) }
@@ -901,6 +912,7 @@ final class AppModel {
     /// same chain the season dropdown shows (named spin-off series are left alone).
     private func otherSeasons(of media: Media) async -> [Media] {
         guard media.isSeason else { return [] }
+        await checkSeries()
         let chain = await SeasonChain.shared.seasons(for: media, client: client)
         // The same seasons the lists show as one row (a sequel is another show).
         let show = Set((ShowGroups.group(chain).first { $0.contains { $0.id == media.id } } ?? []).map(\.id))
