@@ -6,6 +6,7 @@
 // This file has no app dependencies (only titles.ts), so CI runs it in Node against live AniList
 // (tools/anilist_check.ts).
 
+import { ANIME_SERIES } from "./animeSeries.ts";
 import { Queries } from "./anilistQueries.ts";
 import { type ExternalTitle, titleKey } from "./titles.ts";
 
@@ -870,23 +871,37 @@ export class ListMatcher {
   }
 }
 
-/** Two entries AniList links as prequel/sequel belong to one show: the same title as in sameShow, the same
- *  name before the subtitle ("The Seven Deadly Sins: Dragon's Judgement" / ": Imperial Wrath of the Gods"),
- *  or one name inside the other ("To Love Ru" / "Motto To Love Ru"). Only for linked entries. */
-export function sameFamily(a?: MediaTitle | null, b?: MediaTitle | null): boolean {
-  if (Seasons.sameShow(a, b)) return true;
-  const main = (t?: string | null) => (t && /:\s/.test(t) ? words(t.split(/:\s/)[0]) : words(t));
-  for (const [x, y] of [[a?.romaji, b?.romaji], [a?.english, b?.english]] as const) {
-    const p = main(x).join(" "), q = main(y).join(" ");
+/** AniList id → its TVDB series, and whether it's one of that series' specials (animeSeries.ts). */
+const seriesOf = (() => {
+  let map: Map<number, { series: string; special: boolean }> | null = null;
+  return (id: number) => {
+    if (!map) {
+      map = new Map();
+      for (const part of ANIME_SERIES.split(";")) {
+        const [series, ids] = part.split(":");
+        for (const x of ids.split(",")) map.set(Math.abs(Number(x)), { series, special: x[0] === "-" });
+      }
+    }
+    return map.get(id);
+  };
+})();
+
+/** The same title apart from its season number ("KonoSuba 4" / "KonoSuba", "… Season 4 Part 2"), or apart from
+ *  what follows " - ". For entries too new for the series list: a new name could be a sequel, so it stays apart. */
+function sameNumberedShow(a: MediaTitle, b: MediaTitle): boolean {
+  const base = (t: string) => { const w = Seasons.split(t).base; return (w.length > 1 && /^([2-9]|1\d|20)$/.test(w[w.length - 1]) ? w.slice(0, -1) : w).join(" "); };
+  for (const [x, y] of [[a.romaji, b.romaji], [a.english, b.english]] as const) {
+    if (!x || !y) continue;
+    const p = base(x), q = base(y);
     if (p && p === q) return true;
-    const [short, long] = [words(x), words(y)].sort((m, n) => m.length - n.length);
-    if (short.length >= 2 && ` ${long.join(" ")} `.includes(` ${short.join(" ")} `)) return true;
+    if (x.includes(" - ") && y.includes(" - ") && base(x.slice(0, x.lastIndexOf(" - "))) === base(y.slice(0, y.lastIndexOf(" - ")))) return true;
   }
   return false;
 }
 
-/** These entries as shows: the TV/ONA seasons AniList links by prequel/sequel (also through an OVA or movie
- *  between them, listed here or not) that share a name, earliest season first. */
+/** These entries as shows, earliest season first. Seasons of one TVDB series are one show, whatever each is called
+ *  (The Seven Deadly Sins, To Love Ru); a sequel with its own series is another show (Four Knights of the
+ *  Apocalypse, Naruto Shippuden). Entries not in the series list yet join the show they're linked to by name. */
 export function groupSeasons(media: Media[]): Media[][] {
   const finder = () => {
     const parent = new Map<number, number>();
@@ -902,10 +917,23 @@ export function groupSeasons(media: Media[]): Media[][] {
   const order: Record<string, number> = { WINTER: 0, SPRING: 1, SUMMER: 2, FALL: 3 };
   const aired = (m: Media) => (m.seasonYear ?? 9999) * 10 + (order[m.season ?? ""] ?? 4);
   const seasons = [...byId.values()].filter(isSeasonMedia).sort((a, b) => aired(a) - aired(b) || a.id - b.id);
-  const chains = new Map<number, Media[]>();
-  for (const m of seasons) { const k = linked.find(m.id); chains.set(k, [...(chains.get(k) ?? []), m]); }
-  for (const chain of chains.values())
-    for (let i = 0; i < chain.length; i++) for (let j = i + 1; j < chain.length; j++) if (sameFamily(chain[i].title, chain[j].title)) show.join(chain[j].id, chain[i].id);
+  const isLinked = (a: Media, b: Media) => linked.find(a.id) === linked.find(b.id);
+  const firstOf = new Map<string, Media>();
+  for (const m of seasons) {
+    const s = seriesOf(m.id);
+    if (!s || s.special) continue;
+    const first = firstOf.get(s.series);
+    if (first) show.join(m.id, first.id); else firstOf.set(s.series, m);
+  }
+  seasons.forEach((m, i) => {
+    const s = seriesOf(m.id);
+    // A short series among the specials (Signs of Holy War) counts when it's a prequel/sequel of the seasons.
+    if (s?.special) { const first = firstOf.get(s.series); if (first && isLinked(m, first)) show.join(m.id, first.id); return; }
+    if (s) return;
+    const near = [...seasons.slice(0, i).reverse(), ...seasons.slice(i + 1).filter((x) => seriesOf(x.id))];
+    const match = near.find((x) => isLinked(m, x) && sameNumberedShow(m.title, x.title));
+    if (match) show.join(m.id, match.id);
+  });
   const shows = new Map<number, Media[]>();
   for (const m of seasons) { const k = show.find(m.id); shows.set(k, [...(shows.get(k) ?? []), m]); }
   return [...shows.values()];

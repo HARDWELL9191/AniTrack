@@ -552,9 +552,9 @@ export class AniListService {
     this.showSync = this.showSync.then(async () => {
       if (this.viewer?.id !== account) return;
       const chain = await seasonChain(media, this.client);
-      // The same seasons the lists show as one row.
+      // The same seasons the lists show as one row (a sequel is another show).
       const show = new Set(groupSeasons(chain).find((g) => g.some((m) => m.id === media.id))?.map((m) => m.id));
-      const seasons = chain.filter((s) => s.id !== media.id && isSeasonMedia(s) && (show.has(s.id) || Seasons.sameShow(media.title, s.title)));
+      const seasons = chain.filter((s) => s.id !== media.id && isSeasonMedia(s) && show.has(s.id));
       let failed = false;
       const written: [EntryLite, Media, ListStatus][] = [];
       const removed = new Set<number>();
