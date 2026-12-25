@@ -10,7 +10,7 @@
 import {
   type AgeRating, type AniListLibrary, AniListClient, AniListOwnedIndex, type AnimeCategory, type EntryLite, FEATURED, type ListEntry, type ListStatus,
   type Media, type Recommendation, type RecommendationResult, type TitleLanguage, type Viewer, allTitles, anilistTitle, availableEpisodes, categoryId,
-  fingerprint, groupShows, isAuthError, isLaterSeason, isMovieMedia, isSeasonMedia, kitsuRatings, languageFromOption, ListFranchises, ListMatcher, recommend, SeasonRoots, Seasons, seasonChain,
+  fingerprint, groupSeasons, groupShows, isAuthError, isLaterSeason, isMovieMedia, isSeasonMedia, kitsuRatings, languageFromOption, ListFranchises, ListMatcher, recommend, SeasonRoots, Seasons, seasonChain,
   type ShowRow,
 } from "./anilist";
 import { Queries } from "./anilistQueries";
@@ -95,7 +95,7 @@ export class AniListService {
 
   /** Your list as shows, not seasons (AniReco's Lists). */
   shows(statuses: ListStatus[]): ShowRow[] {
-    if (!this.grouped) this.grouped = groupShows(this.entries, (id) => this.entry(id));
+    if (!this.grouped) this.grouped = groupShows(this.entries);
     return this.grouped(statuses);
   }
   showCount(status: ListStatus) { return this.shows([status]).length; }
@@ -551,7 +551,10 @@ export class AniListService {
     const account = this.viewer?.id;
     this.showSync = this.showSync.then(async () => {
       if (this.viewer?.id !== account) return;
-      const seasons = (await seasonChain(media, this.client)).filter((s) => s.id !== media.id && isSeasonMedia(s) && Seasons.sameShow(media.title, s.title));
+      const chain = await seasonChain(media, this.client);
+      // The same seasons the lists show as one row.
+      const show = new Set(groupSeasons(chain).find((g) => g.some((m) => m.id === media.id))?.map((m) => m.id));
+      const seasons = chain.filter((s) => s.id !== media.id && isSeasonMedia(s) && (show.has(s.id) || Seasons.sameShow(media.title, s.title)));
       let failed = false;
       const written: [EntryLite, Media, ListStatus][] = [];
       const removed = new Set<number>();
