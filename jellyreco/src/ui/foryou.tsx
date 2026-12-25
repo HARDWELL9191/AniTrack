@@ -451,13 +451,15 @@ function PickCard({ pick, position, total, noun, onNext, onHandled }: { pick: Ex
         <Cover url={resized(t.posterURL, "w500")} width={230} height={345} radius={18} icon="film" />
       </div>
       <div className="pick-body">
-        <div className="muted small">Pick {position} of {total} · {noun === "anime" ? "an anime" : `a ${noun}`} you don't have</div>
-        <h2>{t.title}</h2>
-        <div className="pick-match">{pick.match}% match</div>
-        <div className="muted small">{meta}</div>
-        {pick.because.length > 0 && <div className="because"><Icon name="heart" size={16} /> Because you watched <strong>{pick.because.join(", ")}</strong></div>}
-        {pick.highlights.length > 0 && <div className="chips-wrap">{pick.highlights.map((h) => <Chip key={h} text={h} />)}</div>}
-        <p className="pick-synopsis clamp-6">{t.overview}</p>
+        <div className="pick-info">
+          <div className="muted small">Pick {position} of {total} · {noun === "anime" ? "an anime" : `a ${noun}`} you don't have</div>
+          <h2>{t.title}</h2>
+          <div className="pick-match">{pick.match}% match</div>
+          <div className="muted small">{meta}</div>
+          {pick.because.length > 0 && <div className="because"><Icon name="heart" size={16} /> Because you watched <strong>{pick.because.join(", ")}</strong></div>}
+          {pick.highlights.length > 0 && <div className="chips-wrap">{pick.highlights.map((h) => <Chip key={h} text={h} />)}</div>}
+          {t.overview && <p className="pick-synopsis clamp-6">{t.overview}</p>}
+        </div>
         <button className="glass-button" onClick={() => ui.openSheet({ kind: "why", item: { Id: titleId(t), Name: t.title, Type: isMovie(t) ? "Movie" : "Series" }, because: pick.because, highlights: pick.highlights })}><Icon name="sparkles" size={16} /> Why would I like this?</button>
         <div className="pick-actions">
           <button className="glass-button prominent" onClick={() => { if (!onList) onHandled(); void titleAction(model, t, "myList"); }}><Icon name="bookmark" size={16} /> {onList ? "On My List" : "Add to My List"}</button>
@@ -530,15 +532,17 @@ function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { 
         <div className="card-badges"><AniListAgeBubble id={m.id} /></div>
       </div>
       <div className="pick-body">
-        <div className="muted small">{moreComing ? `Pick ${position}` : `Pick ${position} of ${total}`}</div>
-        <h2>{ani.titleOf(m)}</h2>
-        {/* The same match % as everywhere else (the pick's own rank only while your list loads). */}
-        <div className="pick-match">{ani.match(m) ?? rec.match}% match</div>
-        <div className="muted small">{meta}</div>
-        <ScoreBadge score={m.averageScore} />
-        {rec.because.length > 0 && <div className="because"><Icon name="heart" size={16} /> <span>Because you liked <strong>{rec.because.join(", ")}</strong></span></div>}
-        {rec.highlights.length > 0 && <div className="chips-wrap">{rec.highlights.map((h) => <Chip key={h} text={h} />)}</div>}
-        <p className="pick-synopsis clamp-6">{plainDescription(m)}</p>
+        <div className="pick-info">
+          <div className="muted small">{moreComing ? `Pick ${position}` : `Pick ${position} of ${total}`}</div>
+          <h2>{ani.titleOf(m)}</h2>
+          {/* The same match % as everywhere else (the pick's own rank only while your list loads). */}
+          <div className="pick-match">{ani.match(m) ?? rec.match}% match</div>
+          <div className="muted small">{meta}</div>
+          <ScoreBadge score={m.averageScore} />
+          {rec.because.length > 0 && <div className="because"><Icon name="heart" size={16} /> <span>Because you liked <strong>{rec.because.join(", ")}</strong></span></div>}
+          {rec.highlights.length > 0 && <div className="chips-wrap">{rec.highlights.map((h) => <Chip key={h} text={h} />)}</div>}
+          {plainDescription(m) && <p className="pick-synopsis clamp-6">{plainDescription(m)}</p>}
+        </div>
         <button className="glass-button" onClick={() => ui.openSheet({ kind: "why", item: { Id: titleId(t), Name: t.title, Type: "Series" }, because: rec.because, highlights: rec.highlights })}><Icon name="sparkles" size={16} /> Why would I like this?</button>
         <div className="pick-actions two">
           {canPlan || added
