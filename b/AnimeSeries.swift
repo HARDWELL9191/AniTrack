@@ -125,16 +125,18 @@ enum AnimeSeries {
         map = m
     }
 
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.timeoutIntervalForResource = 90
+        return URLSession(configuration: config)
+    }()
+
     private static func fetch() async -> Bool {
         guard let url = URL(string: "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json") else { return false }
         let before = current()
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         if !before.etag.isEmpty { request.setValue(before.etag, forHTTPHeaderField: "If-None-Match") }
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.timeoutIntervalForResource = 90
-        let session = URLSession(configuration: config)
-        defer { session.finishTasksAndInvalidate() }
         guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse else { return false }
         lastStatus = http.statusCode
         let now = Date().timeIntervalSince1970
