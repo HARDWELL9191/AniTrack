@@ -247,24 +247,36 @@ enum Seasons {
     }
 }
 
-/// Your lists' "one row per show", and which seasons "Plan to watch" adds together.
+/// Your lists' "one row per show", and which seasons "Plan to watch" adds together. Seasons of one TVDB
+/// series are one show, whatever each is called (The Seven Deadly Sins, To Love Ru); a sequel with its own
+/// series is another show (Four Knights of the Apocalypse, Naruto Shippuden). Entries not in the series
+/// list yet join the show they're linked to by name.
 enum ShowGroups {
-    /// Two entries AniList links as prequel/sequel belong to one show: the same title as in sameShow,
-    /// the same name before the subtitle ("The Seven Deadly Sins: Dragon's Judgement" / ": Imperial
-    /// Wrath of the Gods"), or one name inside the other ("To Love Ru" / "Motto To Love Ru").
-    /// Only for linked entries.
-    static func sameFamily(_ a: MediaTitle?, _ b: MediaTitle?) -> Bool {
-        if Seasons.sameShow(a, b) { return true }
-        func main(_ t: String?) -> [String] {
-            guard let t, let colon = t.range(of: ": ") else { return Seasons.words(t) }
-            return Seasons.words(String(t[..<colon.lowerBound]))
+    /// AniList id → its TVDB series, and whether it's one of that series' specials (AnimeSeriesData).
+    private static let series: [Int: (series: Int, special: Bool)] = {
+        var map: [Int: (series: Int, special: Bool)] = [:]
+        for part in AnimeSeriesData.text.split(separator: ";") {
+            let pair = part.split(separator: ":")
+            guard pair.count == 2, let key = Int(pair[0]) else { continue }
+            for x in pair[1].split(separator: ",") { if let id = Int(x) { map[abs(id)] = (key, id < 0) } }
         }
-        for (x, y) in [(a?.romaji, b?.romaji), (a?.english, b?.english)] {
-            let p = main(x)
-            if !p.isEmpty && p == main(y) { return true }
-            let (v, w) = (Seasons.words(x), Seasons.words(y))
-            let (short, long) = v.count <= w.count ? (v, w) : (w, v)
-            if short.count >= 2 && " \(long.joined(separator: " ")) ".contains(" \(short.joined(separator: " ")) ") { return true }
+        return map
+    }()
+
+    /// The same title apart from its season number ("KonoSuba 4" / "KonoSuba"), or apart from what follows
+    /// " - ". For entries too new for the series list: a new name could be a sequel, so it stays apart.
+    private static func sameNumberedShow(_ a: MediaTitle, _ b: MediaTitle) -> Bool {
+        func base(_ t: String) -> [String] {
+            let w = Seasons.split(t).base
+            if w.count > 1, let last = w.last, let n = Int(last), (2...20).contains(n) { return Array(w.dropLast()) }
+            return w
+        }
+        func beforeDash(_ t: String) -> String? { t.range(of: " - ", options: .backwards).map { String(t[..<$0.lowerBound]) } }
+        for (x, y) in [(a.romaji, b.romaji), (a.english, b.english)] {
+            guard let x, let y else { continue }
+            let p = base(x)
+            if !p.isEmpty && p == base(y) { return true }
+            if let u = beforeDash(x), let v = beforeDash(y), base(u) == base(v) { return true }
         }
         return false
     }
@@ -280,8 +292,7 @@ enum ShowGroups {
         mutating func join(_ a: Int, _ b: Int) { let (x, y) = (find(a), find(b)); parent[x] = y }
     }
 
-    /// These entries as shows: the TV/ONA seasons AniList links by prequel/sequel (also through an OVA
-    /// or movie between them, listed here or not) that share a name, earliest season first.
+    /// These entries as shows, earliest season first.
     static func group(_ media: [Media]) -> [[Media]] {
         var linked = Sets(), show = Sets()
         for m in media {
@@ -296,11 +307,22 @@ enum ShowGroups {
         var seen: Set<Int> = []
         let seasons = media.filter { $0.isSeason && seen.insert($0.id).inserted }
             .sorted { (aired($0), $0.id) < (aired($1), $1.id) }
-        var chains: [Int: [Media]] = [:]
-        for m in seasons { chains[linked.find(m.id), default: []].append(m) }
-        for chain in chains.values where chain.count > 1 {
-            for i in chain.indices {
-                for j in chain.indices where j > i && sameFamily(chain[i].title, chain[j].title) { show.join(chain[j].id, chain[i].id) }
+        var firstOf: [Int: Media] = [:]
+        for m in seasons {
+            guard let s = series[m.id], !s.special else { continue }
+            if let first = firstOf[s.series] { show.join(m.id, first.id) } else { firstOf[s.series] = m }
+        }
+        for (i, m) in seasons.enumerated() {
+            let chain = linked.find(m.id)
+            if let s = series[m.id] {
+                // A short series among the specials (Signs of Holy War) counts when it's a prequel/sequel of the seasons.
+                if s.special, let first = firstOf[s.series], linked.find(first.id) == chain { show.join(m.id, first.id) }
+                continue
+            }
+            let near = seasons[..<i].reversed() + seasons[(i + 1)...].filter { series[$0.id] != nil }
+            for x in near where linked.find(x.id) == chain && sameNumberedShow(m.title, x.title) {
+                show.join(m.id, x.id)
+                break
             }
         }
         var index: [Int: Int] = [:]
