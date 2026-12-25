@@ -870,33 +870,60 @@ export class ListMatcher {
   }
 }
 
+/** Two entries AniList links as prequel/sequel belong to one show: the same title as in sameShow, the same
+ *  name before the subtitle ("The Seven Deadly Sins: Dragon's Judgement" / ": Imperial Wrath of the Gods"),
+ *  or one name inside the other ("To Love Ru" / "Motto To Love Ru"). Only for linked entries. */
+export function sameFamily(a?: MediaTitle | null, b?: MediaTitle | null): boolean {
+  if (Seasons.sameShow(a, b)) return true;
+  const main = (t?: string | null) => (t && /:\s/.test(t) ? words(t.split(/:\s/)[0]) : words(t));
+  for (const [x, y] of [[a?.romaji, b?.romaji], [a?.english, b?.english]] as const) {
+    const p = main(x).join(" "), q = main(y).join(" ");
+    if (p && p === q) return true;
+    const [short, long] = [words(x), words(y)].sort((m, n) => m.length - n.length);
+    if (short.length >= 2 && ` ${long.join(" ")} `.includes(` ${short.join(" ")} `)) return true;
+  }
+  return false;
+}
+
+/** These entries as shows: the TV/ONA seasons AniList links by prequel/sequel (also through an OVA or movie
+ *  between them, listed here or not) that share a name, earliest season first. */
+export function groupSeasons(media: Media[]): Media[][] {
+  const finder = () => {
+    const parent = new Map<number, number>();
+    const find = (id: number): number => { let r = id; while ((parent.get(r) ?? r) !== r) r = parent.get(r)!; parent.set(id, r); return r; };
+    return { find, join: (a: number, b: number) => void parent.set(find(a), find(b)) };
+  };
+  const linked = finder(), show = finder();
+  const byId = new Map(media.map((m) => [m.id, m]));
+  for (const m of byId.values()) for (const e of m.relations?.edges ?? []) {
+    if ((e.relationType !== "PREQUEL" && e.relationType !== "SEQUEL") || !e.node || (e.node.type != null && e.node.type !== "ANIME")) continue;
+    linked.join(m.id, e.node.id);
+  }
+  const order: Record<string, number> = { WINTER: 0, SPRING: 1, SUMMER: 2, FALL: 3 };
+  const aired = (m: Media) => (m.seasonYear ?? 9999) * 10 + (order[m.season ?? ""] ?? 4);
+  const seasons = [...byId.values()].filter(isSeasonMedia).sort((a, b) => aired(a) - aired(b) || a.id - b.id);
+  const chains = new Map<number, Media[]>();
+  for (const m of seasons) { const k = linked.find(m.id); chains.set(k, [...(chains.get(k) ?? []), m]); }
+  for (const chain of chains.values())
+    for (let i = 0; i < chain.length; i++) for (let j = i + 1; j < chain.length; j++) if (sameFamily(chain[i].title, chain[j].title)) show.join(chain[j].id, chain[i].id);
+  const shows = new Map<number, Media[]>();
+  for (const m of seasons) { const k = show.find(m.id); shows.set(k, [...(shows.get(k) ?? []), m]); }
+  return [...shows.values()];
+}
+
 /** One row per show on your lists (AniReco's Lists): later seasons fold into the show's earliest
  *  season on your list, whichever list each is in. */
 export interface ShowRow { entry: ListEntry; extraSeasons: number; foldedTitles: MediaTitle[] }
 
-export function groupShows(entries: ListEntry[], entry: (mediaId: number) => ListEntry | undefined) {
+export function groupShows(entries: ListEntry[]) {
   const extra = new Map<number, number>();
   const titles = new Map<number, MediaTitle[]>();
   const folded = new Set<number>();
-  for (const e of entries) {
-    if (!isLaterSeason(e.media)) continue;
-    let current = e.media;
-    const visited = new Set<number>([e.mediaId]);
-    let anchor: number | null = null;
-    for (;;) {
-      const previous = prequelId(current);
-      if (previous == null || visited.size >= 15 || visited.has(previous)) break;
-      const earlier = entry(previous);
-      if (!earlier) break;
-      visited.add(previous);
-      if (isSeasonMedia(earlier.media)) anchor = earlier.mediaId;   // the earliest wins
-      current = earlier.media;
-    }
-    if (anchor != null) {
-      folded.add(e.mediaId);
-      extra.set(anchor, (extra.get(anchor) ?? 0) + 1);
-      titles.set(anchor, [...(titles.get(anchor) ?? []), e.media.title]);
-    }
+  for (const [first, ...later] of groupSeasons(entries.map((e) => e.media))) {
+    if (!later.length) continue;
+    extra.set(first.id, later.length);
+    titles.set(first.id, later.map((m) => m.title));
+    for (const m of later) folded.add(m.id);
   }
   return (statuses: ListStatus[]): ShowRow[] => entries
     .filter((e) => statuses.includes(e.status) && !folded.has(e.mediaId))
