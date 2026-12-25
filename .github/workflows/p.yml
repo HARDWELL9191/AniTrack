@@ -2,7 +2,8 @@ name: Show groups JellyReco
 on: { push: { branches: [ios-show-groups-probe] } }
 jobs:
   p:
-    runs-on: xcode-27
+    strategy: { fail-fast: false, matrix: { os: [xcode-27, macos-26] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
