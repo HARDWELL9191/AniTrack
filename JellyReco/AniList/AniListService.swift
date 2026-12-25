@@ -209,7 +209,15 @@ final class AniListService {
         }
     }
 
+    /// Which seasons belong together (IMDb ids), checked online when it's due.
+    private func checkSeries() async {
+        guard await AnimeSeries.refresh() else { return }
+        grouping = nil
+        seriesVersion += 1
+    }
+
     func refreshList() async {
+        Task { await checkSeries() }
         guard isLoggedIn, let userId = viewer?.id else { listLoadedOnce = true; return }
         isLoadingList = true
         defer { isLoadingList = false; listLoadedOnce = true }
@@ -300,11 +308,14 @@ final class AniListService {
         var titles: [Int: [MediaTitle]] = [:]
     }
     @ObservationIgnored private var grouping: Grouping?
+    /// Counts up when the season list changed, so the rows are worked out again.
+    private var seriesVersion = 0
 
     /// Your list as shows, not seasons (as in AniReco): every later season is folded into the
     /// show's earliest season on your list, whichever list each one is in.
     func shows(in statuses: [ListStatus]) -> [ShowRow] {
         let wanted = Set(statuses)
+        _ = seriesVersion
         let g = grouping ?? makeGrouping()
         return entries
             .filter { wanted.contains($0.status) && !g.folded.contains($0.mediaId) }
@@ -714,6 +725,7 @@ final class AniListService {
 
     private func otherSeasons(of media: Media) async -> [Media] {
         guard media.isSeason else { return [] }
+        await checkSeries()
         let chain = await SeasonChain.shared.seasons(for: media, client: client)
         // The same seasons the lists show as one row (a sequel is another show).
         let show = Set((ShowGroups.group(chain).first { $0.contains { $0.id == media.id } } ?? []).map(\.id))
