@@ -902,10 +902,10 @@ final class AppModel {
     private func otherSeasons(of media: Media) async -> [Media] {
         guard media.isSeason else { return [] }
         let chain = await SeasonChain.shared.seasons(for: media, client: client)
-        // The same seasons the lists show as one row.
+        // The same seasons the lists show as one row (a sequel is another show).
         let show = Set((ShowGroups.group(chain).first { $0.contains { $0.id == media.id } } ?? []).map(\.id))
         return chain.filter {
-            $0.id != media.id && $0.isSeason && (show.contains($0.id) || Seasons.sameShow(media.title, $0.title))
+            $0.id != media.id && $0.isSeason && show.contains($0.id)
         }
     }
 
