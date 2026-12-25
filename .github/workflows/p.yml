@@ -10,4 +10,4 @@ jobs:
       - run: brew install xcodegen && xcodegen generate
       - name: Compile the app
         run: |
-          set -o pipefail; xcodebuild -project JellyReco.xcodeproj -scheme JellyReco -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > x.log 2>&1 || { grep -E "error:" x.log | sort -u | head -30; tail -5 x.log; exit 1; }; grep -E "ShowGroups|warning: .*(AniListModels|Models.swift)" x.log | head; tail -2 x.log
+          set -o pipefail; xcodebuild -project JellyReco.xcodeproj -scheme JellyReco -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > x.log 2>&1 || { grep -E "error:" x.log | sort -u | head -30; tail -5 x.log; exit 1; }; { grep -E "warning: " x.log | grep -E "Models.swift|AniListService.swift|AppModel.swift" | sort -u | head -20 || true; }; grep "BUILD SUCCEEDED" x.log
