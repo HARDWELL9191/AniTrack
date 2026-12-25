@@ -15,6 +15,7 @@ import { setTmdbFetch } from "./core/tmdb";
 import { setSkipDbFetch } from "./core/skipdb";
 import { setAniSkipFetch } from "./core/aniskip";
 import { setAniListFetch } from "./core/anilist";
+import { setSeriesFetch } from "./core/series";
 import { App } from "./ui/app";
 import { Provider, ui } from "./ui/state";
 import "@fontsource-variable/inter";
@@ -35,6 +36,7 @@ if (native) {
   setFetch((url, init) => tauriFetch(url, init) as never);
   setTmdbFetch((url, init) => tauriFetch(url, init) as never);
   setAniListFetch((url, init) => tauriFetch(url, init) as never);
+  setSeriesFetch((url, init) => tauriFetch(url, init) as never);
   setSkipDbFetch((url, init) => tauriFetch(url, init) as never);
   setAniSkipFetch((url, init) => tauriFetch(url, init) as never);
 
