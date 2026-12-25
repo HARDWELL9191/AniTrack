@@ -1,0 +1,13 @@
+name: Show groups AniReco
+on: { push: { branches: [anireco-show-groups-probe] } }
+jobs:
+  p:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - run: xcodebuild -version && xcrun swiftc AniReco/Models/Models.swift tools/showgroups/main.swift -o sg && ./sg wide
+      - run: brew install xcodegen && xcodegen generate
+      - name: Compile the app
+        run: |
+          set -o pipefail; xcodebuild -project AniReco.xcodeproj -scheme AniReco -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > x.log 2>&1 || { grep -E "error:" x.log | sort -u | head -30; tail -5 x.log; exit 1; }; grep -E "ShowGroups|warning: .*(AniListModels|Models.swift)" x.log | head; tail -2 x.log
