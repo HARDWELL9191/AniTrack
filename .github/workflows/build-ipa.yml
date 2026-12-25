@@ -44,6 +44,11 @@ jobs:
           path: build-test/sample.xlsx
           if-no-files-found: ignore
 
+      - name: Test the season list (one row per show, live AniList data)
+        run: |
+          swiftc AniReco/Models/Models.swift AniReco/Models/AnimeSeriesData.swift AniReco/Services/AnimeSeries.swift AniReco/Services/DiskCache.swift tools/showgroups/main.swift -o showgroups
+          ./showgroups || { sleep 30; ./showgroups; }
+
       - name: Use custom icon if provided
         run: |
           # Drop any square image named custom-icon.png (or .jpg) in the repo root to use it as the app icon.
@@ -111,6 +116,25 @@ jobs:
           gh release delete anireco-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release create anireco-latest AniReco.ipa -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "AniReco 1.0.${{ github.run_number }} (latest build)" --notes "$NOTES" --prerelease
+
+      # AltStore reads source.json, sees the higher version and offers the update (its own branch, so
+      # JellyReco's and AniReco's builds never overwrite each other's source).
+      - name: Update the AltStore source (altstore-anireco branch)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          BRANCH=altstore-anireco
+          RAW="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/$BRANCH"
+          IPA_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/anireco-latest/AniReco.ipa"
+          # What's New is written by hand for the person using the app: only what they can notice.
+          NOTES="$(cat tools/altstore/whatsnew.txt)"
+          OUT="$RUNNER_TEMP/altstore"
+          python3 tools/altstore/make_source.py Payload/AniReco.app AniReco.ipa "$IPA_URL" "$RAW" "$NOTES" "$OUT"
+          cp AniReco/Assets.xcassets/AppIcon.appiconset/AppIcon.png "$OUT/icon.png"
+          cd "$OUT"
+          git init -q && git checkout -q -b "$BRANCH"
+          git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "AniReco build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$BRANCH:$BRANCH"
 
       - name: Upload build log on failure
         if: failure()

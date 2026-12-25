@@ -247,22 +247,11 @@ enum Seasons {
     }
 }
 
-/// Your lists' "one row per show", and which seasons "Plan to watch" adds together. Seasons of one TVDB
-/// series are one show, whatever each is called (The Seven Deadly Sins, To Love Ru); a sequel with its own
-/// series is another show (Four Knights of the Apocalypse, Naruto Shippuden). Entries not in the series
+/// Your lists' "one row per show", and which seasons "Plan to watch" adds together. Seasons with one
+/// IMDb id are one show (AnimeSeries), whatever each is called (The Seven Deadly Sins, To Love Ru); a sequel
+/// has its own id: another show (Four Knights of the Apocalypse, Naruto Shippuden). Entries not in the series
 /// list yet join the show they're linked to by name.
 enum ShowGroups {
-    /// AniList id → its TVDB series, and whether it's one of that series' specials (AnimeSeriesData).
-    private static let series: [Int: (series: Int, special: Bool)] = {
-        var map: [Int: (series: Int, special: Bool)] = [:]
-        for part in AnimeSeriesData.text.split(separator: ";") {
-            let pair = part.split(separator: ":")
-            guard pair.count == 2, let key = Int(pair[0]) else { continue }
-            for x in pair[1].split(separator: ",") { if let id = Int(x) { map[abs(id)] = (key, id < 0) } }
-        }
-        return map
-    }()
-
     /// The same title apart from its season number ("KonoSuba 4" / "KonoSuba"), or apart from what follows
     /// " - ". For entries too new for the series list: a new name could be a sequel, so it stays apart.
     private static func sameNumberedShow(_ a: MediaTitle, _ b: MediaTitle) -> Bool {
@@ -307,19 +296,19 @@ enum ShowGroups {
         var seen: Set<Int> = []
         let seasons = media.filter { $0.isSeason && seen.insert($0.id).inserted }
             .sorted { (aired($0), $0.id) < (aired($1), $1.id) }
-        var firstOf: [Int: Media] = [:]
+        var firstOf: [String: Media] = [:]
         for m in seasons {
-            guard let s = series[m.id], !s.special else { continue }
+            guard let s = AnimeSeries.entry(m.id), !s.special else { continue }
             if let first = firstOf[s.series] { show.join(m.id, first.id) } else { firstOf[s.series] = m }
         }
         for (i, m) in seasons.enumerated() {
             let chain = linked.find(m.id)
-            if let s = series[m.id] {
+            if let s = AnimeSeries.entry(m.id) {
                 // A short series among the specials (Signs of Holy War) counts when it's a prequel/sequel of the seasons.
                 if s.special, let first = firstOf[s.series], linked.find(first.id) == chain { show.join(m.id, first.id) }
                 continue
             }
-            let near = seasons[..<i].reversed() + seasons[(i + 1)...].filter { series[$0.id] != nil }
+            let near = seasons[..<i].reversed() + seasons[(i + 1)...].filter { AnimeSeries.entry($0.id) != nil }
             for x in near where linked.find(x.id) == chain && sameNumberedShow(m.title, x.title) {
                 show.join(m.id, x.id)
                 break

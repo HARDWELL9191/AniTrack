@@ -13,6 +13,10 @@ A personal AniList client for iPhone (iOS 26+, built against the iOS 27 SDK).
 - **Details**: synopsis, info, tags (spoilers hidden), related shows, fan recommendations, edit status / progress / score
 - Syncs both ways with your AniList account
 
+## Install with AltStore
+
+In AltStore, open **Sources**, tap **+** and paste `https://raw.githubusercontent.com/HARDWELL9191/AniTrack/altstore-anireco/source.json`. New versions then show up under **My Apps** as updates.
+
 ## How For You works
 
 1. Builds a taste profile from your list: high scores pull toward a show's genres and tags, dropped and low scores push away.
