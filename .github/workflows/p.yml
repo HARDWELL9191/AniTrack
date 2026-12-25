@@ -1,0 +1,14 @@
+name: Live season list
+on: { push: { branches: [show-groups-probe] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: node jellyreco/tools/show_groups_check.ts
+      - if: always()
+        run: swiftc a/*.swift -o ja 2>&1 | grep -E "error|warning" ; mkdir -p ~/.cache; ./ja; rm -rf ~/.cache/anime-series.json
+      - if: always()
+        run: swiftc b/*.swift -o jb 2>&1 | grep -E "error|warning" ; ./jb
