@@ -352,21 +352,11 @@ final class AppModel {
         var extra: [Int: Int] = [:]
         var titles: [Int: [MediaTitle]] = [:]
         var folded: Set<Int> = []
-        for e in entries where e.media.isLaterSeason {
-            var current = e.media
-            var visited: Set<Int> = [e.mediaId]
-            var anchor: Int?
-            while let previous = current.prequelId, visited.count < 15, !visited.contains(previous),
-                  let earlier = entry(for: previous) {
-                visited.insert(previous)
-                if earlier.media.isSeason { anchor = earlier.mediaId }   // keeps going: the earliest wins
-                current = earlier.media
-            }
-            if let anchor {
-                folded.insert(e.mediaId)
-                extra[anchor, default: 0] += 1
-                titles[anchor, default: []].append(e.media.title)
-            }
+        for seasons in ShowGroups.group(entries.map(\.media)) where seasons.count > 1 {
+            let later = seasons.dropFirst()
+            extra[seasons[0].id] = later.count
+            titles[seasons[0].id] = later.map(\.title)
+            folded.formUnion(later.map(\.id))
         }
         let result = Grouping(folded: folded, extra: extra, titles: titles)
         grouping = result
@@ -912,8 +902,10 @@ final class AppModel {
     private func otherSeasons(of media: Media) async -> [Media] {
         guard media.isSeason else { return [] }
         let chain = await SeasonChain.shared.seasons(for: media, client: client)
+        // The same seasons the lists show as one row.
+        let show = Set((ShowGroups.group(chain).first { $0.contains { $0.id == media.id } } ?? []).map(\.id))
         return chain.filter {
-            $0.id != media.id && $0.isSeason && Seasons.sameShow(media.title, $0.title)
+            $0.id != media.id && $0.isSeason && (show.contains($0.id) || Seasons.sameShow(media.title, $0.title))
         }
     }
 
