@@ -6,7 +6,7 @@
 // This file has no app dependencies (only titles.ts), so CI runs it in Node against live AniList
 // (tools/anilist_check.ts).
 
-import { ANIME_SERIES } from "./animeSeries.ts";
+import { seriesOf } from "./series.ts";
 import { Queries } from "./anilistQueries.ts";
 import { type ExternalTitle, titleKey } from "./titles.ts";
 
@@ -871,21 +871,6 @@ export class ListMatcher {
   }
 }
 
-/** AniList id → its TVDB series, and whether it's one of that series' specials (animeSeries.ts). */
-const seriesOf = (() => {
-  let map: Map<number, { series: string; special: boolean }> | null = null;
-  return (id: number) => {
-    if (!map) {
-      map = new Map();
-      for (const part of ANIME_SERIES.split(";")) {
-        const [series, ids] = part.split(":");
-        for (const x of ids.split(",")) map.set(Math.abs(Number(x)), { series, special: x[0] === "-" });
-      }
-    }
-    return map.get(id);
-  };
-})();
-
 /** The same title apart from its season number ("KonoSuba 4" / "KonoSuba", "… Season 4 Part 2"), or apart from
  *  what follows " - ". For entries too new for the series list: a new name could be a sequel, so it stays apart. */
 function sameNumberedShow(a: MediaTitle, b: MediaTitle): boolean {
@@ -899,8 +884,8 @@ function sameNumberedShow(a: MediaTitle, b: MediaTitle): boolean {
   return false;
 }
 
-/** These entries as shows, earliest season first. Seasons of one TVDB series are one show, whatever each is called
- *  (The Seven Deadly Sins, To Love Ru); a sequel with its own series is another show (Four Knights of the
+/** These entries as shows, earliest season first. Seasons with one IMDb id are one show (series.ts), whatever each is called
+ *  (The Seven Deadly Sins, To Love Ru); a sequel has its own id: another show (Four Knights of the
  *  Apocalypse, Naruto Shippuden). Entries not in the series list yet join the show they're linked to by name. */
 export function groupSeasons(media: Media[]): Media[][] {
   const finder = () => {

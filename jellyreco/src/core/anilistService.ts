@@ -7,6 +7,7 @@
 // The AniList login belongs to the Jellyfin account it was made in and is kept with this PC's
 // sign-ins (Windows: DPAPI, Linux: the desktop keyring).
 
+import { refreshSeries } from "./series";
 import {
   type AgeRating, type AniListLibrary, AniListClient, AniListOwnedIndex, type AnimeCategory, type EntryLite, FEATURED, type ListEntry, type ListStatus,
   type Media, type Recommendation, type RecommendationResult, type TitleLanguage, type Viewer, allTitles, anilistTitle, availableEpisodes, categoryId,
@@ -201,7 +202,11 @@ export class AniListService {
     this.changed();
   }
 
+  private async checkSeries() { if (await refreshSeries()) { this.grouped = null; this.changed(); } }
+
   async refreshList() {
+    // Which seasons belong together (IMDb ids), checked online along with your list.
+    void this.checkSeries();
     const userId = this.viewer?.id;
     if (!this.loggedIn || !userId) { this.listLoadedOnce = true; this.changed(); return; }
     this.loadingList = true;
@@ -551,7 +556,7 @@ export class AniListService {
     const account = this.viewer?.id;
     this.showSync = this.showSync.then(async () => {
       if (this.viewer?.id !== account) return;
-      const chain = await seasonChain(media, this.client);
+      const [chain] = await Promise.all([seasonChain(media, this.client), this.checkSeries()]);
       // The same seasons the lists show as one row (a sequel is another show).
       const show = new Set(groupSeasons(chain).find((g) => g.some((m) => m.id === media.id))?.map((m) => m.id));
       const seasons = chain.filter((s) => s.id !== media.id && isSeasonMedia(s) && show.has(s.id));

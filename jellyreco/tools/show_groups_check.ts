@@ -2,6 +2,7 @@
 // on live AniList data: seasons with their own names are one show, sequels are their own.
 // node tools/show_groups_check.ts [wide]
 import { AniListClient, groupSeasons, isSeasonMedia, type Media, seasonChain, setAniListStorage } from "../src/core/anilist.ts";
+import { refreshSeries } from "../src/core/series.ts";
 import { Queries } from "../src/core/anilistQueries.ts";
 const memory = new Map<string, string>();
 setAniListStorage({ get: (k) => memory.get(k) ?? null, set: (k, v) => void memory.set(k, v) });
@@ -18,16 +19,30 @@ const shows: Record<string, number[]> = {
   "Dragon Ball": [223], "Dragon Ball Z": [813], "Dragon Ball GT": [225], "Dragon Ball Super": [21175],
   "Fairy Tail": [6702, 20626, 99749], "Fairy Tail: 100 Years Quest": [139095],
   "Sword Art Online": [11757, 20594, 100182, 108759, 114308], "Gun Gale Online": [100183, 167141],
-  "Mushoku Tensei": [108465, 127720, 146065, 166873],
+  "Mushoku Tensei": [108465, 127720, 146065, 166873, 178789], "KonoSuba": [21202, 21699, 136804, 187924],
 };
 const ids = Object.values(shows).flat();
 const media = (await client.run<{ Page: { media: Media[] } }>(Queries.mediaByIds, { ids, perPage: 50 })).Page.media;
 check(media.length === ids.length, `loaded ${media.length} of ${ids.length}`);
-const groups = groupSeasons(media);
 const set = (x: number[]) => [...x].sort((a, b) => a - b).join();
-for (const [show, want] of Object.entries(shows)) {
-  const g = groups.find((x) => x.some((m) => m.id === want[0])) ?? [];
-  check(set(g.map((m) => m.id)) === set(want) && g[0]?.id === want[0], `${show}, one row: ${g.map(name).join(" + ")}`);
+// First with the built-in copy (offline), then with the list as it is online now.
+for (const source of ["built-in", "online"]) {
+  if (source === "online") {
+    const store = new Map<string, string>();
+    (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    await refreshSeries(true);
+    const kept = JSON.parse(store.get("anime-series.v1") ?? "null");
+    check(!!kept?.etag && kept.text.length > 10_000, "the season list was fetched online and saved");
+    let status = 0; const real = globalThis.fetch;
+    globalThis.fetch = (async (u: any, i: any) => { const r = await real(u, i); status = r.status; return r; }) as any;
+    await refreshSeries(true); globalThis.fetch = real;
+    check(status === 304, `unchanged list isn't downloaded again (HTTP ${status})`);
+  }
+  const groups = groupSeasons(media);
+  for (const [show, want] of Object.entries(shows)) {
+    const g = groups.find((x) => x.some((m) => m.id === want[0])) ?? [];
+    check(set(g.map((m) => m.id)) === set(want) && g[0]?.id === want[0], `${source}: ${show}, one row: ${g.map(name).join(" + ")}`);
+  }
 }
 for (const id of [20789, 116752, 148862, 3455, 9181, 1735]) {
   const m = media.find((x) => x.id === id)!;
