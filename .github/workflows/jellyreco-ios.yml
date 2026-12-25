@@ -12,7 +12,7 @@ permissions:
 
 env:
   # The release number: version 1.0.N, build N (AltStore offers a build with a higher number).
-  JR_BUILD: "91"
+  JR_BUILD: "92"
 
 jobs:
   build:
@@ -139,7 +139,7 @@ jobs:
   uitest:
     # Runs real screens in the iOS Simulator and taps them like a finger (screenshots kept).
     # On Xcode 26 until GitHub fixes the xcode-27 image (20261216.0451, actions/runner-images#15553):
-    # its simulator overloads the runner by itself. Checked 24 Dec 2026 without JellyReco installed: load
+    # its simulator overloads the runner by itself. Still that image on 25 Dec 2026. Checked 24 Dec without JellyReco installed: load
     # 300-460 on 3 cores, and Apple's own Settings / Safari stopped launching. 1.0.86 passed on the
     # November image and hung on this one. The app is still built with Xcode 27. Once fixed: runs-on: xcode-27.
     needs: samples
