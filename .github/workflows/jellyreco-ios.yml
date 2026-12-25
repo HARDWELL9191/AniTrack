@@ -38,6 +38,11 @@ jobs:
           swiftc JellyReco/AI/External/TMDBCertification.swift tools/certtest/main.swift -o certtest
           ./certtest
 
+      - name: Test the season list (one row per show, live AniList data)
+        run: |
+          swiftc JellyReco/AniList/AniListModels.swift JellyReco/AniList/AnimeSeriesData.swift JellyReco/AniList/AnimeSeries.swift JellyReco/App/DiskCache.swift tools/showgroups/main.swift -o showgroups
+          ./showgroups || { sleep 30; ./showgroups; }
+
       - name: Use custom icon if provided
         run: |
           for f in custom-icon.png custom-icon.jpg custom-icon.jpeg; do
