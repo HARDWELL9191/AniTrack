@@ -247,6 +247,72 @@ enum Seasons {
     }
 }
 
+/// Your lists' "one row per show", and which seasons "Plan to watch" adds together.
+enum ShowGroups {
+    /// Two entries AniList links as prequel/sequel belong to one show: the same title as in sameShow,
+    /// the same name before the subtitle ("The Seven Deadly Sins: Dragon's Judgement" / ": Imperial
+    /// Wrath of the Gods"), or one name inside the other ("To Love Ru" / "Motto To Love Ru").
+    /// Only for linked entries.
+    static func sameFamily(_ a: MediaTitle?, _ b: MediaTitle?) -> Bool {
+        if Seasons.sameShow(a, b) { return true }
+        func main(_ t: String?) -> [String] {
+            guard let t, let colon = t.range(of: ": ") else { return Seasons.words(t) }
+            return Seasons.words(String(t[..<colon.lowerBound]))
+        }
+        for (x, y) in [(a?.romaji, b?.romaji), (a?.english, b?.english)] {
+            let p = main(x)
+            if !p.isEmpty && p == main(y) { return true }
+            let (v, w) = (Seasons.words(x), Seasons.words(y))
+            let (short, long) = v.count <= w.count ? (v, w) : (w, v)
+            if short.count >= 2 && " \(long.joined(separator: " ")) ".contains(" \(short.joined(separator: " ")) ") { return true }
+        }
+        return false
+    }
+
+    private struct Sets {
+        private var parent: [Int: Int] = [:]
+        mutating func find(_ id: Int) -> Int {
+            var r = id
+            while let p = parent[r], p != r { r = p }
+            parent[id] = r
+            return r
+        }
+        mutating func join(_ a: Int, _ b: Int) { let (x, y) = (find(a), find(b)); parent[x] = y }
+    }
+
+    /// These entries as shows: the TV/ONA seasons AniList links by prequel/sequel (also through an OVA
+    /// or movie between them, listed here or not) that share a name, earliest season first.
+    static func group(_ media: [Media]) -> [[Media]] {
+        var linked = Sets(), show = Sets()
+        for m in media {
+            for edge in m.relations?.edges ?? [] {
+                guard edge.relationType == "PREQUEL" || edge.relationType == "SEQUEL", let node = edge.node,
+                      node.type == nil || node.type == "ANIME" else { continue }
+                linked.join(m.id, node.id)
+            }
+        }
+        let order = ["WINTER": 0, "SPRING": 1, "SUMMER": 2, "FALL": 3]
+        func aired(_ m: Media) -> Int { (m.seasonYear ?? 9999) * 10 + (order[m.season ?? ""] ?? 4) }
+        var seen: Set<Int> = []
+        let seasons = media.filter { $0.isSeason && seen.insert($0.id).inserted }
+            .sorted { (aired($0), $0.id) < (aired($1), $1.id) }
+        var chains: [Int: [Media]] = [:]
+        for m in seasons { chains[linked.find(m.id), default: []].append(m) }
+        for chain in chains.values where chain.count > 1 {
+            for i in chain.indices {
+                for j in chain.indices where j > i && sameFamily(chain[i].title, chain[j].title) { show.join(chain[j].id, chain[i].id) }
+            }
+        }
+        var index: [Int: Int] = [:]
+        var result: [[Media]] = []
+        for m in seasons {
+            let key = show.find(m.id)
+            if let i = index[key] { result[i].append(m) } else { index[key] = result.count; result.append([m]) }
+        }
+        return result
+    }
+}
+
 /// TV/ONA shows on your list by base title, so other *seasons* of them aren't suggested.
 /// Matches only when the base titles are identical word-for-word and at least one side is
 /// marked as a season ("Slime" ↔ "Slime 2nd Season"). Named sequels, spin-offs and remakes
