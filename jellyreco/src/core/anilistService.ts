@@ -10,7 +10,7 @@
 import {
   type AgeRating, type AniListLibrary, AniListClient, AniListOwnedIndex, type AnimeCategory, type EntryLite, FEATURED, type ListEntry, type ListStatus,
   type Media, type Recommendation, type RecommendationResult, type TitleLanguage, type Viewer, allTitles, anilistTitle, availableEpisodes, categoryId,
-  fingerprint, groupSeasons, groupShows, isAuthError, isLaterSeason, isMovieMedia, isSeasonMedia, kitsuRatings, languageFromOption, ListFranchises, ListMatcher, recommend, SeasonRoots, Seasons, seasonChain,
+  fingerprint, groupSeasons, groupShows, isAuthError, isLaterSeason, isMovieMedia, isSeasonMedia, kitsuRatings, languageFromOption, ListFranchises, ListMatcher, recommend, SeasonRoots, seasonChain,
   type ShowRow,
 } from "./anilist";
 import { Queries } from "./anilistQueries";
