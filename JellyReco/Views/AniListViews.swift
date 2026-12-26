@@ -222,7 +222,7 @@ struct RateFinishedSheet: View {
         let busy = anilist.completing
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: 12) {
                     if rows.isEmpty {
                         ContentUnavailableView("All caught up", systemImage: "checkmark.circle.fill",
                                                description: Text("Everything you finished is Completed and rated on AniList."))
@@ -250,9 +250,9 @@ struct RateFinishedSheet: View {
                             let choices = picked.map { (show: $0, score: scores[$0.key]) }
                             Task { await anilist.completeAll(choices) }
                         } label: {
-                            Text("Mark \(picked.count) Completed").font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+                            Text("Mark \(picked.count) Completed").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.tintedGlass)
                         .disabled(busy != nil || picked.isEmpty)
                     }
                     .padding(.horizontal).padding(.bottom, 8)
@@ -293,8 +293,8 @@ struct RateFinishedSheet: View {
                         Text("\(v)").font(.subheadline.weight(.semibold))
                             .foregroundStyle(picked ? .white : (v >= 8 ? .green : (v >= 5 ? .orange : .red)))
                             .frame(maxWidth: .infinity, minHeight: 38)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(picked ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary)))
+                            .contentShape(Capsule())
+                            .glassEffect(picked ? .regular.tint(Theme.accent.opacity(0.65)) : .regular, in: .capsule)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(picked ? .isSelected : [])
