@@ -44,8 +44,9 @@ extension ButtonStyle where Self == TintedGlassButtonStyle {
 
 // MARK: - Glass segmented control
 
-/// A few choices side by side in Liquid Glass: a clear glass bar and an accent-tinted glass pill
-/// that slides to the chosen one (instead of the system's flat grey segments).
+/// A few choices side by side in Liquid Glass, matching the glass dropdowns around it and the tab
+/// bar: a clear glass bar, and a lighter pill with the label in the accent colour that slides to
+/// the chosen one (instead of the system's flat grey segments).
 struct GlassSegments<Value: Hashable>: View {
     let options: [(value: Value, label: String)]
     @Binding var selection: Value
@@ -62,13 +63,13 @@ struct GlassSegments<Value: Hashable>: View {
                         .font(.footnote.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                        .foregroundStyle(chosen ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                        .foregroundStyle(chosen ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.primary))
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .background {
                             if chosen {
-                                Color.clear
-                                    .glassEffect(.regular.tint(Theme.accent.opacity(0.65)), in: .capsule)
+                                Capsule().fill(.primary.opacity(0.14))
+                                    .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
                                     .matchedGeometryEffect(id: "pill", in: glass)
                             }
                         }
@@ -79,7 +80,7 @@ struct GlassSegments<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 
