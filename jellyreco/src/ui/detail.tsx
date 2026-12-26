@@ -387,7 +387,7 @@ function Children({ parent }: { parent: Item }) {
   const model = useModel();
   const { data } = useLoad(() => model.api!.items({ parentId: parent.Id, fields: LIST_FIELDS, sortBy: parent.Type === "BoxSet" ? ["PremiereDate", "ProductionYear", "SortName"] : ["IsFolder", "SortName"], sortOrder: parent.Type === "BoxSet" ? ["Ascending"] : ["Descending", "Ascending"], enableImageTypes: ["Primary", "Backdrop", "Thumb"] }), [parent.Id, model.dataVersion]);
   if (!data) return <Spinner />;
-  return <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${model.settings.libraryCardSize}px, 1fr))` }}>{data.Items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} />)}</div>;
+  return <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${model.settings.libraryCardSize}px, 1fr))` }}>{data.Items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} context={parent.Type === "BoxSet" ? "collection" : undefined} playlistId={parent.Type === "BoxSet" ? parent.Id : undefined} />)}</div>;
 }
 
 function PlaylistItems({ playlist }: { playlist: Item }) {
@@ -402,8 +402,10 @@ function PlaylistItems({ playlist }: { playlist: Item }) {
       {data.Items.map((t, i) => (
         <ItemRow key={t.PlaylistItemId ?? t.Id} item={t} index={i + 1} context="playlist" playlistId={playlist.Id} onClick={() => void model.player?.playNow(data.Items, i)}
           trailing={<span className="row-line">
+            <span role="button" className="round-button" onClick={(e) => { e.stopPropagation(); if (i > 0) void move(t, 0); }} title="Move to the top"><Icon name="chevronUp" size={14} /></span>
             <span role="button" className="round-button" onClick={(e) => { e.stopPropagation(); if (i > 0) void move(t, i - 1); }} title="Move up"><Icon name="arrowUp" size={14} /></span>
             <span role="button" className="round-button" onClick={(e) => { e.stopPropagation(); if (i < data.Items.length - 1) void move(t, i + 1); }} title="Move down"><Icon name="arrowDown" size={14} /></span>
+            <span role="button" className="round-button" onClick={(e) => { e.stopPropagation(); if (i < data.Items.length - 1) void move(t, data.Items.length - 1); }} title="Move to the end"><Icon name="chevronDown" size={14} /></span>
           </span>} />
       ))}
     </div>

@@ -57,6 +57,9 @@ export type Sheet =
   | { kind: "identify"; item: Item }
   | { kind: "subtitles"; item: Item }
   | { kind: "refresh"; item: Item }
+  | { kind: "editPlaylist"; item: Item }
+  | { kind: "editLyrics"; item: Item }
+  | { kind: "editTimer"; id: string; series: boolean }
   | { kind: "addToPlaylist"; items: Item[] }
   | { kind: "addToCollection"; items: Item[] }
   | { kind: "share"; item: Item }
@@ -74,7 +77,7 @@ export type Sheet =
 
 /** A menu entry for something that isn't a server item (a For You pick). */
 export interface MenuAction { label: string; icon?: string; danger?: boolean; run: () => void }
-export interface MenuRequest { x: number; y: number; item: Item; context?: "resume" | "playlist" | "queue"; playlistId?: string; actions?: MenuAction[] }
+export interface MenuRequest { x: number; y: number; item: Item; context?: "resume" | "playlist" | "queue" | "collection"; playlistId?: string; actions?: MenuAction[] }
 
 class UIStore {
   version = 0;

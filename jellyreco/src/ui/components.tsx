@@ -11,7 +11,16 @@ import { routeFor, ui, useModel, useNavigate } from "./state";
 
 // MARK: Images
 
-export type Shape = "poster" | "landscape" | "square";
+export type Shape = "poster" | "landscape" | "square" | "banner";
+export type Picture = "" | "Primary" | "Thumb" | "Banner" | "Disc" | "Logo";
+/** Width over height. */
+export const aspectNumber = (s: Shape) => (s === "landscape" ? 16 / 9 : s === "square" ? 1 : s === "banner" ? 1000 / 185 : 2 / 3);
+/** One kind of picture of an item; nothing when it has none (the tile then shows its icon). */
+function pictureOf(api: Jellyfin, item: Item, kind: Exclude<Picture, "">, width: number): string | undefined {
+  const w = Math.round(width * Math.min(window.devicePixelRatio || 1, 2)), tag = item.ImageTags?.[kind];
+  if (tag) return api.image(item.Id, kind, { tag, maxWidth: w });
+  return kind === "Primary" || kind === "Thumb" ? cardImage(api, item, kind === "Thumb" ? "landscape" : "poster", width) : undefined;
+}
 
 export function shapeFor(item: Item): Shape {
   switch (item.Type) {
@@ -42,7 +51,7 @@ export function shapeFor(item: Item): Shape {
 }
 
 /** CSS aspect ratio for a card shape (grids size cards by width, so the height comes from this). */
-export const aspectFor = (s: Shape) => (s === "landscape" ? "16 / 9" : s === "square" ? "1 / 1" : "2 / 3");
+export const aspectFor = (s: Shape) => (s === "landscape" ? "16 / 9" : s === "square" ? "1 / 1" : s === "banner" ? "1000 / 185" : "2 / 3");
 
 /** The best image for a card of this shape (falls back to the series/album/parent images). */
 export function cardImage(api: Jellyfin, item: Item, shape: Shape, width: number, showArt = false): string | undefined {
@@ -118,7 +127,7 @@ export function Cover({ url, width, height, radius = 12, icon, className, style 
 
 // MARK: Cards
 
-function useItemMenu(item: Item, context?: "resume" | "playlist" | "queue", playlistId?: string) {
+function useItemMenu(item: Item, context?: "resume" | "playlist" | "queue" | "collection", playlistId?: string) {
   return (e: RMouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -155,9 +164,13 @@ export function MatchBubble({ value }: { value: number }) {
  *  poster the age (and favorite heart) top left, watched / unwatched count top right, match bottom
  *  left; on landscape stills (Continue watching, Next up) only the match, top left. `nowOnServer` adds My
  *  List's green cloud (a pick you've since added to the server) bottom right. */
-export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = true, context, playlistId, match: given, nowOnServer, showArt }: {
+export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = true, context, playlistId, match: given, nowOnServer, showArt, picture, hideTitle, hideYear }: {
   item: Item; width?: number; shape?: Shape; onClick?: () => void; subtitle?: string | null; showPlay?: boolean;
-  context?: "resume" | "playlist" | "queue"; playlistId?: string; match?: number; nowOnServer?: boolean;
+  context?: "resume" | "playlist" | "queue" | "collection"; playlistId?: string; match?: number; nowOnServer?: boolean;
+  /** The picture chosen in a library's View menu ("" or none: what fits the item). */
+  picture?: Picture;
+  hideTitle?: boolean;
+  hideYear?: boolean;
   /** An episode's wide picture: the show's instead of its own. */
   showArt?: boolean;
 }) {
@@ -165,19 +178,20 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
   const navigate = useNavigate();
   const onMenu = useItemMenu(item, context, playlistId);
   const match = given ?? model.reco.match(item) ?? undefined, rating = model.reco.rating(item);
-  const s = shape ?? shapeFor(item);
-  const w = width ?? (s === "landscape" ? 300 : s === "square" ? 170 : model.settings.libraryCardSize);
-  const h = s === "landscape" ? Math.round(w * 9 / 16) : s === "square" ? w : Math.round(w * 1.5);
+  const s: Shape = picture ? ({ Primary: "poster", Thumb: "landscape", Banner: "banner", Disc: "square", Logo: "landscape" } as const)[picture] : shape ?? shapeFor(item);
+  const wide = s === "landscape" || s === "banner";
+  const w = width ?? (s === "banner" ? 420 : s === "landscape" ? 300 : s === "square" ? 170 : model.settings.libraryCardSize);
+  const h = Math.round(w / aspectNumber(s));
   const api = model.api!;
   const playable = isPlayable(item);
   const percent = playedPercent(item);
   const blur = model.settings.blurUnwatched && item.Type === "Episode" && !item.UserData?.Played;
   return (
-    <div className={`card ${s === "landscape" ? "wide" : ""}`} style={{ width: w, ["--ar" as string]: aspectFor(s) }} onContextMenu={onMenu}>
+    <div className={`card ${wide ? "wide" : ""} ${picture === "Logo" || picture === "Disc" ? "whole" : ""}`} style={{ width: w, ["--ar" as string]: aspectFor(s) }} onContextMenu={onMenu}>
       <button className="card-cover" onClick={onClick ?? (() => navigate(routeFor(item)))} title={itemTitle(item)} aria-label={itemTitle(item)}>
-        <Cover url={cardImage(api, item, s, w, showArt)} width={w} height={h} radius={s === "square" && (item.Type === "Person" || item.Type === "MusicArtist") ? w / 2 : 12} icon={typeIcon[item.Type]} style={blur ? { filter: "blur(10px)" } : undefined} />
+        <Cover url={picture ? pictureOf(api, item, picture, w) : cardImage(api, item, s, w, showArt)} width={w} height={h} radius={s === "square" && (item.Type === "Person" || item.Type === "MusicArtist") ? w / 2 : 12} icon={typeIcon[item.Type]} style={blur ? { filter: "blur(10px)" } : undefined} />
         <WatchedBadge item={item} />
-        {s === "landscape"
+        {wide
           ? match !== undefined && <div className="card-badges"><MatchBubble value={match} /></div>
           : (ageBucket(rating) || (item.UserData?.IsFavorite)) && (
             <div className="card-badges">
@@ -185,7 +199,7 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
               {item.UserData?.IsFavorite && <span className="glass-icon pink"><Icon name="heartFill" size={12} /></span>}
             </div>
           )}
-        {s !== "landscape" && match !== undefined && <div className="card-match"><MatchBubble value={match} /></div>}
+        {!wide && match !== undefined && <div className="card-match"><MatchBubble value={match} /></div>}
         {nowOnServer && <div className="card-badge-br glass-icon green" title="New on your server"><Icon name="cloudCheckFill" size={16} /></div>}
         <ProgressLine percent={percent} />
         {showPlay && playable && (
@@ -196,8 +210,8 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
         <span className="card-more" role="button" aria-label="More" onClick={onMenu}><Icon name="more" size={18} /></span>
       </button>
       {/* The name always opens the details page (the cover may play, e.g. in Continue watching). */}
-      <button className="card-title card-title-link" onClick={() => navigate(routeFor(item))} title={itemTitle(item)}>{itemTitle(item)}</button>
-      {(subtitle ?? itemSubtitle(item)) && <div className="card-sub card-sub-link" onClick={() => navigate(routeFor(item))}>{subtitle ?? itemSubtitle(item)}</div>}
+      {!hideTitle && <button className="card-title card-title-link" onClick={() => navigate(routeFor(item))} title={itemTitle(item)}>{itemTitle(item)}</button>}
+      {!hideTitle && !hideYear && (subtitle ?? itemSubtitle(item)) && <div className="card-sub card-sub-link" onClick={() => navigate(routeFor(item))}>{subtitle ?? itemSubtitle(item)}</div>}
     </div>
   );
 }
@@ -210,7 +224,7 @@ export function isPlayable(item: Item): boolean {
 }
 
 /** List row: thumbnail, title, subtitle and trailing content. */
-export function ItemRow({ item, subtitle, trailing, onClick, index, context, playlistId }: { item: Item; subtitle?: ReactNode; trailing?: ReactNode; onClick?: () => void; index?: number; context?: "resume" | "playlist" | "queue"; playlistId?: string }) {
+export function ItemRow({ item, subtitle, trailing, onClick, index, context, playlistId }: { item: Item; subtitle?: ReactNode; trailing?: ReactNode; onClick?: () => void; index?: number; context?: "resume" | "playlist" | "queue" | "collection"; playlistId?: string }) {
   const model = useModel();
   const navigate = useNavigate();
   const onMenu = useItemMenu(item, context, playlistId);

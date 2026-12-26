@@ -15,6 +15,7 @@ import { ExternalAgeBubble, SimilarCard, titleAction, useTitleBubbles, WhyText }
 import { MatchBadge, ScoreBadge } from "./lists";
 import { EditMetadata } from "./metadata";
 import { Slideshow } from "./slideshow";
+import { EditLyrics, EditPlaylist, EditTimer, pickFile } from "./editors";
 import { Icon } from "./icons";
 import { type Sheet, ui, useModel, useUI } from "./state";
 
@@ -45,6 +46,9 @@ function SheetView({ sheet }: { sheet: Sheet }) {
     case "versions": return <Modal title="Choose a version" onClose={close} width={460}><div className="rows">{(sheet.item.MediaSources ?? []).map((m) => <button key={m.Id} className="row" onClick={() => { close(); sheet.onPick(m.Id!); }}><Icon name="film" size={18} /><div className="row-text"><div className="row-title">{m.Name}</div><div className="row-sub">{m.Container} · {bytes(m.Size)} · {bitrate(m.Bitrate)}</div></div></button>)}</div></Modal>;
     case "confirm": return <Confirm sheet={sheet} close={close} />;
     case "prompt": return <Prompt sheet={sheet} close={close} />;
+    case "editPlaylist": return <EditPlaylist item={sheet.item} close={close} />;
+    case "editLyrics": return <EditLyrics item={sheet.item} close={close} />;
+    case "editTimer": return <EditTimer id={sheet.id} series={sheet.series} close={close} />;
     case "slideshow": return <Slideshow photos={sheet.photos} start={sheet.start} close={close} />;
     case "tmdb": return <TmdbSheet key={titleId(sheet.item)} item={sheet.item} close={close} />;
     case "anilistRate": return <AniListRate key={sheet.media.id} media={sheet.media} finished={sheet.finished} close={close} />;
@@ -287,11 +291,17 @@ function EditImages({ item, close }: { item: Item; close: () => void }) {
   const [type, setType] = useState("Primary");
   const [provider, setProvider] = useState("");
   const [allLangs, setAllLangs] = useState(false);
+  // An episode or season can take the pictures of its show (an album's song: its album).
+  const parentId = item.Type === "Episode" ? item.SeasonId ?? item.SeriesId : item.Type === "Season" ? item.SeriesId : item.Type === "Audio" ? item.AlbumId : null;
+  const [fromParent, setFromParent] = useState(false);
+  const source = fromParent && parentId ? parentId : item.Id;
   const { data: providers } = useLoad(() => api.get<{ Name: string }[]>(`/Items/${item.Id}/RemoteImages/Providers`), [item.Id]);
-  const { data: remote, loading } = useLoad(() => api.get<{ Images: RemoteImage[]; TotalRecordCount: number }>(`/Items/${item.Id}/RemoteImages`, { type, providerName: provider || undefined, includeAllLanguages: allLangs, limit: 60 }), [item.Id, type, provider, allLangs]);
+  const { data: remote, loading } = useLoad(() => api.get<{ Images: RemoteImage[]; TotalRecordCount: number }>(`/Items/${source}/RemoteImages`, { type, providerName: provider || undefined, includeAllLanguages: allLangs, limit: 60 }), [source, type, provider, allLangs]);
   const { busy, run } = useAction();
   const download = (url: string) => run(async () => { await api.post(`/Items/${item.Id}/RemoteImages/Download`, undefined, { type, imageUrl: url }); reload(); model.dataChanged(); }, "Image saved");
   const remove = (t: string, index?: number) => run(async () => { await api.del(index !== undefined ? `/Items/${item.Id}/Images/${t}/${index}` : `/Items/${item.Id}/Images/${t}`); reload(); model.dataChanged(); }, "Image removed");
+  const backdrops = current?.filter((c) => c.ImageType === "Backdrop").length ?? 0;
+  const moveTo = (from: number, to: number) => run(async () => { await api.post(`/Items/${item.Id}/Images/Backdrop/${from}/Index`, undefined, { newIndex: to }); reload(); model.dataChanged(); });
   const upload = async () => {
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
@@ -311,6 +321,12 @@ function EditImages({ item, close }: { item: Item; close: () => void }) {
           <div key={i} className="image-tile">
             <img src={api.image(item.Id, c.ImageType, { tag: c.ImageTag, maxWidth: 300, index: c.ImageType === "Backdrop" || c.ImageType === "Screenshot" ? c.ImageIndex : undefined })} alt="" />
             <span>{c.ImageType}{c.Width ? ` · ${c.Width}×${c.Height}` : ""}</span>
+            {c.ImageType === "Backdrop" && backdrops > 1 && (
+              <span className="row-line">
+                <button className="round-button" title="Move forward" aria-label="Move forward" disabled={busy || !c.ImageIndex} onClick={() => void moveTo(c.ImageIndex!, c.ImageIndex! - 1)}><Icon name="chevronLeft" size={13} /></button>
+                <button className="round-button" title="Move back" aria-label="Move back" disabled={busy || (c.ImageIndex ?? 0) >= backdrops - 1} onClick={() => void moveTo(c.ImageIndex ?? 0, (c.ImageIndex ?? 0) + 1)}><Icon name="chevronRight" size={13} /></button>
+              </span>
+            )}
             <button className="link-button small danger" disabled={busy} onClick={() => void remove(c.ImageType, c.ImageType === "Backdrop" ? c.ImageIndex : undefined)}>Delete</button>
           </div>
         ))}
@@ -321,6 +337,7 @@ function EditImages({ item, close }: { item: Item; close: () => void }) {
         <Select value={type} onChange={(e) => setType(e.target.value)}>{IMAGE_TYPES.map((t) => <option key={t}>{t}</option>)}</Select>
         <Select value={provider} onChange={(e) => setProvider(e.target.value)}><option value="">All providers</option>{providers?.map((p) => <option key={p.Name}>{p.Name}</option>)}</Select>
         <Toggle label="All languages" checked={allLangs} onChange={setAllLangs} />
+        {parentId && <Toggle label={item.Type === "Audio" ? "The album's" : item.Type === "Episode" && item.SeasonId ? "The season's" : "The show's"} checked={fromParent} onChange={setFromParent} />}
         <button className="glass-button" onClick={() => void upload()}><Icon name="plus" size={15} /> Upload</button>
       </div>
       {loading ? <Spinner /> : !remote?.Images.length ? <p className="muted">Nothing found.</p> : (
@@ -404,6 +421,15 @@ function Subtitles({ item, close }: { item: Item; close: () => void }) {
   const subs = (full?.MediaStreams ?? []).filter((s) => s.Type === "Subtitle");
   const search = () => run(async () => setResults(await api.get<RemoteSubtitle[]>(`/Items/${item.Id}/RemoteSearch/Subtitles/${lang}`)));
   const download = (s: RemoteSubtitle) => run(async () => { await api.post(`/Items/${item.Id}/RemoteSearch/Subtitles/${encodeURIComponent(s.Id!)}`); setTimeout(reload, 1500); model.dataChanged(); }, "Downloaded");
+  const [forced, setForced] = useState(false), [sdh, setSdh] = useState(false);
+  const uploadSub = () => run(async () => {
+    const f = await pickFile("Subtitles", ["srt", "ass", "ssa", "vtt", "sub", "sup", "smi", "ttml"]);
+    if (!f) return;
+    await api.post(`/Videos/${item.Id}/Subtitles`, { Language: lang, Format: f.path.split(".").pop()!.toLowerCase(), IsForced: forced, IsHearingImpaired: sdh, Data: f.data });
+    model.toast("Subtitles uploaded", "success");
+    setTimeout(reload, 1500);
+    model.dataChanged();
+  });
   const remove = (s: MediaStream) => run(async () => { await api.del(`/Videos/${item.Id}/Subtitles/${s.Index}`); reload(); model.dataChanged(); }, "Deleted");
   return (
     <Modal title={`Subtitles · ${item.Name}`} onClose={close} width={760}>
@@ -414,6 +440,12 @@ function Subtitles({ item, close }: { item: Item; close: () => void }) {
             {s.IsExternal && <button className="glass-button danger" disabled={busy} onClick={() => void remove(s)}>Delete</button>}</div>
         ))}</div>
       )}
+      <div className="toolbar-row wrap">
+        <h3>Upload</h3>
+        <Toggle label="Forced" checked={forced} onChange={setForced} />
+        <Toggle label="For the deaf and hard of hearing" checked={sdh} onChange={setSdh} />
+        <button className="glass-button" disabled={busy} title="In the language chosen below" onClick={() => void uploadSub()}><Icon name="plus" size={15} /> Choose a file…</button>
+      </div>
       <div className="toolbar-row">
         <h3>Search online</h3>
         <Select value={lang} onChange={(e) => setLang(e.target.value)}>{(cultures ?? []).filter((c) => c.ThreeLetterISOLanguageName).map((c) => <option key={c.ThreeLetterISOLanguageName} value={c.ThreeLetterISOLanguageName!}>{c.DisplayName}</option>)}</Select>
@@ -445,7 +477,7 @@ function Refresh({ item, close }: { item: Item; close: () => void }) {
   const go = () => run(async () => {
     await model.api!.refreshItem(item.Id, {
       metadata: mode === "scan" ? "Default" : "FullRefresh", images: mode === "scan" ? "Default" : "FullRefresh",
-      replaceMetadata: mode === "replaceMeta", replaceImages, regenerateTrickplay: trickplay,
+      replaceMetadata: mode === "replaceMeta", replaceImages: mode !== "scan" && replaceImages, regenerateTrickplay: mode !== "scan" && trickplay,
     });
     close();
   }, "Refresh started");
@@ -453,8 +485,8 @@ function Refresh({ item, close }: { item: Item; close: () => void }) {
     <Modal title={`Refresh ${item.Name}`} onClose={close} width={500}>
       <div className="form">
         <Segmented value={mode} options={[{ value: "scan", label: "Scan for new files" }, { value: "missing", label: "Find missing metadata" }, { value: "replaceMeta", label: "Replace all metadata" }]} onChange={setMode} />
-        <Toggle label="Replace existing images" checked={replaceImages} onChange={setReplaceImages} />
-        <Toggle label="Regenerate trickplay images" checked={trickplay} onChange={setTrickplay} />
+        {mode !== "scan" && <Toggle label="Replace existing images" checked={replaceImages} onChange={setReplaceImages} />}
+        {mode !== "scan" && <Toggle label="Regenerate trickplay images" checked={trickplay} onChange={setTrickplay} />}
         <button className="glass-button prominent" disabled={busy} onClick={() => void go()}>Refresh</button>
       </div>
     </Modal>

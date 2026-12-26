@@ -7,10 +7,10 @@ import { LIST_FIELDS, type Query } from "../core/api";
 import type { Item, ItemsResult } from "../core/types";
 import { ticksToSeconds } from "../core/types";
 import {
-  backdropUrl, cardImage, Cover, Dropdown, Empty, ErrorNote, Grid, isPlayable, ItemCard, ItemRow, LoadMore, PageHeader, RefreshButton, Segmented, shapeFor, Shelf, Spinner, useLoad,
-} from "./components";
+  backdropUrl, cardImage, Cover, Dropdown, Empty, ErrorNote, Grid, isPlayable, ItemCard, ItemRow, LoadMore, PageHeader, RefreshButton, Segmented, shapeFor, Shelf, Spinner, useLoad, type DropItem, type Picture } from "./components";
 import { clock, dateOnly } from "./fmt";
 import { Icon } from "./icons";
+import { editTimer } from "./editors";
 import { routeFor, ui, useModel, useNavigate } from "./state";
 import { libraryAdminItems } from "./libraryadmin";
 
@@ -72,10 +72,19 @@ const SORTS: { value: string; label: string; types?: string[] }[] = [
   { value: "Runtime", label: "Runtime" },
   { value: "Random", label: "Random" },
   { value: "SeriesDatePlayed", label: "Last episode watched", types: ["Series"] },
-  { value: "DateLastContentAdded", label: "Last episode added", types: ["Series"] },
+  { value: "DateLastContentAdded", label: "Last episode added", types: ["Series", "Playlist"] },
   { value: "AlbumArtist", label: "Album artist", types: ["MusicAlbum", "Audio"] },
   { value: "Album", label: "Album", types: ["Audio"] },
+  { value: "Artist", label: "Artist", types: ["Audio"] },
+  { value: "SeriesSortName", label: "Show", types: ["Episode"] },
+  { value: "IndexNumber", label: "Number", types: ["Book", "AudioBook"] },
 ];
+
+/** What Jellyfin's own library view offers besides the sort. */
+const FEATURES = [["Trailer", "Has a trailer"], ["SpecialFeature", "Has extras"], ["ThemeSong", "Has a theme song"], ["ThemeVideo", "Has a theme video"]];
+const DISCS = [["Dvd", "DVD"], ["BluRay", "Blu-ray"], ["Iso", "ISO"]];
+const EPISODES = [["special", "Specials"], ["missing", "Missing"], ["unaired", "Not aired yet"]];
+const PICTURES: [Picture, string][] = [["", "Automatic"], ["Primary", "Poster"], ["Thumb", "Thumb"], ["Banner", "Banner"], ["Disc", "Disc"], ["Logo", "Logo"]];
 
 interface ViewState {
   sort: string;
@@ -90,8 +99,19 @@ interface ViewState {
   hasSubs?: boolean;
   is4K?: boolean;
   isHD?: boolean;
-  hdr?: boolean;
+  /** One of these at a time: 3D, SD, and the kind of disc. */
+  isSD?: boolean;
+  is3D?: boolean;
+  videoTypes?: string[];
+  has?: string[]; // Trailer, SpecialFeature, ThemeSong, ThemeVideo
+  episodes?: string[]; // special, missing, unaired
+  studios?: string[];
+  audioLangs?: string[];
+  subLangs?: string[];
   seriesStatus?: string;
+  picture?: Picture;
+  hideTitle?: boolean;
+  hideYear?: boolean;
 }
 
 const defaultView = (): ViewState => ({ sort: "SortName", order: "Ascending", filters: [], genres: [], years: [], ratings: [], tags: [], letter: "", layout: "grid" });
@@ -159,7 +179,7 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
   const genFilters = useLoad(() => model.api!.filters(base.parentId as string | undefined, types), [base.parentId, types?.join()]);
 
   const query = useMemo((): Query => {
-    const q: Query = { ...base, fields: [...LIST_FIELDS, "SeasonUserData"], enableUserData: true, imageTypeLimit: 1, enableImageTypes: ["Primary", "Backdrop", "Thumb"] };
+    const q: Query = { ...base, fields: [...LIST_FIELDS, "SeasonUserData"], enableUserData: true, imageTypeLimit: 1, enableImageTypes: ["Primary", "Backdrop", "Thumb", ...(v.picture && v.picture !== "Primary" && v.picture !== "Thumb" ? [v.picture] : [])] };
     q.sortBy = v.sort === "SortName" ? ["SortName"] : [v.sort, "SortName"];
     q.sortOrder = v.sort === "SortName" ? [v.order] : [v.order, "Ascending"];
     const filters = [...((base.filters as string[] | undefined) ?? []), ...v.filters];
@@ -173,7 +193,18 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
     if (v.hasSubs) q.hasSubtitles = true;
     if (v.is4K) q.is4K = true;
     if (v.isHD) q.isHd = true;
-    if (v.hdr) q.videoTypes = undefined;
+    else if (v.isSD) q.isHd = false;
+    if (v.is3D) q.is3D = true;
+    if (v.videoTypes?.length) q.videoTypes = v.videoTypes;
+    for (const h of v.has ?? []) q[`has${h}`] = true;
+    if (types?.includes("Episode") && v.episodes?.length) {
+      if (v.episodes.includes("special")) q.parentIndexNumber = 0;
+      const missing = v.episodes.includes("missing"), unaired = v.episodes.includes("unaired");
+      if (missing) { q.isMissing = true; if (!unaired) q.isUnaired = false; } else if (unaired) q.isUnaired = true;
+    }
+    if (v.studios?.length) q.studioIds = v.studios;
+    if (v.audioLangs?.length) q.audioLanguages = v.audioLangs;
+    if (v.subLangs?.length) q.subtitleLanguages = v.subLangs;
     if (v.seriesStatus) q.seriesStatus = v.seriesStatus;
     if (folders) { delete q.recursive; q.sortBy = ["IsFolder", ...(q.sortBy as string[])]; q.sortOrder = ["Descending", ...(q.sortOrder as string[])]; }
     return q;
@@ -206,6 +237,10 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
   useEffect(() => { if (total === null && !error) void loadMore(); }, [total, error, loadMore]);
 
   const sorts = SORTS.filter((s) => !s.types || s.types.some((t) => types?.includes(t)));
+  const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  const video = !types || types.some((t) => ["Movie", "Series", "Episode", "Video", "MusicVideo"].includes(t));
+  const activeCount = [v.filters, v.genres, v.years, v.ratings, v.tags, v.videoTypes, v.has, v.episodes, v.studios, v.audioLangs, v.subLangs].reduce((n, l) => n + (l?.length ?? 0), 0)
+    + [v.hasSubs, v.is4K, v.isHD, v.isSD, v.is3D, v.seriesStatus].filter(Boolean).length;
   const filterItems = [
     { section: "Show" },
     { value: "IsUnplayed", label: "Unwatched", selected: v.filters.includes("IsUnplayed") },
@@ -219,21 +254,43 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
     { value: "subs", label: "Has subtitles", selected: !!v.hasSubs },
     { value: "4k", label: "4K", selected: !!v.is4K },
     { value: "hd", label: "HD", selected: !!v.isHD },
-    ...(types?.includes("Series") ? [{ section: "Status" }, { value: "Continuing", label: "Continuing", selected: v.seriesStatus === "Continuing" }, { value: "Ended", label: "Ended", selected: v.seriesStatus === "Ended" }] : []),
-    ...(v.filters.length || v.genres.length || v.years.length || v.ratings.length || v.tags.length || v.hasSubs || v.is4K || v.isHD || v.seriesStatus ? ["divider" as const, { value: "clear", label: "Clear all filters", icon: "x" }] : []),
+    ...(video ? [
+      { value: "sd", label: "SD", selected: !!v.isSD }, { value: "3d", label: "3D", selected: !!v.is3D },
+      ...FEATURES.map(([value, label]) => ({ value: `has:${value}`, label, selected: !!v.has?.includes(value) })),
+      { section: "Stored as" }, ...DISCS.map(([value, label]) => ({ value: `disc:${value}`, label, selected: !!v.videoTypes?.includes(value) })),
+    ] : []),
+    ...(types?.includes("Episode") ? [{ section: "Episodes" }, ...EPISODES.map(([value, label]) => ({ value: `ep:${value}`, label, selected: !!v.episodes?.includes(value) }))] : []),
+    ...(types?.includes("Series") ? [{ section: "Status" }, { value: "Continuing", label: "Continuing", selected: v.seriesStatus === "Continuing" }, { value: "Ended", label: "Ended", selected: v.seriesStatus === "Ended" }, { value: "Unreleased", label: "Unreleased", selected: v.seriesStatus === "Unreleased" }] : []),
+    ...(activeCount ? ["divider" as const, { value: "clear", label: "Clear all filters", icon: "x" }] : []),
   ];
   const pickFilter = (val: string) => {
-    if (val === "clear") return setV({ filters: [], genres: [], years: [], ratings: [], tags: [], hasSubs: false, is4K: false, isHD: false, seriesStatus: undefined });
+    if (val === "clear") return setV({ filters: [], genres: [], years: [], ratings: [], tags: [], hasSubs: false, is4K: false, isHD: false, isSD: false, is3D: false, videoTypes: [], has: [], episodes: [], studios: [], audioLangs: [], subLangs: [], seriesStatus: undefined });
     if (val === "subs") return setV({ hasSubs: !v.hasSubs });
     if (val === "4k") return setV({ is4K: !v.is4K });
-    if (val === "hd") return setV({ isHD: !v.isHD });
-    if (val === "Continuing" || val === "Ended") return setV({ seriesStatus: v.seriesStatus === val ? undefined : val });
+    if (val === "hd") return setV({ isHD: !v.isHD, isSD: false });
+    if (val === "sd") return setV({ isSD: !v.isSD, isHD: false });
+    if (val === "3d") return setV({ is3D: !v.is3D });
+    if (val.startsWith("has:")) return setV({ has: toggle(v.has ?? [], val.slice(4)) });
+    if (val.startsWith("disc:")) return setV({ videoTypes: toggle(v.videoTypes ?? [], val.slice(5)) });
+    if (val.startsWith("ep:")) return setV({ episodes: toggle(v.episodes ?? [], val.slice(3)) });
+    if (val === "Continuing" || val === "Ended" || val === "Unreleased") return setV({ seriesStatus: v.seriesStatus === val ? undefined : val });
     setV({ filters: v.filters.includes(val) ? v.filters.filter((f) => f !== val) : [...v.filters.filter((f) => !(val === "IsPlayed" && f === "IsUnplayed") && !(val === "IsUnplayed" && f === "IsPlayed")), val] });
   };
-  const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
   const f = genFilters.data;
+  const studios = useLoad(async () => (showControls && video && base.parentId ? (await model.api!.studios({ parentId: base.parentId, includeItemTypes: types, sortBy: ["SortName"], limit: 300 }).catch(() => ({ Items: [] as Item[] }))).Items : []), [base.parentId, types?.join()]);
+  // Languages, studios and tags in one menu: a button each would need a second row on most windows.
+  const part = (section: string, key: string, list: { id?: string | null; name?: string | null }[] | undefined, on: string[] | undefined): DropItem<string>[] =>
+    list?.length ? [{ section }, ...list.map((x) => ({ value: `${key}:${x.id}`, label: x.name ?? x.id ?? "", selected: !!on?.includes(x.id ?? "") }))] : [];
+  const more: DropItem<string>[] = [
+    ...part("Audio language", "a", f?.AudioLanguages?.map((l) => ({ id: l.Value, name: l.Name })), v.audioLangs),
+    ...part("Subtitle language", "s", f?.SubtitleLanguages?.map((l) => ({ id: l.Value, name: l.Name })), v.subLangs),
+    ...part("Studio", "o", (studios.data?.length ?? 0) > 1 ? studios.data!.map((x) => ({ id: x.Id, name: x.Name })) : [], v.studios),
+    ...part("Tag", "t", f?.Tags?.slice(0, 300).map((t) => ({ id: t, name: t })), v.tags),
+  ];
+  const moreCount = v.tags.length + (v.studios?.length ?? 0) + (v.audioLangs?.length ?? 0) + (v.subLangs?.length ?? 0);
+  const look = { picture: v.picture || undefined, hideTitle: v.hideTitle, hideYear: v.hideYear };
+  const pictureMin = v.picture === "Banner" ? 380 : v.picture === "Thumb" || v.picture === "Logo" ? 260 : v.picture ? model.settings.libraryCardSize : null;
   const folderShape = useMemo(() => (items.some((x) => x.IsFolder) ? "poster" : mainShape(items)), [items]);
-  const activeCount = v.filters.length + v.genres.length + v.years.length + v.ratings.length + v.tags.length + (v.hasSubs ? 1 : 0) + (v.is4K ? 1 : 0) + (v.isHD ? 1 : 0) + (v.seriesStatus ? 1 : 0);
 
   return (
     <>
@@ -257,8 +314,20 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
             const raw = ageGroups(f.OfficialRatings!).find(([l]) => l === label)![1];
             setV({ ratings: raw.every((r) => v.ratings.includes(r)) ? v.ratings.filter((r) => !raw.includes(r)) : [...new Set([...v.ratings, ...raw])] });
           }} />}
-          {!!f?.Tags?.length && <Dropdown label="Tags" icon="hash" items={f.Tags.slice(0, 300).map((t) => ({ value: t, label: t, selected: v.tags.includes(t) }))} onPick={(t) => setV({ tags: toggle(v.tags, t) })} />}
-          <Segmented value={v.layout} options={[{ value: "grid", label: "", icon: "grid" }, { value: "list", label: "", icon: "list" }]} onChange={(layout) => setV({ layout })} />
+          {!!more.length && <Dropdown label={moreCount ? `More (${moreCount})` : "More"} icon="sliders" items={more} onPick={(x) => {
+            const id = x.slice(2);
+            if (x[0] === "o") setV({ studios: toggle(v.studios ?? [], id) });
+            else if (x[0] === "a") setV({ audioLangs: toggle(v.audioLangs ?? [], id) });
+            else if (x[0] === "s") setV({ subLangs: toggle(v.subLangs ?? [], id) });
+            else setV({ tags: toggle(v.tags, id) });
+          }} />}
+          <Dropdown label="" compact icon={v.layout === "list" ? "list" : "grid"} title="View" items={[
+            { section: "View" }, { value: "l:grid", label: "Grid", icon: "grid", selected: v.layout === "grid" }, { value: "l:list", label: "List", icon: "list", selected: v.layout === "list" },
+            ...(v.layout === "grid" ? [
+              { section: "Picture" }, ...PICTURES.map(([value, label]) => ({ value: `p:${value}`, label, selected: (v.picture ?? "") === value })),
+              { section: "Below it" }, { value: "title", label: "Title", selected: !v.hideTitle }, { value: "year", label: "Year", selected: !v.hideYear && !v.hideTitle },
+            ] : []),
+          ]} onPick={(x) => (x === "title" ? setV({ hideTitle: !v.hideTitle }) : x === "year" ? setV({ hideYear: v.hideTitle ? false : !v.hideYear, hideTitle: false }) : x[0] === "l" ? setV({ layout: x.slice(2) as ViewState["layout"] }) : setV({ picture: x.slice(2) as Picture }))} />
         </div>
       )}
       {showControls && v.sort === "SortName" && (
@@ -272,8 +341,8 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
         : folders
           // Folder browsing looks like any other library (Anime, Movies): same poster tiles and grid,
           // every tile the same shape whatever the folder's picture is (cropped to fit).
-          ? <Grid min={folderShape === "landscape" ? 260 : model.settings.libraryCardSize}>{items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} shape={folderShape} />)}</Grid>
-          : <Grid min={gridMin(items, model.settings.libraryCardSize)}>{items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} />)}</Grid>}
+          ? <Grid min={pictureMin ?? (folderShape === "landscape" ? 260 : model.settings.libraryCardSize)}>{items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} shape={folderShape} {...look} />)}</Grid>
+          : <Grid min={pictureMin ?? gridMin(items, model.settings.libraryCardSize)}>{items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} {...look} />)}</Grid>}
       <LoadMore onVisible={() => void loadMore()} active={!busy && total !== null && items.length < total} />
       {busy && <Spinner />}
     </>
@@ -282,7 +351,7 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
 
 /** The shape most of these cards have. */
 function mainShape(items: Item[]) {
-  const counts = { poster: 0, landscape: 0, square: 0 };
+  const counts = { poster: 0, landscape: 0, square: 0, banner: 0 };
   for (const i of items.slice(0, 60)) counts[shapeFor(i)]++;
   return (Object.keys(counts) as (keyof typeof counts)[]).sort((a, b) => counts[b] - counts[a])[0];
 }
@@ -452,7 +521,7 @@ function Timers() {
       model.api!.get<{ Items: { Id: string; Name: string; ChannelName?: string; RecordAnyChannel?: boolean; RecordNewOnly?: boolean }[] }>("/LiveTv/SeriesTimers"),
     ]);
     return { timers: timers.Items, series: series.Items };
-  }, []);
+  }, [model.dataVersion]);
   if (error) return <ErrorNote text={error} />;
   if (!data) return <Spinner />;
   const cancel = async (path: string) => { try { await model.api!.del(path); reload(); } catch (e) { model.fail(e); } };
@@ -462,12 +531,14 @@ function Timers() {
       {!data.timers.length && <p className="muted">Nothing scheduled.</p>}
       <div className="rows">{data.timers.map((t) => (
         <div key={t.Id} className="row static"><Icon name="calendar" size={18} /><div className="row-text"><div className="row-title">{t.Name}</div><div className="row-sub">{new Date(t.StartDate).toLocaleString()} · {t.ChannelName} · {t.Status}</div></div>
+          <button className="glass-button" onClick={() => editTimer(t.Id, false)}>Options…</button>
           <button className="glass-button danger" onClick={() => void cancel(`/LiveTv/Timers/${t.Id}`)}>Cancel</button></div>
       ))}</div>
       <h3>Series recordings</h3>
       {!data.series.length && <p className="muted">No series recordings.</p>}
       <div className="rows">{data.series.map((t) => (
         <div key={t.Id} className="row static"><Icon name="repeat" size={18} /><div className="row-text"><div className="row-title">{t.Name}</div><div className="row-sub">{t.RecordAnyChannel ? "Any channel" : t.ChannelName} · {t.RecordNewOnly ? "New episodes only" : "All episodes"}</div></div>
+          <button className="glass-button" onClick={() => editTimer(t.Id, true)}>Options…</button>
           <button className="glass-button danger" onClick={() => void cancel(`/LiveTv/SeriesTimers/${t.Id}`)}>Cancel</button></div>
       ))}</div>
     </div>
