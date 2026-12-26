@@ -11,8 +11,9 @@ permissions:
   contents: write
 
 env:
-  # The release number: version 1.0.N, build N (AltStore offers a build with a higher number).
-  JR_BUILD: "92"
+  # What people see, and the build number (AltStore offers a higher version; raise both for a release).
+  JR_VERSION: "1.1.0"
+  JR_BUILD: "93"
 
 jobs:
   build:
@@ -24,7 +25,7 @@ jobs:
       - name: What's New is written for this version
         run: |
           v=$(head -1 tools/altstore/whatsnew.txt)
-          [ "$v" = "1.0.${JR_BUILD}" ] || { echo "::error::tools/altstore/whatsnew.txt is for $v, this is 1.0.${JR_BUILD}: write what's new for users"; exit 1; }
+          [ "$v" = "${JR_VERSION}" ] || { echo "::error::tools/altstore/whatsnew.txt is for $v, this is ${JR_VERSION}: write what's new for users"; exit 1; }
           [ -n "$(tail -n +2 tools/altstore/whatsnew.txt)" ]
 
       - name: Show toolchain
@@ -79,7 +80,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION="1.0.${JR_BUILD}" \
+            MARKETING_VERSION="${JR_VERSION}" \
             CURRENT_PROJECT_VERSION="${JR_BUILD}" \
             build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
@@ -397,7 +398,7 @@ jobs:
           NOTES="Build $(date -u '+%Y-%m-%d %H:%M UTC') from ${GITHUB_SHA::7}: $(tail -n +2 tools/altstore/whatsnew.txt)"
           gh release delete jellyreco-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release create jellyreco-latest JellyReco.ipa -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "JellyReco (latest build)" --notes "$NOTES" --prerelease
+            --title "JellyReco ${JR_VERSION} (latest build)" --notes "$NOTES" --prerelease
 
       - name: Update the AltStore source (altstore branch)
         # AltStore reads source.json, sees the higher version/build number and offers the update.
@@ -413,5 +414,5 @@ jobs:
           cp JellyReco/Assets.xcassets/Logo.imageset/Logo.png /tmp/altstore/icon.png
           cd /tmp/altstore
           git init -q && git checkout -q -b altstore
-          git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "JellyReco build ${JR_BUILD}"
+          git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "JellyReco ${JR_VERSION} (${JR_BUILD})"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" altstore:altstore
