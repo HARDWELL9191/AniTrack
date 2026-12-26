@@ -293,6 +293,8 @@ fn tune_webkit(w: &tauri::WebviewWindow) {
                 display::pace::nothing_under(&view); // (the variable: as before, to compare)
             }
             // (Wayland doesn't say so when a window moves to another monitor: looked up when the pointer comes in.)
+            display::pace::keep_following(&view);
+            display::pace::no_gtk_limit(&view);
             view.connect_map(display::pace::follow);
             view.connect_enter_notify_event(|v, _| {
                 display::pace::follow(v);

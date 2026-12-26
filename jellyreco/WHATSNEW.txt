@@ -1,6 +1,2 @@
-1.1.2
-• Scrolling is smoother, most of all in large libraries.
-• Linux: video plays smoothly on fast screens (such as 165 Hz) and at display scaling like 120 %.
-• The ⋯ menu always opens under its button, in full, with its scroll bar inside the corners.
-• The app icon on the connect screen is no longer cut off, and the highlight in the server settings no longer runs into the scroll bar.
-• Lyrics you upload or delete show up right away.
+1.1.3
+• Linux: scrolling and animations now really run at your screen's refresh rate (such as 165 Hz) instead of 60, also when you move the window to another screen.
