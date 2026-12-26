@@ -38,6 +38,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: What's New is written for this version
+        run: |
+          [ "$(head -1 WHATSNEW.txt)" = "$(tr -d '[:space:]' < VERSION)" ] || { echo "::error::jellyreco/WHATSNEW.txt is for $(head -1 WHATSNEW.txt): write what's new for users"; exit 1; }
       - name: iPhone app's list types
         run: |
           git fetch --depth 1 origin jellyfin
@@ -473,7 +476,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: repo
-          sparse-checkout: jellyreco/VERSION
+          sparse-checkout: |
+            jellyreco/VERSION
+            jellyreco/WHATSNEW.txt
           sparse-checkout-cone-mode: false
       # The in-app updater only offers a higher version than the one people have.
       - name: Version
@@ -506,7 +511,9 @@ jobs:
           ls -la out
           chmod +x out/JellyReco-x86_64.AppImage
           NOTES="Version ${V} · $(date -u '+%Y-%m-%d %H:%M UTC') · ${GITHUB_SHA::7}
-          Windows on Arm (Snapdragon): JellyReco-Setup-arm64.exe · Windows x64 (Intel / AMD): JellyReco-Setup-x64.exe · Linux x86_64: JellyReco-x86_64.AppImage"
+          Windows on Arm (Snapdragon): JellyReco-Setup-arm64.exe · Windows x64 (Intel / AMD): JellyReco-Setup-x64.exe · Linux x86_64: JellyReco-x86_64.AppImage
+
+          $(sed 1d repo/jellyreco/WHATSNEW.txt)"
           gh release delete jellyreco-pc-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release delete jellyrec-pc-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true   # the old, misnamed one
           for f in JellyReco-Setup-arm64.exe JellyReco-Setup-x64.exe JellyReco-x86_64.AppImage JellyReco-x86_64.AppImage.zsync; do

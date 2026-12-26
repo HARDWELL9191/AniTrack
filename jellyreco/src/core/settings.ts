@@ -147,7 +147,10 @@ export interface Settings {
   shortSegments: boolean;
   constantAudioBitrate: boolean;
   burnInWhenTranscoding: boolean;
-  seekShort: number; // seconds (arrow keys)
+  seekShort: number; // seconds (arrow keys): forward
+  seekBack: number; // back
+  /** The "Up next" card near the end (off: the next episode just follows). */
+  upNextCard: boolean;
   seekLong: number; // seconds (J/L, Shift+arrows)
   autoNext: AutoNext;
   upNextSeconds: number; // countdown before the next episode
@@ -284,6 +287,8 @@ export const DEFAULT_SETTINGS: Settings = {
   constantAudioBitrate: false,
   burnInWhenTranscoding: false,
   seekShort: 10,
+  seekBack: 0, // 0 = the same as forward
+  upNextCard: true,
   seekLong: 30,
   autoNext: "smart",
   upNextSeconds: 10,

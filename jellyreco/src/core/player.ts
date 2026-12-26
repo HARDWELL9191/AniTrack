@@ -763,7 +763,7 @@ export class PlayerController {
   private updateUpNext(pos: number) {
     const st = this.state;
     const s = this.getSettings();
-    const eligible = !!st.upNext && st.item?.Type === "Episode" && s.autoNext !== "off" && st.duration > 0;
+    const eligible = !!st.upNext && st.item?.Type === "Episode" && s.autoNext !== "off" && s.upNextCard && st.duration > 0;
     const at = eligible ? this.upNextShowsAt() : null;
     if (this.countdownUntilEnd) {
       if (at === null || pos < at - 1) { this.clearUpNext(); return; }

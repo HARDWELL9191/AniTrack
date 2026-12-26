@@ -1,0 +1,14 @@
+1.1.0
+• Every setting and option of Jellyfin's own app: the full Edit metadata, theme songs and videos, cinema mode, "Are you still watching?", even music volume, quality limits for music, what the server may convert to, more Home rows, which page a library opens on, and more.
+• Libraries can be filtered by languages, studios, extras, SD/3D and discs, and shown as posters, thumbs, banners, discs or logos.
+• Playlists can be renamed and shared, songs get a lyrics editor, subtitles can be uploaded, and Live TV recordings have their options.
+• Videos the server converts start where you left off, and keep their subtitles and sound track.
+• Photos open full screen, with a slideshow.
+• For You has a search: find any anime, movie or show, see everything about it and plan it right away.
+• Not for me can be searched, sorted and filtered by type and category. Titles you mark Already seen go to Completed on AniList (anime) or to your movie and show lists.
+• Finished anime go to Completed on AniList by themselves, also when they weren't on your list yet, and can be rated in one go.
+• Every cover shows the age and your match, and ages are always PG, 13+, 17+ or 18+.
+• Everything moves at the refresh rate of the screen the window is on.
+• Linux: the bubbles no longer blink under the mouse, and KDE's adaptive sync no longer makes the screen flicker.
+• Menus are never cut off in small windows.
+• Newest video player (mpv 0.42).
