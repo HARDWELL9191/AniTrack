@@ -291,7 +291,7 @@ img { display: block; }
 .pick-actions .span-2 { grid-column: span 2; }
 /* How far bubbles sit from the cover's edge: posters, the wide pictures (Continue watching, Next up), big covers. */
 :root { --bubble-in: 6px; }
-.card.wide { --bubble-in: 8px; }
+.card.wide { --bubble-in: 9px; }
 .pick-cover, .detail-cover, .tmdb-cover { --bubble-in: 10px; }
 .card-cover:has(.card-progress) .card-match { bottom: 16px; }
 .tmdb-cover { position: relative; align-self: start; filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.35)); }
