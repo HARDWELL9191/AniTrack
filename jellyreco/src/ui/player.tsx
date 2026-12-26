@@ -3,6 +3,7 @@
 // an episodes drawer, skip buttons, up next, stats, and keyboard control.
 
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Select } from "./select";
 import type { PlayerController, PlayerState, TrackOption } from "../core/player";
 import { BITRATES, SPEEDS } from "../core/settings";
@@ -65,7 +66,19 @@ export function PlayerOverlay() {
   const panelRef = useRef<Panel>(null);
   panelRef.current = panel;
   useEffect(() => { poke(); return () => { if (hideTimer.current) clearTimeout(hideTimer.current); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (st.paused) setVisible(true); }, [st.paused]);
+  // Paused: they stay. Playing again (Space, a click): the timer starts over, also when the mouse hasn't
+  // moved since (they and the pointer used to stay on screen until it did).
+  useEffect(() => { if (st.paused) { if (hideTimer.current) clearTimeout(hideTimer.current); setVisible(true); } else poke(); }, [st.paused]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Linux: the pointer goes with the controls by the app's own hand (lib.rs, hide_pointer), and is
+  // back when they are, or when the player closes.
+  const bare = !visible && !panel;
+  useEffect(() => {
+    if (!bare || !document.documentElement.classList.contains("platform-linux") || !("__TAURI_INTERNALS__" in window)) return;
+    const set = (hidden: boolean) => void invoke("hide_pointer", { hidden }).catch(() => {});
+    set(true);
+    return () => set(false);
+  }, [bare]);
 
   const show = (icon: string, text?: string) => setFlash({ icon, text, key: Date.now() });
 

@@ -38,6 +38,30 @@ export interface SubtitleStyle {
 export const SUBTITLE_COLORS: Record<SubtitleColor, string> = { white: "FFFFFF", yellow: "FFEB3B", cyan: "4DD0E1", green: "81C784" };
 const ASS_MODES: SubtitleASSMode[] = ["no", "scale", "force", "forcefonts", "strip"];
 
+/** The subtitle fonts to choose from. Linux has none of Windows' fonts, and the subtitle renderer then
+ *  mixes whatever it finds (digits and "!" from one font, smaller, and letters from another), so the
+ *  AppImage brings its own (resources/fonts). The saved name stays the Windows one, as your settings
+ *  follow you between PCs: each shows its own counterpart. */
+export const SUBTITLE_FONTS = ["Segoe UI", "Arial", "Verdana", "Tahoma", "Trebuchet MS", "Georgia", "Times New Roman", "Consolas", "Bahnschrift", "Yu Gothic UI", "Meiryo UI"];
+const LINUX_FONTS: Record<string, string> = {
+  "Segoe UI": "Inter", "Arial": "Liberation Sans", "Verdana": "DejaVu Sans", "Times New Roman": "Liberation Serif", "Consolas": "Liberation Mono",
+};
+const LINUX_LIKE: Record<string, string> = { "Tahoma": "Verdana", "Georgia": "Times New Roman" };
+const onLinux = () => typeof document !== "undefined" && document.documentElement.classList.contains("platform-linux");
+
+/** What's in the Font list here: the saved name and the name to show. */
+export function subtitleFontChoices(linux = onLinux()): { value: string; label: string }[] {
+  return linux ? Object.entries(LINUX_FONTS).map(([value, label]) => ({ value, label })) : SUBTITLE_FONTS.map((f) => ({ value: f, label: f }));
+}
+/** The entry of that list a saved font belongs to. */
+export function subtitleFontChoice(font: string, linux = onLinux()): string {
+  return !linux || font in LINUX_FONTS ? font : LINUX_LIKE[font] ?? "Segoe UI";
+}
+/** The font subtitles are drawn with here. */
+export function subtitleFont(font: string, linux = onLinux()): string {
+  return linux ? LINUX_FONTS[subtitleFontChoice(font, true)] : font;
+}
+
 /** A saved style (also one from before the iPhone's options) as today's style. */
 export function normalizeSubStyle(raw: unknown): SubtitleStyle {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;

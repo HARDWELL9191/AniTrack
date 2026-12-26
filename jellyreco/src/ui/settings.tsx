@@ -8,7 +8,7 @@ import { type AiAvailable, getEmbedder, type EngineStatus } from "../core/ai";
 import { APP_VERSION } from "../core/api";
 import { getEngine } from "../core/engine";
 import { availableUpdate, checkForUpdate, installUpdate, updatesSupported } from "../core/updater";
-import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, SUBTITLE_COLORS, type AiHardware, type SubtitleASSMode, type SubtitleBackground, type SubtitleColor, type HomeSection, type SegmentAction, type Settings } from "../core/settings";
+import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, SUBTITLE_COLORS, subtitleFont, subtitleFontChoice, subtitleFontChoices, type AiHardware, type SubtitleASSMode, type SubtitleBackground, type SubtitleColor, type HomeSection, type SegmentAction, type Settings } from "../core/settings";
 import type { Culture, UserConfiguration } from "../core/types";
 import { Range, Cover, Field, Group, PageHeader, Segmented, Toggle, useAction, useLoad } from "./components";
 import darkIcon from "../assets/app-icon-dark.png";
@@ -388,7 +388,7 @@ function SubtitleSettings() {
     <Group title="Subtitles">
       <div className="sub-preview">
         <span style={{
-          fontFamily: s.font, fontWeight: s.bold ? 700 : 500, color, fontSize: 52 * unit, lineHeight: 1.25,
+          fontFamily: `"${subtitleFont(s.font)}", "Inter Variable", "Segoe UI", sans-serif`, fontWeight: s.bold ? 700 : 500, color, fontSize: 52 * unit, lineHeight: 1.25,
           WebkitTextStroke: outline ? `${outline * 2}px #000` : undefined,
           textShadow: shadow ? `${shadow}px ${shadow}px 0 rgba(0,0,0,0.5)` : undefined,
           background: s.background === "box" ? "rgba(0,0,0,0.6)" : undefined, padding: s.background === "box" ? `0 ${3 * unit}px` : undefined,
@@ -406,7 +406,7 @@ function SubtitleSettings() {
           <option value="outline">Outline</option><option value="shadow">Drop shadow</option><option value="box">Dark box</option>
         </Select></div>
       {s.background === "outline" && <div className="slider-row"><div className="slider-head"><span>Outline</span><span className="muted tabular">{s.outline}</span></div><Range min={0} max={6} step={0.5} value={s.outline} onChange={(e) => set({ outline: Number(e.target.value) })} /></div>}
-      <div className="toggle-row"><span>Font</span><Select value={s.font} onChange={(e) => set({ font: e.target.value })}>{["Segoe UI", "Arial", "Verdana", "Tahoma", "Trebuchet MS", "Georgia", "Times New Roman", "Consolas", "Bahnschrift", "Yu Gothic UI", "Meiryo UI"].map((f) => <option key={f}>{f}</option>)}</Select></div>
+      <div className="toggle-row"><span>Font</span><Select value={subtitleFontChoice(s.font)} onChange={(e) => set({ font: e.target.value })}>{subtitleFontChoices().map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}</Select></div>
       <div className="slider-row"><div className="slider-head"><span>Distance from the bottom</span><span className="muted tabular">{s.marginY}</span></div><Range min={0} max={150} value={s.marginY} onChange={(e) => set({ marginY: Number(e.target.value) })} /></div>
       <div className="toggle-row"><span>Styled subtitles</span>
         <Select value={s.assMode} onChange={(e) => set({ assMode: e.target.value as SubtitleASSMode })}>
