@@ -9,8 +9,9 @@ import { AccountStorage } from "../core/storage";
 import type { Item, MediaStream } from "../core/types";
 import { isSpecialsSeason, specialsLast, startEpisode, ticksToSeconds } from "../core/types";
 import {
-  backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, Rating, Shelf, Spinner, useLoad,
+  AgeBubble, backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, MatchBubble, Shelf, Spinner, useLoad,
 } from "./components";
+import { MatchBadge, ScoreBadge } from "./lists";
 import { audioBadge, clock, dateOnly, endsAt, episodeCode, itemSubtitle, languageName, playedPercent, runtime, streamLabel, videoBadges } from "./fmt";
 import { Icon } from "./icons";
 import { ExternalLinks } from "./library";
@@ -58,7 +59,7 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
   // Your match % (the same taste profile as the iPhone; the library is read in the background).
   useEffect(() => { void model.reco.ensure().then(() => model.notify()).catch(() => {}); }, [model]);
   const match = useMemo(() => {
-    if (!model.reco.ready || item.UserData?.Played || !["Series", "Movie"].includes(item.Type)) return null;
+    if (!model.reco.ready || !["Series", "Movie", "Season", "Episode"].includes(item.Type)) return null;
     return model.reco.match(item);
   }, [item, model.reco.ready, model.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -70,7 +71,6 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
     item.Type === "Episode" ? episodeCode(item) : null,
     item.ProductionYear && item.Type !== "Episode" ? itemSubtitle(item) || item.ProductionYear : null,
     item.PremiereDate && item.Type === "Episode" ? dateOnly(item.PremiereDate) : null,
-    item.OfficialRating,
     item.RunTimeTicks && !isFolderish ? runtime(item.RunTimeTicks) : null,
     item.Type === "Series" && item.Status ? item.Status : null,
     item.Type === "Series" && item.ChildCount ? `${item.ChildCount} ${item.ChildCount === 1 ? "season" : "seasons"}` : null,
@@ -84,6 +84,7 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
         <div className="detail-cover">
           <Cover url={cardImage(api, item, ["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? "landscape" : ["MusicAlbum", "Audio", "MusicArtist", "Playlist"].includes(item.Type) ? "square" : "poster", 300)}
             width={["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? 360 : 240} height={["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? 202 : ["MusicAlbum", "Audio", "MusicArtist", "Playlist"].includes(item.Type) ? 240 : 360} radius={16} />
+          <div className="card-badges"><AgeBubble rating={model.reco.rating(item)} />{match !== null && <MatchBubble value={match} />}</div>
         </div>
         <div className="detail-heading">
           {item.Type === "Episode" && item.SeriesId && <button className="link-button" onClick={() => navigate({ kind: "item", id: item.SeriesId! })}>{item.SeriesName}</button>}
@@ -91,11 +92,12 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
           {item.Type === "Audio" && item.AlbumId && <button className="link-button" onClick={() => navigate({ kind: "item", id: item.AlbumId! })}>{item.Album}</button>}
           {logo && item.Type !== "Episode" ? <img className="detail-logo" src={logo} alt={item.Name ?? ""} /> : <h1>{item.Name}</h1>}
           {item.OriginalTitle && item.OriginalTitle !== item.Name && <div className="muted">{item.OriginalTitle}</div>}
-          <div className="detail-badges">
+          <div className="detail-badges title-badges">
             {meta.map((m, i) => <span key={i} className="muted">{m}</span>)}
-            <Rating value={item.CommunityRating} />
+            <ScoreBadge score={item.CommunityRating ? Math.round(item.CommunityRating * 10) : null} />
             {item.CriticRating ? <span className={`score ${item.CriticRating >= 60 ? "score-good" : "score-low"}`}><Icon name="star" size={13} />{item.CriticRating}%</span> : null}
-            {match !== null && <span className="match"><Icon name="wand" size={14} />{match}% match</span>}
+            <MatchBadge value={match} />
+            <AgeBubble rating={model.reco.rating(item)} />
           </div>
           {video && <div className="chips-wrap">{videoBadges(video).map((b) => <Chip key={b} text={b} tone="muted" />)}{audioBadge(audios.find((a) => a.IsDefault) ?? audios[0]) && <Chip text={audioBadge(audios.find((a) => a.IsDefault) ?? audios[0])!} tone="muted" />}{subs.length > 0 && <Chip text={`${subs.length} subtitles`} tone="muted" />}</div>}
           <div className="detail-actions">

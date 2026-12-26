@@ -6,6 +6,7 @@ import type { Item } from "../core/types";
 import { itemSubtitle, itemTitle, playedPercent } from "./fmt";
 import { ageBucket } from "../core/age";
 import { Icon } from "./icons";
+import { MatchBadge, ScoreBadge } from "./lists";
 import { routeFor, ui, useModel, useNavigate } from "./state";
 
 // MARK: Images
@@ -124,11 +125,6 @@ function useItemMenu(item: Item, context?: "resume" | "playlist" | "queue", play
   };
 }
 
-export function Rating({ value }: { value?: number | null }) {
-  if (!value) return null;
-  return <span className="score score-ok"><Icon name="star" size={13} strokeWidth={2} />{value.toFixed(1)}</span>;
-}
-
 export function WatchedBadge({ item }: { item: Item }) {
   const ud = item.UserData;
   if (!ud) return null;
@@ -154,17 +150,18 @@ export function MatchBubble({ value }: { value: number }) {
   return <span className="bubble bubble-match">{value}%</span>;
 }
 
-/** A cover card. Bubbles sit where the iPhone puts them: on posters the age rating (and favorite
- *  heart) top left, watched / unwatched count top right, match % bottom left; on landscape stills
- *  (Continue watching, Next up) the match % top left and no age rating. `nowOnServer` adds My
+/** A cover card. Every anime, show and movie has its age rating and match, as on the iPhone: on
+ *  posters the age (and favorite heart) top left, watched / unwatched count top right, match bottom
+ *  left; on landscape stills (Continue watching, Next up) age and match top left. `nowOnServer` adds My
  *  List's green cloud (a pick you've since added to the server) bottom right. */
-export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = true, context, playlistId, match, nowOnServer }: {
+export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = true, context, playlistId, match: given, nowOnServer }: {
   item: Item; width?: number; shape?: Shape; onClick?: () => void; subtitle?: string | null; showPlay?: boolean;
   context?: "resume" | "playlist" | "queue"; playlistId?: string; match?: number; nowOnServer?: boolean;
 }) {
   const model = useModel();
   const navigate = useNavigate();
   const onMenu = useItemMenu(item, context, playlistId);
+  const match = given ?? model.reco.match(item) ?? undefined, rating = model.reco.rating(item);
   const s = shape ?? shapeFor(item);
   const w = width ?? (s === "landscape" ? 300 : s === "square" ? 170 : model.settings.libraryCardSize);
   const h = s === "landscape" ? Math.round(w * 9 / 16) : s === "square" ? w : Math.round(w * 1.5);
@@ -178,10 +175,10 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
         <Cover url={cardImage(api, item, s, w)} width={w} height={h} radius={s === "square" && (item.Type === "Person" || item.Type === "MusicArtist") ? w / 2 : 12} icon={typeIcon[item.Type]} style={blur ? { filter: "blur(10px)" } : undefined} />
         <WatchedBadge item={item} />
         {s === "landscape"
-          ? match !== undefined && <div className="card-badges"><MatchBubble value={match} /></div>
-          : (ageBucket(item.OfficialRating) || (item.UserData?.IsFavorite)) && (
+          ? (match !== undefined || ageBucket(rating)) && <div className="card-badges"><AgeBubble rating={rating} />{match !== undefined && <MatchBubble value={match} />}</div>
+          : (ageBucket(rating) || (item.UserData?.IsFavorite)) && (
             <div className="card-badges">
-              <AgeBubble rating={item.OfficialRating} />
+              <AgeBubble rating={rating} />
               {item.UserData?.IsFavorite && <span className="glass-icon pink"><Icon name="heartFill" size={12} /></span>}
             </div>
           )}
@@ -224,6 +221,7 @@ export function ItemRow({ item, subtitle, trailing, onClick, index, context, pla
       <div className="row-text">
         <div className="row-title">{itemTitle(item)}</div>
         <div className="row-sub">{subtitle ?? itemSubtitle(item)}</div>
+        {(item.Type === "Movie" || item.Type === "Series") && <div className="row-badges"><ScoreBadge score={item.CommunityRating ? Math.round(item.CommunityRating * 10) : null} /><MatchBadge value={model.reco.match(item)} /><AgeBubble rating={item.OfficialRating} /></div>}
       </div>
       {item.UserData?.Played && <Icon name="checkCircle" size={18} className="row-played" />}
       {trailing}
@@ -373,12 +371,44 @@ export function Chip({ text, tone, onClick }: { text: string; tone?: "accent" | 
 export type DropItem<T> = { value: T; label: string; detail?: string; icon?: string; selected?: boolean; danger?: boolean; disabled?: boolean } | { section: string } | "divider";
 
 /** A glass dropdown button with a menu. */
+/** Moves an open menu so all of it is visible: inside the window and the page it's on (which cuts off
+ *  what sticks out), above its button when there's more room there, and scrolling if it's too long
+ *  either way. Sizes come from the layout, so the opening animation doesn't change them. */
+export function keepInside(menu: HTMLElement, button: HTMLElement, gap = 8) {
+  menu.style.translate = ""; menu.style.maxHeight = ""; menu.style.top = ""; menu.style.bottom = ""; menu.style.maxWidth = "";
+  const b = button.getBoundingClientRect(), page = button.closest(".modal-body, .scroll")?.getBoundingClientRect();
+  const box = {
+    left: Math.max(0, page?.left ?? 0) + gap, right: Math.min(window.innerWidth, page?.right ?? window.innerWidth) - gap,
+    top: Math.max(0, page?.top ?? 0) + gap, bottom: Math.min(window.innerHeight, page?.bottom ?? window.innerHeight) - gap,
+  };
+  const parent = (menu.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+  if (!parent) return;
+  menu.style.maxWidth = `${box.right - box.left}px`;
+  const height = menu.offsetHeight, below = box.bottom - b.bottom - 6, above = b.top - box.top - 6;
+  const up = menu.classList.contains("up") ? !(above < height && below > above) : below < height && above > below;
+  menu.style.top = up ? "auto" : `${b.bottom - parent.top + 6}px`;
+  menu.style.bottom = up ? `${parent.bottom - b.top + 6}px` : "auto";
+  const room = Math.max(120, up ? above : below);
+  if (height > room) menu.style.maxHeight = `${room}px`;
+  const left = parent.left + menu.offsetLeft, right = left + menu.offsetWidth;
+  const dx = right > box.right ? Math.max(box.right - right, box.left - left) : left < box.left ? box.left - left : 0;
+  if (dx) menu.style.translate = `${Math.round(dx)}px 0`;
+}
+
 export function Dropdown<T>({ label, icon, items, onPick, align = "right", compact, up, title, className }: {
   label: ReactNode; icon?: string; compact?: boolean; up?: boolean; title?: string; className?: string;
   items: DropItem<T>[]; onPick: (v: T) => void; align?: "left" | "right";
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => { if (menu.current && ref.current) keepInside(menu.current, ref.current); };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, items.length]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -395,7 +425,7 @@ export function Dropdown<T>({ label, icon, items, onPick, align = "right", compa
         {!compact && <Icon name="chevronDown" size={14} strokeWidth={2.4} />}
       </button>
       {open && (
-        <div className={`menu dropdown-menu ${align} ${up ? "up" : ""}`}>
+        <div ref={menu} className={`menu dropdown-menu ${align} ${up ? "up" : ""}`}>
           {items.map((item, i) => {
             if (item === "divider") return <div key={i} className="menu-divider" />;
             if ("section" in item) return <div key={i} className="menu-section">{item.section}</div>;

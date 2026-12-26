@@ -29,6 +29,24 @@ export function ageBucket(certification: string | null | undefined): string | nu
   return age < 13 ? "PG" : age <= 16 ? "13+" : age === 17 ? "17+" : "18+";
 }
 
+/** The parental limits a server knows, in the app's words: "13+ · up to age 14". One line per score
+ *  (they'd all read "13+" otherwise, and picking one would be a guess). */
+export function limitLabel(name: string, score: number, sub: number | null): string {
+  const label = ageBucket(name) ?? (score < 13 ? "PG" : score <= 16 ? "13+" : score === 17 ? "17+" : "18+");
+  if (score >= 21) return `${label} · everything rated`;
+  return score <= 0 ? `${label} · all ages` : `${label} · up to age ${score}${sub ? `, level ${sub + 1}` : ""}`;
+}
+
+const ORDER = ["PG", "13+", "17+", "18+"];
+/** The server's ratings under the labels the app uses: 13+ stands for PG-13, TV-14… all at once.
+ *  Ones that don't say an age ("NR") keep their name, last. */
+export function ageGroups(ratings: string[]): [string, string[]][] {
+  const out = new Map<string, string[]>();
+  for (const r of ratings) { const l = ageBucket(r) ?? r; out.set(l, [...(out.get(l) ?? []), r]); }
+  const at = (l: string) => { const i = ORDER.indexOf(l); return i < 0 ? 9 : i; };
+  return [...out].sort((a, b) => at(a[0]) - at(b[0]) || a[0].localeCompare(b[0]));
+}
+
 const usable = (v: string) => { const t = v.trim(); return !!t && !["NR", "UR", "UNRATED", "NOT RATED"].includes(t.toUpperCase()); };
 
 /** The device's country ("SI"), the first choice for TMDB's certification, as on the iPhone. */
