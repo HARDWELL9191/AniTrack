@@ -1,5 +1,5 @@
 import ctypes,sys,os,time,glob
-lib=sys.argv[1]; out=sys.argv[2]; font=sys.argv[3]
+lib=sys.argv[1]; out=sys.argv[2]; font=sys.argv[3]; fd=sys.argv[5] if len(sys.argv)>5 else ""
 m=ctypes.CDLL(lib); m.mpv_create.restype=ctypes.c_void_p
 for f in("mpv_set_option_string","mpv_initialize","mpv_command","mpv_wait_event","mpv_terminate_destroy","mpv_request_log_messages"): getattr(m,f).argtypes=None
 class Ev(ctypes.Structure): _fields_=[("id",ctypes.c_int),("err",ctypes.c_int),("ud",ctypes.c_uint64),("data",ctypes.c_void_p)]
@@ -7,6 +7,8 @@ class Log(ctypes.Structure): _fields_=[("p",ctypes.c_char_p),("l",ctypes.c_char_
 m.mpv_wait_event.restype=ctypes.POINTER(Ev)
 h=ctypes.c_void_p(m.mpv_create()); os.makedirs(out,exist_ok=True)
 o=dict(l.split("=",1) for l in f"vo=image|vo-image-format=png|vo-image-outdir={out}|ao=null|config=no|sub-font={font}|sub-font-size=52|sub-scale=1.0|sub-bold=yes|sub-border-size=3|sub-margin-y=34|sub-ass-override=scale|frames=2|untimed=yes|osc=no|load-scripts=no".split("|"))
+o.pop("osc");
+if fd: o["sub-fonts-dir"]=fd
 for k,v in o.items():
     r=m.mpv_set_option_string(h,k.encode(),v.encode()); 
     if r<0: print("option",k,r)

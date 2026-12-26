@@ -3,12 +3,13 @@ on: { push: { branches: [linux-probe] } }
 permissions: { contents: write }
 jobs:
   cursor:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gir1.2-webkit2gtk-4.1 python3-gi xvfb xdotool libxfixes3 openbox adwaita-icon-theme >/dev/null
       - run: |
-          for f in none gdk; do WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 timeout 40 xvfb-run -a -s "-screen 0 1280x800x24" bash -c "openbox & sleep 1; /usr/bin/python3 cur.py $f" 2>/dev/null; done
+          export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+          for w in bare button; do for f in none gdk; do timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" bash -c "openbox & sleep 1; /usr/bin/python3 -u cur.py $f $w" 2>err.txt || tail -5 err.txt; done; done
   fonts:
     runs-on: ubuntu-latest
     steps:
@@ -25,7 +26,7 @@ jobs:
           for f in "Segoe UI" "sans-serif" "Inter"; do echo "== $f"; fc-match "$f" family file; done
           echo "== order for Segoe UI bold"; fc-match -s "Segoe UI:bold" family file | head -12
           L=$(find /w/squashfs-root -name "libmpv.so*" | head -1); D=$(dirname $L); echo $L
-          for f in "Segoe UI" "Noto Sans" "sans-serif"; do echo "#### $f"; LD_LIBRARY_PATH=$D:/w/squashfs-root/usr/lib python3 /w/sub.py $L "/w/out/${f// /_}" "$f" /w/t.srt; done
+          for f in "Inter" "Liberation Sans" "Liberation Serif" "Liberation Mono" "DejaVu Sans"; do for s in t.srt miss.ass; do echo "#### $f $s"; LD_LIBRARY_PATH=$D:/w/squashfs-root/usr/lib python3 /w/sub.py $L "/w/out/${f// /_}_${s%.*}" "$f" /w/$s /w/fonts | grep -E "fontselect|Glyph|option|png|onts"; done; done
           S
           mkdir -p out; sudo podman run --rm -v $PWD:/w:z ghcr.io/ublue-os/bazzite:stable bash /w/in.sh 2>&1 | tail -120
       - if: always()
