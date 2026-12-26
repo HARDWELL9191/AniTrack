@@ -1,19 +1,19 @@
 // Anime lists, Movie list and TV Show list (the iPhone's, AniReco's design): rows with the cover,
 // one line of facts, then score · match · age. Anime lists are your AniList lists (AniReco's
 // Watching / Planning / … dropdown on the right, a Filter on the left for "On your server" and
-// AniReco's categories, sorting top right). Movie list and TV Show list are My List's movies and
-// shows, saved in your account's JellyReco storage on the server: "On your server" on the left, a
-// genre on the right. Not for me: For You picks you turned down.
+// AniReco's categories, sorting top right). Movie list and TV Show list, saved in your account's
+// JellyReco storage on the server, have the same controls: My List or Already seen on the right.
+// Not for me: For You picks you turned down, by type and category.
 
 import { type MouseEvent as RMouseEvent, type ReactNode, useEffect, useState } from "react";
 import { LIST_FIELDS } from "../core/api";
 import { ageLabel, type AnimeCategory, aniListLibrary, categoryId, categoryMatches, FEATURED, formatLabel, LIST_STATUSES, type ListEntry, type ListStatus, type Media, seasonLabel, type ShowRow, thumbURL } from "../core/anilist";
 import { ageBucket } from "../core/age";
 import { type ExternalListName } from "../core/storage";
-import { type ExternalTitle, entryId, isAniList, isMovie, metaLine, type MyListEntry, resized, titleId } from "../core/titles";
+import { type ExternalTitle, entryId, isAniList, isAnime, isMovie, metaLine, type MyListEntry, resized, titleId } from "../core/titles";
 import type { Item } from "../core/types";
-import { cardImage, Cover, Dropdown, type DropItem, Empty, Grid, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, Segmented, useLoad } from "./components";
-import { AniListAgeBubble, TitleCard, titleAction } from "./foryou";
+import { cardImage, Cover, Dropdown, type DropItem, Empty, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, Segmented, useLoad } from "./components";
+import { AniListAgeBubble, titleAction } from "./foryou";
 import { Icon } from "./icons";
 import { type MenuAction, routeFor, ui, useModel, useNavigate } from "./state";
 
@@ -357,12 +357,23 @@ function animeSubtitle(r: ShowRow) {
 const TITLE_SORTS = ["Best match", "Recently added", "Title", "Average score", "Age rating", "Year"] as const;
 type TitleSort = (typeof TITLE_SORTS)[number];
 
+/** "Any category", then the genres (and tags) the list's titles have. */
+function genreItems(genres: string[], selected: string | null, tags: string[] = []): DropItem<string>[] {
+  const item = (g: string) => ({ value: g, label: g, selected: g === selected });
+  return [
+    { value: "", label: "Any category", selected: !selected },
+    ...(genres.length ? ["divider" as const, { section: "Genres" }, ...genres.map(item)] : []),
+    ...(tags.length ? [{ section: "Tags" }, ...tags.map(item)] : []),
+  ];
+}
+
 interface TitleRow { entry: MyListEntry; item?: Item; external?: ExternalTitle }
 
 export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?: () => void }) {
   const model = useModel();
   const navigate = useNavigate();
   const st = model.storage;
+  const [seen, setSeen] = useState(false);
   const [server, setServer] = useState<ServerFilter>("all");
   const [genre, setGenre] = useState<string | null>(null);
   const [sort, setSort] = useState<TitleSort>("Recently added");
@@ -373,7 +384,10 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
   const c = model.discoveryContext();
   const owned = (t: ExternalTitle) => (c && model.reco.ready ? model.discovery.ownedItem(c, t) : undefined);
 
-  const all: TitleRow[] = myList.flatMap((entry): TitleRow[] => {
+  const ofKind = (t: ExternalTitle) => !isAniList(t) && isMovie(t) === (kind === "movies");
+  // Titles you marked Already seen: newest first, as they're saved.
+  const seenRows: TitleRow[] = (st?.seenElsewhere ?? []).filter(ofKind).map((t, i, l) => ({ entry: { external: t, name: t.title, addedAt: l.length - i }, item: owned(t), external: t }));
+  const listed: TitleRow[] = myList.flatMap((entry): TitleRow[] => {
     if (entry.serverId) {
       const item = items?.get(entry.serverId) ?? model.reco.byId.get(entry.serverId);
       if (!item || inAnimeLibrary(model, item.Id)) return [];
@@ -381,16 +395,17 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
       return [{ entry, item }];
     }
     const t = entry.external;
-    if (!t || isAniList(t) || isMovie(t) !== (kind === "movies")) return [];
+    if (!t || !ofKind(t)) return [];
     return [{ entry, item: owned(t), external: t }];
   });
+  const all = seen ? seenRows : listed;
   const name = (r: TitleRow) => r.item?.Name ?? r.external?.title ?? r.entry.name ?? "";
   const genresOf = (r: TitleRow) => r.item?.Genres ?? r.external?.genres ?? [];
   const yearOf = (r: TitleRow) => r.item?.ProductionYear ?? r.external?.year ?? 0;
   const scoreOf = (r: TitleRow) => { const s = r.item?.CommunityRating ?? r.external?.score; return s ? Math.round(s * 10) : 0; };
   const ageOf = (r: TitleRow) => ageBucket(r.item?.OfficialRating ?? r.external?.ageRating);
   const genres = [...new Set(all.flatMap(genresOf))].sort(byName);
-  const count = (f: ServerFilter) => all.filter((r) => keeps(f, !!r.item)).length;
+  const shownFor = (f: ServerFilter) => all.filter((r) => keeps(f, !!r.item) && (!genre || genresOf(r).includes(genre)) && textMatches(text, [name(r), r.item?.OriginalTitle, r.external?.originalTitle])).length;
 
   const rows = all.filter((r) => keeps(server, !!r.item) && (!genre || genresOf(r).includes(genre)) && textMatches(text, [name(r), r.item?.OriginalTitle, r.external?.originalTitle]));
   const by = (f: (r: TitleRow) => number) => rows.sort((a, b) => f(b) - f(a) || byName(name(a), name(b)));
@@ -404,36 +419,45 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
   }
 
   const remove = (r: TitleRow) => void st?.removeEntries(new Set([entryId(r.entry)]), entryId).then(() => { model.toast("Removed from My List", "success"); model.tasteChanged(); });
+  const undoSeen = (t: ExternalTitle): MenuAction => ({ label: "Undo Already seen", icon: "undo", run: () => void titleAction(model, t, "undoSeen") });
   const noun = kind === "movies" ? "movies" : "shows";
   return (
     <div className="page">
-      <PageHeader title={kind === "movies" ? "Movie list" : "TV Show list"} back={back} subtitle={`My List's ${noun}, saved on your Jellyfin server`}>
+      <PageHeader title={kind === "movies" ? "Movie list" : "TV Show list"} back={back} subtitle={seen ? `${kind === "movies" ? "Movies" : "Shows"} you've already seen, saved on your Jellyfin server` : `My List's ${noun}, saved on your Jellyfin server`}>
         <RefreshButton run={() => Promise.all([model.storage?.load(), model.reco.ensure(true)].map((p) => p?.catch(() => {}))).then(() => model.dataChanged())} />
         <SortMenu value={sort} options={TITLE_SORTS} onPick={setSort} />
       </PageHeader>
       <div className="toolbar-row list-controls">
-        <Dropdown label={`${serverLabel(server).label} (${count(server)})`} icon={serverLabel(server).icon} align="left" title="On your server"
-          items={SERVER_FILTERS.map((f) => ({ value: f.value, label: `${f.label} (${count(f.value)})`, icon: f.icon, selected: f.value === server }))} onPick={setServer} />
+        <Dropdown label={`${[server === "all" ? null : serverLabel(server).label, genre].filter(Boolean).join(" · ") || "All"} (${shownFor(server)})`} icon="filter" align="left" title="Filter"
+          items={[
+            { section: "Show" },
+            ...SERVER_FILTERS.map((f) => ({ value: `server:${f.value}`, label: `${f.label} (${shownFor(f.value)})`, icon: f.icon, selected: f.value === server })),
+            "divider",
+            ...genreItems(genres, genre),
+          ]}
+          onPick={(v: string) => { if (v.startsWith("server:")) setServer(v.slice(7) as ServerFilter); else setGenre(v || null); }} />
         <SearchField value={text} onChange={setText} placeholder="Filter this list" />
-        <Dropdown label={genre ?? "Any genre"} icon="filter" title="Genre"
-          items={[{ value: "", label: "Any genre", selected: !genre }, ...(genres.length ? ["divider" as const] : []), ...genres.map((g) => ({ value: g, label: g, selected: g === genre }))]}
-          onPick={(v: string) => setGenre(v || null)} />
+        <Dropdown label={seen ? `Already seen (${seenRows.length})` : `My List (${listed.length})`} icon={seen ? "eye" : "bookmark"} title="Lists"
+          items={[
+            { value: "list", label: `My List (${listed.length})`, icon: "bookmark", selected: !seen },
+            { value: "seen", label: `Already seen (${seenRows.length})`, icon: "eye", selected: seen },
+          ]} onPick={(v: string) => { setSeen(v === "seen"); setGenre(null); }} />
       </div>
       {!st?.loaded ? <div className="spinner-wrap"><span className="spinner" /></div>
-        : !rows.length ? <p className="muted">{all.length ? "No matches." : `No ${noun} on My List yet. Add them with "Add to My List" on a title's page, on For You picks, or by right-clicking a poster.`}</p>
+        : !rows.length ? <p className="muted">{all.length ? "No matches." : seen ? `Nothing here. ${kind === "movies" ? "Movies" : "Shows"} you mark "Already seen" appear here.` : `No ${noun} on My List yet. Add them with "Add to My List" on a title's page, on For You picks, or by right-clicking a poster.`}</p>
         : (
           <div className="rows columns">{rows.map((r) => {
             // A pick you've since added to the server: that title, its menu removes the saved pick.
             if (r.item) return <ServerRow key={entryId(r.entry)} item={r.item} actions={r.external ? [
               { label: "Open", icon: "play", run: () => navigate(routeFor(r.item!)) },
-              { label: "Remove from My List", icon: "bookmark", danger: true, run: () => remove(r) },
+              seen ? undoSeen(r.external) : { label: "Remove from My List", icon: "bookmark", danger: true, run: () => remove(r) },
             ] : undefined} />;
             const t = r.external!;
             const age = ageOf(r);
             return (
               <ListRow key={entryId(r.entry)} cover={resized(t.posterURL, "w185")} icon={isMovie(t) ? "film" : "tv"} title={t.title} subtitle={metaLine(t)} notOnServer
                 onOpen={() => ui.openSheet({ kind: "tmdb", item: t })}
-                onMenu={(e) => menuAt(e, t.title, isMovie(t), [
+                onMenu={(e) => menuAt(e, t.title, isMovie(t), seen ? turnedDownActions(model, t, "seenelsewhere") : [
                   { label: "Details", icon: "info", run: () => ui.openSheet({ kind: "tmdb", item: t }) },
                   { label: "Already seen", icon: "eye", run: () => void titleAction(model, t, "seen") },
                   { label: "Not for me", icon: "thumbsDown", run: () => void titleAction(model, t, "notForMe") },
@@ -447,33 +471,87 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
   );
 }
 
+const TURNED_DOWN_SORTS = ["Title", "Type", "Best match", "Average score", "Age rating", "Year"] as const;
+type TurnedDownSort = (typeof TURNED_DOWN_SORTS)[number];
+type TitleType = "anime" | "movie" | "show";
+const TITLE_TYPES: { value: TitleType | "all"; label: string; icon: string }[] = [
+  { value: "all", label: "All", icon: "filter" },
+  { value: "anime", label: "Anime", icon: "sparkles" },
+  { value: "movie", label: "Movies", icon: "film" },
+  { value: "show", label: "TV shows", icon: "tv" },
+];
+const FEATURED_TAGS = new Set(FEATURED.filter((c) => c.kind === "tag").map((c) => c.name));
+
+/** Not for me: every For You pick you turned down, with the lists' Filter (type and category), search
+ *  and sorting. Movies and shows are saved on your server, anime on AniList's private list. */
 export function NotForMePage({ back }: { back?: () => void }) {
   const model = useModel();
-  const st = model.storage;
-  const [tab, setTab] = useState<ExternalListName>("notforme");
-  // Anime turned down on For You are on AniList's private "Not for me" list.
-  const aniOut = model.anilist.notForMeTitles.map((m) => model.anilist.title(m));
-  const notForMe = [...(st?.notForMe ?? []), ...aniOut];
-  const list = tab === "notforme" ? notForMe : st?.seenElsewhere ?? [];
-  const serverList = (tab === "notforme" ? st?.notForMe : st?.seenElsewhere) ?? [];
-  const label = (t: ExternalListName) => (t === "notforme" ? `Not for me (${notForMe.length})` : `Already seen (${st?.seenElsewhere.length ?? 0})`);
+  const navigate = useNavigate();
+  const st = model.storage, ani = model.anilist;
+  const [type, setType] = useState<TitleType | "all">("all");
+  const [category, setCategory] = useState<string | null>(null);
+  const [sort, setSort] = useState<TurnedDownSort>("Title");
+  const [text, setText] = useState("");
+  useLibraryIndex();
+  useEffect(() => { ani.syncAccount(); }, [ani]);
+  const c = model.discoveryContext();
+  const all = [
+    ...(st?.notForMe ?? []).map((t) => ({ t, media: undefined as Media | undefined })),
+    ...ani.notForMeTitles.map((m) => ({ t: ani.title(m), media: m as Media | undefined })),
+  ].map((r) => ({
+    ...r,
+    type: (isAnime(r.t) ? "anime" : isMovie(r.t) ? "movie" : "show") as TitleType,
+    item: !model.reco.ready ? undefined : r.media ? ani.ownedIndex().find(r.media) : c ? model.discovery.ownedItem(c, r.t) : undefined,
+    name: r.media ? ani.titleOf(r.media) : r.t.title,
+    score: r.media ? r.media.averageScore ?? 0 : r.t.score ? Math.round(r.t.score * 10) : 0,
+    age: r.media ? ageLabel(ani.ages.get(r.media.id)) : ageBucket(r.t.ageRating),
+    match: r.media ? ani.match(r.media) : null,
+    categories: r.media ? [...(r.media.genres ?? []), ...(r.media.tags ?? []).map((x) => x.name).filter((n) => FEATURED_TAGS.has(n))] : r.t.genres,
+  }));
+  type Row = (typeof all)[number];
+  const fits = (r: Row, ty = type) => (ty === "all" || r.type === ty) && (!category || r.categories.includes(category))
+    && textMatches(text, [r.name, r.t.title, r.t.originalTitle, r.media?.title.english, r.media?.title.romaji, r.media?.title.native]);
+  const rows = all.filter((r) => fits(r));
+  const by = (f: (r: Row) => number) => rows.sort((x, y) => f(y) - f(x) || byName(x.name, y.name));
+  const order: Record<TitleType, number> = { anime: 3, movie: 2, show: 1 };
+  switch (sort) {
+    case "Title": rows.sort((x, y) => byName(x.name, y.name)); break;
+    case "Type": by((r) => order[r.type]); break;
+    case "Best match": by((r) => r.match ?? -1); break;
+    case "Average score": by((r) => r.score); break;
+    case "Age rating": by((r) => ageRank(r.age)); break;
+    case "Year": by((r) => r.t.year ?? 0); break;
+  }
+  useEffect(() => { if (sort === "Age rating") for (const m of ani.notForMeTitles) ani.requestAge(m.id, m.idMal); }, [sort, ani.dismissed.size]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inType = all.filter((r) => type === "all" || r.type === type);
+  const names = [...new Set(inType.flatMap((r) => r.categories))].sort(byName);
+  const typeLabel = TITLE_TYPES.find((x) => x.value === type)!;
   return (
     <div className="page">
-      <PageHeader title="Not for me" back={back} subtitle="For You picks you turned down, saved on your Jellyfin server">
-        <RefreshButton run={() => Promise.all([model.storage?.load(), model.anilist.refreshList()].map((p) => p?.catch(() => {}))).then(() => model.dataChanged())} />
-        <Dropdown label={label(tab)} icon={tab === "notforme" ? "thumbsDown" : "eye"}
-          items={(["notforme", "seenelsewhere"] as ExternalListName[]).map((t) => ({ value: t, label: label(t), selected: t === tab, icon: t === "notforme" ? "thumbsDown" : "eye" }))} onPick={setTab} />
-        {serverList.length > 0 && <button className="glass-button" onClick={() => ui.openSheet({ kind: "confirm", title: tab === "notforme" ? "Clear Not for me?" : "Clear Already seen?", text: tab === "notforme" && aniOut.length ? 'These titles can be suggested by For You again. Anime on your AniList "Not for me" list stay: right-click one to undo it.' : "These titles can be suggested by For You again.", confirmLabel: "Clear all", danger: true, run: async () => { await st?.clear(tab); model.tasteChanged(); } })}>Clear all</button>}
+      <PageHeader title="Not for me" back={back} subtitle="For You picks you turned down: they aren't suggested again">
+        <RefreshButton run={() => Promise.all([model.storage?.load(), ani.refreshList(), model.reco.ensure(true)].map((p) => p?.catch(() => {}))).then(() => model.dataChanged())} />
+        {(st?.notForMe.length ?? 0) > 0 && <button className="glass-button" onClick={() => ui.openSheet({ kind: "confirm", title: "Clear Not for me?", text: ani.notForMeTitles.length ? 'Movies and shows here can be suggested by For You again. Anime on your AniList "Not for me" list stay: right-click one to undo it.' : "These titles can be suggested by For You again.", confirmLabel: "Clear all", danger: true, run: async () => { await st?.clear("notforme"); model.tasteChanged(); } })}>Clear all</button>}
+        <SortMenu value={sort} options={TURNED_DOWN_SORTS} onPick={setSort} />
       </PageHeader>
-      {!st?.loaded && !list.length ? <div className="spinner-wrap"><span className="spinner" /></div>
-        : !list.length ? <Empty icon={tab === "notforme" ? "thumbsDown" : "eye"} title="Nothing here" text={tab === "notforme" ? 'Titles you mark "Not for me" in For You show up here.' : 'Titles you mark "Already seen" in For You show up here.'} />
+      <div className="toolbar-row list-controls">
+        <Dropdown label={`${typeLabel.label} (${rows.length})`} icon={typeLabel.icon} align="left" title="Type"
+          items={TITLE_TYPES.map((x) => ({ ...x, label: `${x.label} (${all.filter((r) => fits(r, x.value)).length})`, selected: x.value === type }))} onPick={(v) => { setType(v); setCategory(null); }} />
+        <SearchField value={text} onChange={setText} placeholder="Filter this list" />
+        <Dropdown label={category ?? "Any category"} icon="grid" title="Category"
+          items={genreItems(names.filter((n) => !FEATURED_TAGS.has(n)), category, names.filter((n) => FEATURED_TAGS.has(n)))} onPick={(v: string) => setCategory(v || null)} />
+      </div>
+      {!st?.loaded && !all.length ? <div className="spinner-wrap"><span className="spinner" /></div>
+        : !rows.length ? <p className="muted">{all.length ? "No matches." : 'Nothing here. Titles you mark "Not for me" in For You appear here.'}</p>
         : (
-          // The same poster grid as My List (age bubbles; right-click or … to undo or add to My List).
-          <Grid min={model.settings.libraryCardSize}>
-            {list.map((t) => <TitleCard key={titleId(t)} t={t} width={model.settings.libraryCardSize} actions={turnedDownActions(model, t, tab)} />)}
-          </Grid>
+          <div className="rows columns">{rows.map((r) => (
+            <ListRow key={titleId(r.t)} cover={r.media ? thumbURL(r.media) : resized(r.t.posterURL, "w185")} icon={isMovie(r.t) ? "film" : "tv"} title={r.name}
+              subtitle={r.media ? [formatLabel(r.media), seasonLabel(r.media)].filter(Boolean).join(" · ") : metaLine(r.t)} notOnServer={model.reco.ready && !r.item}
+              onOpen={() => { if (r.item) navigate(routeFor(r.item)); else ui.openSheet({ kind: "tmdb", item: r.t }); }}
+              onMenu={(e) => menuAt(e, r.name, isMovie(r.t), turnedDownActions(model, r.t, "notforme"))}
+              badges={<><ScoreBadge score={r.score} /><MatchBadge value={r.match} />{r.media ? <AniListAgeBubble id={r.media.id} /> : r.age && <span className="bubble bubble-age">{r.age}</span>}</>} />
+          ))}</div>
         )}
-      <p className="footnote">For titles on your server, Not for me is Jellyfin's own thumbs-down: undo it on the title's page.</p>
+      <p className="footnote">Right-click a title to bring it back. For titles on your server, Not for me is Jellyfin's own thumbs-down: undo it on the title's page.</p>
     </div>
   );
 }
@@ -508,7 +586,7 @@ export function listCounts(model: ReturnType<typeof useModel>) {
     if (!item || inAnimeLibrary(model, item.Id)) continue;
     if (item.Type === "Movie") movies++; else if (item.Type === "Series") shows++;
   }
-  return { anime: model.anilist.loggedIn ? model.anilist.showCount("PLANNING") + serverAnimeCount(model) : 0, movies, shows, notForMe: (st?.notForMe.length ?? 0) + (st?.seenElsewhere.length ?? 0) + model.anilist.notForMeTitles.length };
+  return { anime: model.anilist.loggedIn ? model.anilist.showCount("PLANNING") + serverAnimeCount(model) : 0, movies, shows, notForMe: (st?.notForMe.length ?? 0) + model.anilist.notForMeTitles.length };
 }
 
 /** Anime-library titles on My List that aren't on your AniList list (they show under Planning). */
