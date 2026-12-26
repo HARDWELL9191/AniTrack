@@ -79,6 +79,23 @@ export function App() {
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("mouseup", onMouse); };
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Finished an anime: "How did you like it?" once the video is closed. What you finished before that: once.
+  const ani = model.anilist;
+  const watching = player.active && !player.isAudio;
+  const account = ani.viewer ? `${model.user?.Id}-${ani.viewer.id}` : "";
+  const planned = ani.toRate.filter((f) => ani.isListed(f) && ani.openSeasons(f).length > 0).length;
+  useEffect(() => {
+    if (watching || !model.signedIn) return;
+    if (ani.finishedPrompt) {
+      const media = ani.finishedPrompt;
+      ani.finishedPrompt = null;
+      ui.openSheet({ kind: "anilistRate", media, finished: true });
+    } else if (account && planned && !ui.sheets.length && !localStorage.getItem(`rate-finished-shown-${account}`)) {
+      localStorage.setItem(`rate-finished-shown-${account}`, "1");
+      ui.openSheet({ kind: "rateFinished" });
+    }
+  }, [watching, ani.finishedPrompt, account, planned, model.signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!model.didBootstrap) return <div className="boot"><Spinner /></div>;
   // A video file opened with the app plays even before signing in.
   if (!model.signedIn) return (<>{!player.active && <WelcomePage />}{player.active && <Guard><PlayerOverlay /></Guard>}<ErrorAlert /><Toasts /></>);

@@ -43,7 +43,8 @@ function SheetView({ sheet }: { sheet: Sheet }) {
     case "confirm": return <Confirm sheet={sheet} close={close} />;
     case "prompt": return <Prompt sheet={sheet} close={close} />;
     case "tmdb": return <TmdbSheet key={titleId(sheet.item)} item={sheet.item} close={close} />;
-    case "anilistRate": return <AniListRate media={sheet.media} close={close} />;
+    case "anilistRate": return <AniListRate key={sheet.media.id} media={sheet.media} finished={sheet.finished} close={close} />;
+    case "rateFinished": return <RateFinished close={close} />;
     case "share": return null;
   }
 }
@@ -141,7 +142,7 @@ function TmdbSheet({ item, close }: { item: ExternalTitle; close: () => void }) 
 }
 
 /** "How did you like it?" after Already seen on an AniList pick (AniReco's rating prompt). */
-function AniListRate({ media, close }: { media: Media; close: () => void }) {
+function AniListRate({ media, finished, close }: { media: Media; finished?: boolean; close: () => void }) {
   const model = useModel();
   const [saving, setSaving] = useState(false);
   const done = () => { if (model.anilist.ratePrompt?.id === media.id) model.anilist.ratePrompt = null; close(); };
@@ -149,7 +150,7 @@ function AniListRate({ media, close }: { media: Media; close: () => void }) {
     <Modal title="How did you like it?" onClose={done} width={460}>
       <div className="row-line">
         <Cover url={coverURL(media) ?? undefined} width={56} height={80} radius={8} icon="film" />
-        <div><strong>{displayTitle(media, model.anilist.language)}</strong><div className="muted small">Your score sharpens your picks the most.</div></div>
+        <div><strong>{displayTitle(media, model.anilist.language)}</strong><div className="muted small">{finished ? "You finished it, so it's Completed on AniList now. " : ""}Your score sharpens your picks the most.</div></div>
       </div>
       <div className="rate-grid">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((v) => (
@@ -158,6 +159,57 @@ function AniListRate({ media, close }: { media: Media; close: () => void }) {
         ))}
       </div>
       <button className="link-button" onClick={done}>Skip</button>
+    </Modal>
+  );
+}
+
+/** Everything finished on the server that's still planned (or has no score) on AniList: rate and complete in one go. */
+function RateFinished({ close }: { close: () => void }) {
+  const model = useModel();
+  const ani = model.anilist;
+  const [scores, setScores] = useState<Record<string, number>>({});
+  const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const rows = ani.toRate;
+  // On your lists already: included. Not on your AniList at all: only when you rate or tick it.
+  const included = (f: (typeof rows)[number]) => chosen[f.key] ?? (!!scores[f.key] || (ani.isListed(f) && ani.openSeasons(f).length > 0));
+  const picked = rows.filter(included);
+  const busy = ani.completing;
+  const state = (f: (typeof rows)[number]) => {
+    if (!ani.isListed(f)) return "Not on your AniList";
+    if (!ani.openSeasons(f).length) return "Completed, not rated";
+    return ani.openSeasons(f).some((m) => ani.isPlanned(m.id)) ? "Finished, still on Planning" : "Finished, not Completed yet";
+  };
+  return (
+    <Modal title="Rate what you finished" onClose={close} width={720}>
+      <p className="muted small">You watched every season of these on your server (specials don't count). Rate the ones you like; the ones you don't rate are still marked Completed.</p>
+      {!rows.length ? <Empty icon="checkCircleFill" title="All caught up" text="Everything you finished is Completed and rated on AniList." /> : (
+        <div className="finish-rows">
+          {rows.map((f) => (
+            <div key={f.key} className={`finish-row ${included(f) ? "" : "off"}`}>
+              <button className={`tick ${included(f) ? "on" : ""}`} role="checkbox" aria-checked={included(f)} aria-label={`Include ${displayTitle(f.main, ani.language)}`} disabled={!!busy}
+                onClick={() => setChosen({ ...chosen, [f.key]: !included(f) })}>{included(f) && <Icon name="check" size={14} />}</button>
+              <Cover url={coverURL(f.main) ?? undefined} width={46} height={66} radius={8} icon="film" />
+              <div className="finish-text">
+                <strong>{displayTitle(f.main, ani.language)}</strong>
+                <span className="muted small">{[f.seasons.length > 1 ? `${f.seasons.length} seasons` : null, state(f)].filter(Boolean).join(" · ")}</span>
+                <div className="finish-scores">
+                  {Array.from({ length: 10 }, (_, i) => i + 1).map((v) => (
+                    <button key={v} className={`score-pick rate-${v >= 8 ? "high" : v >= 5 ? "mid" : "low"} ${scores[f.key] === v ? "on" : ""}`} aria-pressed={scores[f.key] === v} disabled={!!busy || ani.isRated(f)}
+                      onClick={() => { const next = { ...scores }; if (next[f.key] === v) delete next[f.key]; else next[f.key] = v; setScores(next); if (next[f.key]) setChosen({ ...chosen, [f.key]: true }); }}>{v}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {rows.length > 0 && (
+        <div className="finish-foot">
+          <span className="muted small">{busy ? `Saving ${Math.min(busy.done + 1, busy.total)} of ${busy.total}… You can close this, it carries on.` : `${picked.length} selected, ${picked.filter((f) => scores[f.key]).length} rated`}</span>
+          <button className="glass-button" onClick={close}>{busy ? "Close" : "Later"}</button>
+          <button className="glass-button prominent" disabled={!!busy || !picked.length} onClick={() => void ani.completeAll(picked.map((show) => ({ show, score: scores[show.key] ?? null })))}>Mark {picked.length} Completed</button>
+        </div>
+      )}
     </Modal>
   );
 }

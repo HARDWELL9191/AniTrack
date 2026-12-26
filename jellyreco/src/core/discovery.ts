@@ -222,9 +222,12 @@ export class Discovery {
     const kind = kindOf(source);
     // Everything you watched teaches; this library's history counts 1.5×.
     const history = reco.history(sourceId);
-    if (!history.length) { fail("Finish or favourite a few titles on your server first: For You learns from them."); return; }
+    // Titles on My List that aren't on the server yet are planned too.
+    const plannedTitles = (c.storage?.myList ?? []).flatMap((e) => (e.external && e.external.source !== "anilist" ? [e.external] : []));
+    if (!history.length && !plannedTitles.length) { fail("Finish or favourite a few titles on your server first: For You learns from them."); return; }
     const profile = new TasteProfile();
     for (const h of history) profile.add(h.item, h.weight);
+    for (const t of plannedTitles) profile.add(pseudoItem(t), 0.5);
     profile.finalize();
 
     // 1) Seeds on TMDB: your strongest likes of the right kind.
@@ -233,20 +236,28 @@ export class Discovery {
       const g = (i.Genres ?? []).map((x) => x.toLowerCase());
       return g.includes("anime") || (g.includes("animation") && (i.ProductionLocations ?? []).some((p) => /japan/i.test(p)));
     };
-    const seeds = history
-      .filter((h) => h.weight > 0.6)
+    const fits = history
       .filter((h) => wantsTV === null || (h.item.Type === "Series") === wantsTV)
       .filter((h) => (kind === "animeShows" || kind === "animeMovies" ? reco.itemLibrary.get(h.item.Id) === sourceId || isAnimeLike(h.item) : true))
-      .sort((a, b) => b.weight - a.weight)
-      .slice(0, 18);
+      .sort((a, b) => b.weight - a.weight);
+    const added = (i: Item) => Date.parse(i.DateCreated ?? "") || 0;
+    const newest = fits.filter((h) => h.weight > 0).sort((a, b) => added(b.item) - added(a.item));
+    // What you liked leads; what you planned and what you have (newest first) always get a few places.
+    const seeds: { name: string; tv: boolean; weight: number; liked: boolean; id: () => Promise<number | null> }[] = [
+      ...fits.filter((h) => h.kind === "liked" && h.weight > 0.6).slice(0, 18),
+      ...newest.filter((h) => h.kind === "planned").slice(0, 5),
+      ...newest.filter((h) => h.kind === "server").slice(0, 5),
+    ].map((h) => ({ name: h.item.Name ?? "", tv: h.item.Type === "Series", weight: h.weight, liked: h.kind === "liked", id: () => this.tmdbId(h.item, tmdb) }));
+    for (const t of plannedTitles.filter((t) => (wantsTV === null || isMovie(t) !== wantsTV)).slice(0, 5))
+      seeds.push({ name: t.title, tv: !isMovie(t), weight: 0.5, liked: false, id: async () => t.sourceId });
     const votes = new Map<string, number>();
     const reasons = new Map<string, string[]>();
     const candidates = new Map<string, ExternalTitle>();
-    step(`Finding ${seeds.length} of your favourites on TMDB…`);
+    step(`Finding ${seeds.length} of your titles on TMDB…`);
     const results = await Promise.all(seeds.map(async (seed) => {
-      const id = await this.tmdbId(seed.item, tmdb);
+      const id = await seed.id();
       if (!id) return { seed, recs: [] as ExternalTitle[] };
-      const tv = seed.item.Type === "Series";
+      const tv = seed.tv;
       const page1 = await tmdb.recommendations(id, tv).catch(() => [] as ExternalTitle[]);
       const page2 = seed.weight > 1.2 ? await tmdb.recommendations(id, tv, 2).catch(() => [] as ExternalTitle[]) : [];
       return { seed, recs: [...page1, ...page2] };
@@ -257,8 +268,9 @@ export class Discovery {
         votes.set(k, (votes.get(k) ?? 0) + seed.weight * (1 - rank / 45));
         if (!candidates.has(k)) candidates.set(k, rec);
         const r = reasons.get(k) ?? [];
-        const name = seed.item.Name ?? "";
-        if (name && !r.includes(name)) r.push(name);
+        const name = seed.name;
+        // "Because you watched …" only names what you watched.
+        if (name && seed.liked && !r.includes(name)) r.push(name);
         reasons.set(k, r);
       });
     }

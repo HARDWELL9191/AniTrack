@@ -91,6 +91,7 @@ model.player = player;
 void getEmbedder().setHardware?.(model.settings.aiHardware).catch(() => {});
 player.onError = (msg) => model.toast(msg, "error");
 player.onDataChanged = () => model.dataChanged();
+player.onWatched = (item) => void model.watchedSomething(item);
 // Linux: ask the desktop to keep the screen on while a video plays (Windows: mpv does it).
 player.onKeepAwake = (on) => {
   if (!native) return;

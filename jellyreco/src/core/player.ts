@@ -166,6 +166,8 @@ export class PlayerController {
   /** SyncPlay: while in a group, play/pause/seek go through the server. */
   sync: { pause(): Promise<unknown>; unpause(): Promise<unknown>; seek(s: number): Promise<unknown>; buffering(): void; ready(): void } | null = null;
   onDataChanged: (() => void) | null = null;
+  /** The server knows how far this was watched. */
+  onWatched: ((item: Item) => void) | null = null;
   onError: ((msg: string) => void) | null = null;
   /** A video is playing (keep the screen on) or not (paused, stopped, music). */
   onKeepAwake: ((on: boolean) => void) | null = null;
@@ -822,6 +824,8 @@ export class PlayerController {
       if (st.mediaSource?.LiveStreamId) await api.closeLiveStream(st.mediaSource.LiveStreamId).catch(() => {});
     } catch { /* best effort */ }
     this.onDataChanged?.();
+    // Near the end (the server decides whether that counts as watched).
+    if (st.duration > 0 && st.position / st.duration > 0.75) this.onWatched?.(st.item);
   }
 
   // MARK: Controls

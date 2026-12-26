@@ -509,6 +509,29 @@ export interface RecoOptions {
   owned: { contains(m: Media): boolean };
   /** On-device AI: vectors by input key (the app's embedder); none = AI part skipped. */
   embed?: (inputs: { key: string; text: string }[]) => Promise<Map<string, Float32Array>>;
+  /** Anime on your Jellyfin server that your AniList says nothing about yet. */
+  server?: ServerTaste[];
+}
+
+/** An anime on your server as part of your taste: what you did with it there. */
+export interface ServerTaste { media: Media; weight: number; kind: "liked" | "server" }
+
+/** How much each entry of your list says about your taste. A show you plan counts once: its other planned
+ *  seasons add nothing, nor does a planned season of a show you already watched. */
+export function listWeights(entries: ListEntry[], server: ServerTaste[] = []): Map<number, number> {
+  const scored = entries.map((e) => e.score ?? 0).filter((x) => x > 0);
+  const mean = scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : 70;
+  const spread = scored.length ? Math.sqrt(scored.reduce((a, x) => a + (x - mean) ** 2, 0) / scored.length) : 0;
+  const weights = new Map(entries.map((e) => [e.mediaId, entryWeight(e, mean, spread)]));
+  const byId = new Map(entries.map((e) => [e.mediaId, e]));
+  const justPlanned = (m: Media) => { const e = byId.get(m.id); return e?.status === "PLANNING" && !(e.score ?? 0); };
+  for (const show of groupSeasons(entries.map((e) => e.media))) {
+    const planned = show.filter(justPlanned);
+    for (const m of planned.length === show.length ? planned.slice(1) : planned) weights.set(m.id, 0);
+  }
+  // Watched on the server while only planned on AniList: what you did counts.
+  for (const s of server) if (!byId.has(s.media.id) || (s.kind === "liked" && justPlanned(s.media))) weights.set(s.media.id, s.weight);
+  return weights;
 }
 
 export const embeddingInput = (m: Media) => {
@@ -521,6 +544,7 @@ export const embeddingInput = (m: Media) => {
 export function fingerprint(entries: ListEntry[], o: RecoOptions): number {
   let text = "";
   for (const e of [...entries].sort((a, b) => a.id - b.id)) text += `${e.id}:${e.status}:${Math.trunc(e.score ?? 0)};`;
+  for (const s of [...(o.server ?? [])].sort((a, b) => a.media.id - b.media.id)) text += `s${s.media.id}:${s.kind}:${s.kind === "liked" ? s.weight.toFixed(1) : ""};`;
   text += `|${o.hideChinese}|${o.includeUnreleased}|${o.useAI}|${o.category ? categoryId(o.category) : "any"}|${o.movies}|`;
   let h = 0x811c9dc5;
   for (const ch of new TextEncoder().encode(text)) { h ^= ch; h = Math.imul(h, 0x01000193) >>> 0; }
@@ -589,37 +613,63 @@ const cosineVec = (a: Float32Array, b: Float32Array) => { if (a.length !== b.len
 
 /** New picks for `round` (1 = first screen). `exclude` holds ids already shown. */
 export async function recommend(entries: ListEntry[], client: AniListClient, o: RecoOptions, round = 1, exclude = new Set<number>()): Promise<{ picks: Recommendation[]; usedAI: boolean }> {
-  const scored = entries.map((e) => e.score ?? 0).filter((x) => x > 0);
-  const mean = scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : 70;
-  const spread = scored.length ? Math.sqrt(scored.reduce((a, x) => a + (x - mean) ** 2, 0) / scored.length) : 0;
-
   const profile = new TasteProfile();
-  const weights = new Map<number, number>();
-  for (const e of entries) { const w = entryWeight(e, mean, spread); weights.set(e.mediaId, w); if (w !== 0) profile.add(e.media, w); }
+  const weights = listWeights(entries, o.server);
+  const listed = new Set(entries.map((e) => e.mediaId));
+  const onServer = (o.server ?? []).filter((s) => !listed.has(s.media.id));
+  const known: Media[] = [...entries.map((e) => e.media), ...onServer.map((s) => s.media)];
+  for (const m of known) { const w = weights.get(m.id) ?? 0; if (w !== 0) profile.add(m, w); }
   profile.finalize();
   const onList = new Map<number, ListEntry>();
   for (const e of entries) if (!onList.has(e.mediaId)) onList.set(e.mediaId, e);
 
-  // Seeds: your strongest likes (Planning included), newest first among equals.
-  const seeds = entries.filter((e) => (weights.get(e.mediaId) ?? 0) > 0.3)
-    .sort((a, b) => { const x = weights.get(a.mediaId) ?? 0, y = weights.get(b.mediaId) ?? 0; return x === y ? (b.updatedAt ?? 0) - (a.updatedAt ?? 0) : y - x; })
-    .slice(0, 30);
+  // Seeds: your strongest likes lead, newest first among equals. What you plan and what you have on your
+  // server always get places of their own (the likes alone would fill them all), others every round.
+  const when = new Map(entries.map((e) => [e.mediaId, e.updatedAt ?? 0]));
+  const served = new Map((o.server ?? []).map((s) => [s.media.id, s.kind]));
+  const w = (m: Media) => weights.get(m.id) ?? 0;
+  const strongest = (list: Media[]) => [...list].sort((a, b) => w(b) - w(a) || (when.get(b.id) ?? 0) - (when.get(a.id) ?? 0));
+  const isPlan = (m: Media) => onList.get(m.id)?.status === "PLANNING" && served.get(m.id) !== "liked" && !(onList.get(m.id)?.score ?? 0);
+  const isOwnedOnly = (m: Media) => !onList.has(m.id) && served.get(m.id) === "server";
+  const positive = known.filter((m) => w(m) > 0);
+  const likes = strongest(positive.filter((m) => !isPlan(m) && !isOwnedOnly(m) && w(m) > 0.3));
+  const plans = [...positive.filter(isPlan)].sort((a, b) => (when.get(b.id) ?? 0) - (when.get(a.id) ?? 0));
+  const have = positive.filter(isOwnedOnly);
+  const taken = new Set<number>();
+  /** `count` of a list for this round, going around it, with the page of recommendations to read. */
+  const turn = (list: Media[], count: number) => {
+    const out: { media: Media; page: number }[] = [];
+    for (let i = 0; i < Math.min(count, list.length); i++) {
+      const at = (round - 1) * count + i;
+      const media = list[at % list.length];
+      if (!taken.has(media.id)) { taken.add(media.id); out.push({ media, page: Math.floor(at / list.length) + 1 }); }
+    }
+    return out;
+  };
+  const seeds = [...likes.slice(0, 22).map((media) => { taken.add(media.id); return { media, page: round }; }), ...turn(plans, 10), ...turn(have, 6)]
+    .sort((a, b) => a.page - b.page);
 
   const collab = new Map<number, number>();
   const reasons = new Map<number, string[]>();
   let candidates = new Map<number, Media>();
 
   // 1) Fan recommendations from your top shows (deeper pages on later rounds).
-  for (let i = 0; i < seeds.length; i += 6) {
-    const ids = seeds.slice(i, i + 6).map((e) => e.mediaId);
+  const seedOf = new Map(seeds.map((s) => [s.media.id, s.media]));
+  for (let i = 0; i < seeds.length;) {
+    const page = seeds[i].page;
+    const batch = seeds.slice(i, i + 6).filter((s) => s.page === page);
+    const first = i === 0;
+    i += batch.length;
+    const ids = batch.map((s) => s.media.id);
     try {
       const data = await client.run<{ Page: { media: { id: number; recommendations?: { nodes?: { rating?: number | null; mediaRecommendation?: Media | null }[] | null } | null }[] } }>(
-        Queries.seedRecommendations, { ids, perPage: ids.length, recsPage: round, recsPerMedia: 8 });
+        Queries.seedRecommendations, { ids, perPage: ids.length, recsPage: page, recsPerMedia: 8 });
       for (const sm of data.Page.media) {
-        const seed = onList.get(sm.id);
+        const seed = seedOf.get(sm.id);
         if (!seed) continue;
         const seedWeight = weights.get(sm.id) ?? 0.5;
-        const seedTitle = displayTitle(seed.media, o.titleLanguage);
+        // "Because you liked …" only names what you liked.
+        const seedTitle = isPlan(seed) || isOwnedOnly(seed) ? "" : displayTitle(seed, o.titleLanguage);
         for (const node of sm.recommendations?.nodes ?? []) {
           const rec = node.mediaRecommendation;
           const rating = Math.max(node.rating ?? 0, 0);
@@ -627,12 +677,12 @@ export async function recommend(entries: ListEntry[], client: AniListClient, o: 
           collab.set(rec.id, (collab.get(rec.id) ?? 0) + seedWeight * Math.log(1 + rating));
           candidates.set(rec.id, rec);
           const r = reasons.get(rec.id) ?? [];
-          if (!r.includes(seedTitle)) r.push(seedTitle);
+          if (seedTitle && !r.includes(seedTitle)) r.push(seedTitle);
           reasons.set(rec.id, r);
         }
       }
     } catch (e) {
-      if (i === 0 && round === 1) throw e;
+      if (first && round === 1) throw e;
     }
     await sleep(300);
   }
@@ -705,16 +755,17 @@ export async function recommend(entries: ListEntry[], client: AniListClient, o: 
   let usedAI = false;
   let ranked = shortList.map((s) => ({ media: s.media, score: s.score }));
   if (o.useAI && o.embed && shortList.length) {
-    const anchors = entries.filter((e) => Math.abs(weights.get(e.mediaId) ?? 0) >= 0.4)
-      .sort((a, b) => Math.abs(weights.get(b.mediaId) ?? 0) - Math.abs(weights.get(a.mediaId) ?? 0)).slice(0, 40).map((e) => e.media);
+    // Mostly your strongest likes and dislikes, with places kept for what you plan and have.
+    const strong = known.filter((m) => Math.abs(w(m)) >= 0.4 && !isPlan(m) && !isOwnedOnly(m)).sort((a, b) => Math.abs(w(b)) - Math.abs(w(a)));
+    const anchors = [...strong.slice(0, 40), ...plans.slice(0, 15), ...have.slice(0, 10)];
     const vectors = await o.embed([...anchors, ...shortList.map((s) => s.media)].map(embeddingInput)).catch(() => new Map<string, Float32Array>());
     let taste: Float32Array | null = null;
     for (const m of anchors) {
       const v = vectors.get(`anilist:${m.id}`);
       if (!v) continue;
       if (!taste) taste = new Float32Array(v.length);
-      const w = weights.get(m.id) ?? 0;
-      for (let i = 0; i < v.length && i < taste.length; i++) taste[i] += v[i] * w;
+      const x = w(m);
+      for (let i = 0; i < v.length && i < taste.length; i++) taste[i] += v[i] * x;
     }
     if (taste) {
       const tv = normalizedVec(taste);
@@ -837,12 +888,9 @@ export class ListMatcher {
     if (this.from === entries) return;
     this.from = entries;
     this.memo.clear();
-    const scored = entries.map((e) => e.score ?? 0).filter((x) => x > 0);
-    const mean = scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : 70;
-    const spread = scored.length ? Math.sqrt(scored.reduce((a, x) => a + (x - mean) ** 2, 0) / scored.length) : 0;
     const profile = new TasteProfile();
-    const weights = new Map<number, number>();
-    for (const e of entries) { const w = entryWeight(e, mean, spread); weights.set(e.mediaId, w); if (w !== 0) profile.add(e.media, w); }
+    const weights = listWeights(entries);
+    for (const e of entries) { const w = weights.get(e.mediaId) ?? 0; if (w !== 0) profile.add(e.media, w); }
     profile.finalize();
     this.profile = profile;
     this.weights = weights;

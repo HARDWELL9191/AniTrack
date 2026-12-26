@@ -130,6 +130,9 @@ export interface Settings {
   forYouMinRating: number;
   /** Shows and movies you're partway through count as liked (the iPhone's "includeWatchingAsLiked"). */
   includeWatchingAsLiked: boolean; // TMDB rating floor (0 = any)
+  /** What's on the server counts as your kind of thing, also unwatched. null: only for the server's
+   *  administrator (who chose what's on it), not for the other people using it. */
+  learnFromLibrary: boolean | null;
   /** Your TMDB API key (v3) or read access token (v4): For You's outside source. */
   tmdbKey: string;
 
@@ -138,6 +141,8 @@ export interface Settings {
   anilistClientId: string;
   anilistHideChinese: boolean;
   anilistIncludeUnreleased: boolean;
+  /** An anime finished on the server (every season; specials don't count) is marked Completed on AniList. */
+  anilistMarkFinished: boolean;
   /** "english", "romaji", "native", or "" = the title language set on your AniList account. */
   anilistTitleLanguage: string;
 }
@@ -223,11 +228,13 @@ export const DEFAULT_SETTINGS: Settings = {
   forYouCategory: "",
   forYouMinRating: 0,
   includeWatchingAsLiked: true,
+  learnFromLibrary: null,
   tmdbKey: "",
 
   anilistClientId: "",
   anilistHideChinese: true,
   anilistIncludeUnreleased: false,
+  anilistMarkFinished: true,
   anilistTitleLanguage: "",
 };
 
@@ -253,10 +260,12 @@ export function sharedPart(s: Settings): Record<string, unknown> {
     useOnDeviceAI: s.useOnDeviceAI,
     recoSource: s.forYouLibrary,
     includeWatchingAsLiked: s.includeWatchingAsLiked,
+    ...(s.learnFromLibrary === null ? {} : { learnFromLibrary: s.learnFromLibrary }),
     // Never an empty client ID over the one the iPhone has.
     ...(s.anilistClientId.trim() ? { anilistClientId: s.anilistClientId.trim() } : {}),
     anilistHideChinese: s.anilistHideChinese,
     anilistIncludeUnreleased: s.anilistIncludeUnreleased,
+    anilistMarkFinished: s.anilistMarkFinished,
     anilistTitleLanguage: s.anilistTitleLanguage,
   };
 }
@@ -268,6 +277,8 @@ export function applyShared(s: Settings, phone: Record<string, unknown> | null):
   if (typeof phone.useOnDeviceAI === "boolean") out.useOnDeviceAI = phone.useOnDeviceAI;
   if (typeof phone.recoSource === "string") out.forYouLibrary = phone.recoSource;
   if (typeof phone.includeWatchingAsLiked === "boolean") out.includeWatchingAsLiked = phone.includeWatchingAsLiked;
+  if (typeof phone.learnFromLibrary === "boolean") out.learnFromLibrary = phone.learnFromLibrary;
+  if (typeof phone.anilistMarkFinished === "boolean") out.anilistMarkFinished = phone.anilistMarkFinished;
   if (typeof phone.anilistClientId === "string" && phone.anilistClientId.trim()) out.anilistClientId = phone.anilistClientId.trim();
   if (typeof phone.anilistHideChinese === "boolean") out.anilistHideChinese = phone.anilistHideChinese;
   if (typeof phone.anilistIncludeUnreleased === "boolean") out.anilistIncludeUnreleased = phone.anilistIncludeUnreleased;

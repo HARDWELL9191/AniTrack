@@ -2,15 +2,16 @@
 // screen shares. Screens subscribe through useModel() and re-render on notify().
 
 import { getEmbedder } from "./ai";
-import { AniListService } from "./anilistService";
+import { AniListService, type FinishedQuery } from "./anilistService";
 import { ApiError, deviceIdFor, Jellyfin, ReadOnlyJellyfin } from "./api";
 import { Discovery, type DiscoveryContext } from "./discovery";
 import type { PlayerController } from "./player";
 import { Reco, sourcesOf } from "./reco";
 import { applyShared, loadSettings, mergeServerSettings, saveSettings, type Settings, sharedPart, syncedPart } from "./settings";
+import { anilistIdsOf } from "./series";
 import { AccountStorage } from "./storage";
 import { Tmdb } from "./tmdb";
-import type { Item, User } from "./types";
+import { isSpecialEpisode, isSpecialsSeason, type Item, type User } from "./types";
 
 export type Tab = "home" | "forYou" | "search" | "favorites" | "library" | "animeLists" | "movieList" | "showList" | "notForMe" | "settings" | "dashboard";
 
@@ -57,7 +58,7 @@ export class AppModel {
   /** Your library and taste (read-only), and the For You picks from TMDB: the iPhone's engines. */
   reco = new Reco(() => (this.api ? {
     api: new ReadOnlyJellyfin(this.api), views: this.views, storage: this.storage, dismissed: this.dismissed,
-    includeWatchingAsLiked: this.settings.includeWatchingAsLiked,
+    includeWatchingAsLiked: this.settings.includeWatchingAsLiked, learnFromLibrary: this.learnFromLibrary,
   } : null));
   discovery = new Discovery(() => this.notify());
   /** For You on the Anime / Anime Movies libraries: your AniList account (as in AniReco and on the iPhone). */
@@ -74,7 +75,8 @@ export class AppModel {
     settings: () => ({ hideChinese: this.settings.anilistHideChinese, includeUnreleased: this.settings.anilistIncludeUnreleased, titleLanguage: this.settings.anilistTitleLanguage, useAI: this.settings.useOnDeviceAI && !this.powerSaver }),
     owned: () => this.reco.owned,
     ensureLibrary: () => this.reco.ensure(),
-    listRefreshed: () => void this.migrateAnimeLists(),
+    taste: () => [...this.reco.weights].flatMap(([id, weight]) => { const item = this.reco.byId.get(id); return item ? [{ item, weight, kind: this.reco.kinds.get(id) ?? "liked" as const }] : []; }),
+    listRefreshed: () => { void this.migrateAnimeLists(); void this.findFinished(); },
   });
   /** AniList logins by "<server id>|<user id>", kept with the sign-ins (DPAPI / desktop keyring). */
   private anilistTokens: Record<string, string> = {};
@@ -101,6 +103,8 @@ export class AppModel {
     for (const fn of this.listeners) fn();
   }
 
+  /** Does what's on the server say something about you? Unless you chose: only for its administrator. */
+  get learnFromLibrary() { return this.settings.learnFromLibrary ?? this.isAdmin; }
   get isAdmin() { return !!this.user?.Policy?.IsAdministrator; }
   get signedIn() { return !!(this.api && this.user); }
 
@@ -198,8 +202,9 @@ export class AppModel {
     if (!owner) return;
     try {
       const before = localStorage.getItem("tmdb-key-owner");
-      if (before && before !== owner && this.settings.tmdbKey) {
-        this.settings = { ...this.settings, tmdbKey: "" };
+      if (before && before !== owner) {
+        // These two are about you as well: what the last user chose isn't your choice.
+        this.settings = { ...this.settings, tmdbKey: "", learnFromLibrary: null, anilistMarkFinished: true };
         saveSettings(this.settings);
       }
       localStorage.setItem("tmdb-key-owner", owner);
@@ -366,6 +371,71 @@ export class AppModel {
     if (await this.anilist.migrateServerLists(this.storage)) this.tasteChanged();
   }
 
+  // MARK: Finished on the server → AniList
+
+  /** Regular episodes watched, and whether that's all of them. Specials never count. */
+  private async watchedOf(api: Jellyfin, seriesId: string) {
+    const [eps, seasons] = await Promise.all([api.episodes(seriesId), api.seasons(seriesId)]);
+    const specials = new Set(seasons.Items.filter(isSpecialsSeason).map((s) => s.Id));
+    const regular = eps.Items.filter((e) => !isSpecialEpisode(e) && !(e.SeasonId && specials.has(e.SeasonId)) && e.LocationType !== "Virtual");
+    // A file with two episodes in it counts as two.
+    const size = (e: Item) => Math.max(1, (e.IndexNumberEnd ?? 0) - (e.IndexNumber ?? 0) + 1 || 1);
+    const watched = regular.filter((e) => e.UserData?.Played).reduce((n, e) => n + (e.IndexNumberEnd ? size(e) : 1), 0);
+    return { watched, all: regular.length > 0 && regular.every((e) => e.UserData?.Played) };
+  }
+
+  /** After watching (or marking) something: was that the end of an anime show, or an anime movie? */
+  async watchedSomething(item: Item) {
+    const api = this.api, ani = this.anilist;
+    if (!api || !ani.loggedIn || !this.settings.anilistMarkFinished) return;
+    const id = item.Type === "Episode" || item.Type === "Season" ? item.SeriesId : item.Type === "Series" || item.Type === "Movie" ? item.Id : null;
+    if (!id) return;
+    try {
+      const show = await api.itemFull(id);
+      const ids = anilistIdsOf(show);
+      if (!ids.length) return;
+      const movie = show.Type === "Movie";
+      const seen = movie ? { watched: 1, all: !!show.UserData?.Played } : await this.watchedOf(api, id);
+      if (!seen.all) return;
+      await (ani.listLoadedOnce ? null : ani.loadAccount());
+      const [done] = await ani.checkFinished([{ key: id, ids, movie, watched: seen.watched }]);
+      if (this.api !== api || !done) return;
+      await ani.markFinished(done);
+    } catch (e) {
+      // Not lost: findFinished lists it the next time your list is read.
+      if (this.api === api) this.toast(`Couldn't update your AniList: ${(e as Error).message}`, "error");
+    }
+  }
+
+  private finding = false;
+  private watchedCache = new Map<string, { at: string; watched: number; all: boolean }>();
+  /** Everything finished on the server that AniList doesn't have as Completed, or that has no score. */
+  async findFinished() {
+    const api = this.api, ani = this.anilist;
+    if (!api || this.finding || !ani.loggedIn || !ani.viewer) return;
+    this.finding = true;
+    try {
+      await this.reco.ensure();
+      const queries: FinishedQuery[] = [];
+      for (const i of this.reco.byId.values()) {
+        const movie = i.Type === "Movie", ud = i.UserData ?? {};
+        const total = i.RecursiveItemCount ?? 0;
+        if (movie ? !ud.Played : !total || (ud.UnplayedItemCount ?? total) >= total) continue;
+        const ids = anilistIdsOf(i);
+        if (!ids.length || ids.every((id) => { const e = ani.entry(id); return e?.status === "COMPLETED" && (e.score ?? 0) > 0; })) continue;
+        if (movie) { queries.push({ key: i.Id, ids, movie, watched: 1 }); continue; }
+        const at = `${total}/${ud.UnplayedItemCount}`;
+        let seen = this.watchedCache.get(i.Id);
+        if (seen?.at !== at) { seen = { at, ...(await this.watchedOf(api, i.Id)) }; if (this.api !== api) return; this.watchedCache.set(i.Id, seen); }
+        if (seen.all) queries.push({ key: i.Id, ids, movie, watched: seen.watched });
+      }
+      const found = await ani.checkFinished(queries);
+      if (this.api !== api || ani.completing) return;
+      ani.finished = found;
+      this.notify();
+    } catch { /* AniList or the server can't be read now: tried again with the next refresh */ } finally { this.finding = false; }
+  }
+
   /** After My List / Not for me / watched changes: taste again (cheap) and screens refresh. */
   tasteChanged() {
     this.reco.rebuild();
@@ -395,6 +465,7 @@ export class AppModel {
       item.UserData = { ...(item.UserData ?? {}), Played: on, PlaybackPositionTicks: 0 };
       this.toast(on ? "Marked as watched" : "Marked as unwatched", "success");
       this.dataChanged();
+      if (on) void this.watchedSomething(item);
     } catch (e) {
       this.fail(e);
     }

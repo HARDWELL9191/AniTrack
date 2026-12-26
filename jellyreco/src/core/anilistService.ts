@@ -7,12 +7,13 @@
 // The AniList login belongs to the Jellyfin account it was made in and is kept with this PC's
 // sign-ins (Windows: DPAPI, Linux: the desktop keyring).
 
-import { refreshSeries } from "./series";
+import type { TasteKind } from "./reco";
+import { anilistIdsOf, refreshSeries, seriesOf } from "./series";
 import {
   type AgeRating, type AniListLibrary, AniListClient, AniListOwnedIndex, type AnimeCategory, type EntryLite, FEATURED, type ListEntry, type ListStatus,
   type Media, type Recommendation, type RecommendationResult, type TitleLanguage, type Viewer, allTitles, anilistTitle, availableEpisodes, categoryId,
   fingerprint, groupSeasons, groupShows, isAuthError, isLaterSeason, isMovieMedia, isSeasonMedia, kitsuRatings, languageFromOption, ListFranchises, ListMatcher, recommend, SeasonRoots, seasonChain,
-  type ShowRow,
+  type ServerTaste, type ShowRow,
 } from "./anilist";
 import { Queries } from "./anilistQueries";
 import type { ExternalPick } from "./discovery";
@@ -33,9 +34,16 @@ export interface AniListHost {
   /** Everything on the server (movies and shows), and the library read to make sure it's there. */
   owned(): Item[];
   ensureLibrary(): Promise<void>;
+  /** What you did with the titles on your server (weight as in For You's taste). */
+  taste(): { item: Item; weight: number; kind: TasteKind }[];
   /** Your AniList list was read (the one-time move of old anime entries can run). */
   listRefreshed(): void;
 }
+
+/** A title finished on the server, for AniList. */
+export interface FinishedQuery { key: string; ids: number[]; movie: boolean; /** Regular episodes watched (no specials). */ watched: number }
+/** A show (every aired season) or movie you finished on the server. */
+export interface FinishedShow { key: string; main: Media; seasons: Media[] }
 
 const WRITE_SPACING = 2100; // AniList is strict about request rates: writes go ~2 s apart
 const NOT_FOR_ME = "Not for me";
@@ -65,6 +73,15 @@ export class AniListService {
   ages = new Map<number, AgeRating>();
   /** "How did you like it?" after Already seen. */
   ratePrompt: Media | null = null;
+  /** The same after finishing something on the server (shown once the player is closed). */
+  finishedPrompt: Media | null = null;
+  /** What you finished on the server (as far as AniList misses something about it). */
+  finished: FinishedShow[] = [];
+  /** "Mark Completed" running: done / total. */
+  completing: { done: number; total: number } | null = null;
+  private serverTaste: ServerTaste[] = [];
+  private mediaCache: Map<number, Media> | null = null;
+  private freshMedia = new Map<number, { at: number; media: Media }>();
 
   private host: AniListHost;
   private account: string | null = null;
@@ -98,6 +115,17 @@ export class AniListService {
   shows(statuses: ListStatus[]): ShowRow[] {
     if (!this.grouped) this.grouped = groupShows(this.entries);
     return this.grouped(statuses);
+  }
+  private ratedShows: { from: ListEntry[]; ids: Set<number> } | null = null;
+  /** Does this show have a score of yours? One on any of its seasons counts. */
+  hasMyScore(m: Media): boolean {
+    if (this.ratedShows?.from !== this.entries) {
+      const scored = new Set(this.entries.filter((e) => (e.score ?? 0) > 0).map((e) => e.mediaId));
+      const ids = new Set(scored);
+      for (const show of groupSeasons(this.entries.map((e) => e.media))) if (show.some((x) => scored.has(x.id))) for (const x of show) ids.add(x.id);
+      this.ratedShows = { from: this.entries, ids };
+    }
+    return this.ratedShows.ids.has(m.id);
   }
   showCount(status: ListStatus) { return this.shows([status]).length; }
   /** Match % against your AniList list, for any anime. */
@@ -182,7 +210,7 @@ export class AniListService {
     this.dismissed = new Set(); this.notForMeMedia = new Map(); this.notForMeEntries = new Map(); this.pendingNotForMe = new Set();
     this.notForMeLoadedFor = null; this.notForMeListReady = false;
     this.titleCache.clear();
-    this.ratePrompt = null;
+    this.ratePrompt = null; this.finishedPrompt = null; this.finished = []; this.freshMedia.clear(); this.completing = null; this.serverTaste = [];
     this.loadTask = null;
   }
 
@@ -298,7 +326,7 @@ export class AniListService {
     const s = this.host.settings();
     return {
       hideChinese: s.hideChinese, includeUnreleased: s.includeUnreleased, dismissed: this.dismissed, titleLanguage: this.language,
-      useAI: s.useAI, category, movies: library === "movies", owned: this.ownedIndex(), embed,
+      useAI: s.useAI, category, movies: library === "movies", owned: this.ownedIndex(), embed, server: this.serverTaste,
     };
   }
 
@@ -319,13 +347,14 @@ export class AniListService {
     if (!this.loggedIn) return;
     if (!this.viewer || !this.listLoadedOnce) await (this.loadTask ?? this.loadAccount());
     if (!this.viewer) { this.errors.set(key, this.listError ?? "Couldn't reach AniList. Refresh to try again."); this.changed(); return; }
-    if (!this.entries.length) {
+    // What's on your server (never picked, but part of your taste) comes with the library read.
+    await this.host.ensureLibrary().catch(() => {});
+    await this.loadServerTaste().catch(() => {});
+    if (!this.entries.length && !this.serverTaste.length) {
       this.errors.set(key, this.listError ?? "Your AniList list is empty. Add and rate a few shows on AniList first.");
       this.changed();
       return;
     }
-    // What's on your server (never picked) comes with the library read.
-    await this.host.ensureLibrary().catch(() => {});
     const options = this.options(library, category);
     const print = fingerprint(this.entries, options);
     const mustRebuild = force || this.forceRebuild.has(key);
@@ -523,6 +552,155 @@ export class AniListService {
       this.changed();
       return true;
     } catch (e) { this.host.toast(`Couldn't update your AniList: ${(e as Error).message}`, "error"); return false; }
+  }
+
+  // MARK: Your server's anime: taste, and what you finished
+
+  /** AniList entries by id: from your list, from this PC, else from AniList. Throws when AniList can't be read. */
+  private async mediaFor(ids: number[], fresh = false): Promise<Map<number, Media>> {
+    if (!this.mediaCache) this.mediaCache = new Map((load<Media[]>("anilist-server-media") ?? []).map((m) => [m.id, m]));
+    const out = new Map<number, Media>();
+    const missing: number[] = [];
+    for (const id of new Set(ids)) {
+      // Whether a season is still airing has to be current: those are kept for an hour only.
+      const kept = this.freshMedia.get(id);
+      const m = this.entry(id)?.media ?? (fresh ? (kept && Date.now() - kept.at < 3_600_000 ? kept.media : undefined) : this.mediaCache.get(id));
+      if (m) out.set(id, m); else missing.push(id);
+    }
+    for (let i = 0; i < missing.length; i += 50) {
+      const batch = missing.slice(i, i + 50);
+      const data = await this.client.run<{ Page: { media: Media[] } }>(Queries.mediaByIds, { ids: batch, perPage: 50 });
+      for (const m of data.Page.media) { out.set(m.id, m); this.mediaCache.set(m.id, m); this.freshMedia.set(m.id, { at: Date.now(), media: m }); }
+      if (i + 50 < missing.length) await sleep(700);
+    }
+    return out;
+  }
+
+  /** The anime on your server your AniList says nothing about yet, one vote per show (your AniList always wins). */
+  private async loadServerTaste() {
+    const account = this.viewer?.id;
+    const wanted: { id: number; weight: number; kind: "liked" | "server" }[] = [];
+    for (const t of this.host.taste()) {
+      if (t.kind === "planned") continue;
+      const ids = anilistIdsOf(t.item);
+      if (!ids.length || ids.some((id) => this.dismissed.has(id))) continue;
+      const mine = ids.flatMap((id) => this.entry(id) ?? []);
+      if (mine.some((e) => e.status !== "PLANNING" || (e.score ?? 0) > 0) || (mine.length && t.kind === "server")) continue;
+      // Finished here = an unrated Completed on AniList.
+      wanted.push({ id: mine[0]?.mediaId ?? ids[0], weight: t.kind === "liked" ? Math.max(-1, t.weight * 0.7) : Math.min(0.3, t.weight), kind: t.kind });
+    }
+    const most = wanted.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight)).slice(0, 400);
+    const media = await this.mediaFor(most.map((x) => x.id));
+    if (this.viewer?.id !== account) return;
+    const seen = new Set<number>();
+    this.serverTaste = most.flatMap((x) => { const m = media.get(x.id); if (!m || seen.has(x.id)) return []; seen.add(x.id); return [{ media: m, weight: x.weight, kind: x.kind }]; });
+    save("anilist-server-media", this.serverTaste.filter((x) => !this.entry(x.media.id)).map((x) => ({ ...x.media, description: (x.media.description ?? "").slice(0, 600) })));
+  }
+
+  /** Which of these you really finished: every season that has aired, going by AniList. A show with a season
+   *  airing now, or with a season you don't have, isn't finished. Throws when AniList can't be read. */
+  async checkFinished(queries: FinishedQuery[]): Promise<FinishedShow[]> {
+    await this.checkSeries();
+    const known = await this.mediaFor(queries.flatMap((q) => q.ids), true);
+    // The seasons linked to them that the season list doesn't have yet.
+    for (let round = 0; round < 6; round++) {
+      const more = new Set<number>();
+      for (const m of known.values()) for (const e of m.relations?.edges ?? [])
+        if ((e.relationType === "PREQUEL" || e.relationType === "SEQUEL") && e.node && (e.node.type ?? "ANIME") === "ANIME" && !known.has(e.node.id)) more.add(e.node.id);
+      if (!more.size) break;
+      const found = await this.mediaFor([...more], true);
+      if (!found.size) break;
+      for (const [id, m] of found) known.set(id, m);
+    }
+    const groups = groupSeasons([...known.values()]);
+    const linked = (m: Media) => (m.relations?.edges ?? []).some((e) => (e.relationType === "PREQUEL" || e.relationType === "SEQUEL") && (e.node?.type ?? "ANIME") === "ANIME");
+    const out: FinishedShow[] = [];
+    for (const q of queries) {
+      if (q.ids.some((id) => this.dismissed.has(id))) continue;
+      const mine = q.ids.flatMap((id) => known.get(id) ?? []);
+      let seasons: Media[];
+      if (q.movie) seasons = mine.filter(isMovieMedia).slice(0, 1);
+      else {
+        const first = mine.find(isSeasonMedia);
+        if (!first) continue;
+        // Specials (Signs of Holy War) don't count. A re-cut of the show stands on its own (no prequel or sequel): not a season you'd have to watch.
+        seasons = (groups.find((g) => g.some((m) => m.id === first.id)) ?? [first]).filter((m) => m.id === first.id || (linked(m) && !seriesOf(m.id)?.special));
+        if (seasons.some((m) => m.status === "RELEASING" || m.status === "HIATUS")) continue;
+        seasons = seasons.filter((m) => m.status !== "NOT_YET_RELEASED" && m.status !== "CANCELLED");
+        if (seasons.some((m) => !m.episodes)) continue;
+        // Counted over the show, since servers number seasons their own way. A few episodes may be
+        // counted differently, but never a whole season.
+        const total = seasons.reduce((n, m) => n + (m.episodes ?? 0), 0);
+        const slack = Math.min(3, Math.floor(total * 0.04), Math.min(...seasons.map((m) => m.episodes ?? 0)) - 1);
+        if (q.watched < total - Math.max(0, slack)) continue;
+      }
+      if (seasons.length) out.push({ key: q.key, main: seasons[0], seasons });
+    }
+    return out;
+  }
+
+  /** The seasons that aren't Completed on AniList yet. */
+  openSeasons(f: FinishedShow) { return f.seasons.filter((m) => this.entry(m.id)?.status !== "COMPLETED"); }
+  isRated(f: FinishedShow) { return f.seasons.some((m) => (this.entry(m.id)?.score ?? 0) > 0); }
+  isListed(f: FinishedShow) { return f.seasons.some((m) => !!this.entry(m.id)); }
+  /** Finished on the server, but not Completed or not rated on AniList: what's on your lists first. */
+  get toRate(): FinishedShow[] {
+    const open = this.finished.filter((f) => this.openSeasons(f).length || !this.isRated(f));
+    return [...open.filter((f) => this.isListed(f)), ...open.filter((f) => !this.isListed(f))];
+  }
+
+  /** You just finished this: Completed on AniList, then "How did you like it?". */
+  async markFinished(f: FinishedShow) {
+    if (!this.finished.some((x) => x.key === f.key)) this.finished = [...this.finished, f];
+    const [first, ...rest] = this.openSeasons(f);
+    if (!first) return;
+    const unrated = !(this.entry(first.id)?.score ?? 0);
+    await this.saveEntry(first, "COMPLETED", first.episodes ?? 1);
+    this.host.toast(`${this.titleOf(f.main)}: Completed on AniList`, "success");
+    if (unrated) this.finishedPrompt = first;
+    this.changed();
+    const account = this.viewer?.id;
+    this.showSync = this.showSync.then(async () => {
+      let failed = false;
+      for (const m of rest) {
+        await sleep(WRITE_SPACING);
+        if (this.viewer?.id !== account) return;
+        try { await this.saveEntry(m, "COMPLETED", m.episodes ?? 1); } catch { failed = true; }
+      }
+      if (failed) this.host.toast(`Couldn't update every season of ${this.titleOf(f.main)} on AniList. It's under Rate what you finished.`, "error");
+    }).catch(() => {});
+  }
+
+  /** "Rate what you finished": Completed, with your score where you gave one (1–10). */
+  async completeAll(choices: { show: FinishedShow; score: number | null }[]) {
+    if (this.completing || !choices.length) return;
+    const account = this.viewer?.id;
+    this.completing = { done: 0, total: choices.length };
+    this.changed();
+    const failed: string[] = [];
+    try {
+      for (const { show, score } of choices) {
+        for (const m of show.seasons) {
+          if (this.viewer?.id !== account) return;
+          const e = this.entry(m.id);
+          const rate = score && !(e?.score ?? 0) ? score * 10 : null;
+          if (e?.status === "COMPLETED" && rate === null) continue;
+          try { await this.saveEntry(m, "COMPLETED", e?.status === "COMPLETED" ? null : m.episodes ?? 1, rate); }
+          catch { if (!failed.includes(show.key)) failed.push(show.key); }
+          await sleep(WRITE_SPACING);
+        }
+        if (this.viewer?.id !== account) return;
+        this.completing = { done: this.completing!.done + 1, total: choices.length };
+        this.changed();
+      }
+    } finally {
+      if (this.viewer?.id === account) {
+        this.completing = null;
+        if (failed.length) this.host.toast(`${failed.length} couldn't be saved on AniList. They're still on the list: try again.`, "error");
+        else this.host.toast(`${choices.length} ${choices.length === 1 ? "title" : "titles"} updated on AniList`, "success");
+        this.changed();
+      }
+    }
   }
 
   /** Off your Planning list (and its other seasons'). */
