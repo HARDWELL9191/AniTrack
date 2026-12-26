@@ -1035,8 +1035,6 @@ final class AniListService {
 
     private var notForMeKey: String { "anilist-notForMe-\(viewer?.id ?? 0)" }
 
-    func isDismissed(_ mediaId: Int) -> Bool { dismissed.contains(mediaId) }
-
     /// "Not for me" on a pick: off every feed now, onto AniList's private list in the background.
     func dismiss(_ media: Media) {
         ensureNotForMeLoaded()

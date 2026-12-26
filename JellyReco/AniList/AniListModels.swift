@@ -237,14 +237,6 @@ enum Seasons {
         return false
     }
 
-    /// Same show, ignoring season markers ("X 2nd Season" ↔ "X"). Exact words, not a fuzzy prefix.
-    static func sameBase(_ a: MediaTitle?, _ b: MediaTitle?) -> Bool {
-        for (x, y) in [(a?.romaji, b?.romaji), (a?.english, b?.english)] {
-            let p = split(x).base, q = split(y).base
-            if !p.isEmpty && p == q { return true }
-        }
-        return false
-    }
 }
 
 /// Your lists' "one row per show", and which seasons "Plan to watch" adds together. Seasons with one
@@ -498,9 +490,6 @@ struct RelationEdge: Codable, Hashable {
     var relationType: String?
     var node: RelatedMedia?
 
-    var relationLabel: String {
-        (relationType ?? "Related").replacingOccurrences(of: "_", with: " ").capitalized
-    }
 }
 
 struct RelationConnection: Codable, Hashable { var edges: [RelationEdge]? }
@@ -538,11 +527,6 @@ struct MediaDetail: Decodable {
 struct ViewerData: Decodable {
     let viewer: Viewer
     enum CodingKeys: String, CodingKey { case viewer = "Viewer" }
-}
-
-struct UserData: Decodable {
-    let user: Viewer
-    enum CodingKeys: String, CodingKey { case user = "User" }
 }
 
 struct MediaListGroup: Decodable {
@@ -673,15 +657,4 @@ struct CategoryCollectionData: Decodable {
     }
 }
 
-/// Used for navigation to a detail page.
-struct MediaLink: Hashable {
-    let id: Int
-}
 
-
-struct StreamingEpisodesData: Decodable {
-    struct Episode: Decodable { let title: String?; let thumbnail: String?; let url: String?; let site: String? }
-    struct M: Decodable { let id: Int; let streamingEpisodes: [Episode]? }
-    let media: M?
-    enum CodingKeys: String, CodingKey { case media = "Media" }
-}

@@ -718,11 +718,6 @@ struct PluginInfo: Codable, Hashable, Identifiable {
     var hasImage: Bool?
 }
 
-struct ParentalRating: Codable, Hashable {
-    var name: String?
-    var value: Int?
-}
-
 enum Fmt {
     static func runtime(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())

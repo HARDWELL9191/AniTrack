@@ -539,14 +539,6 @@ struct MoreLikeThisSheet: View {
     }
 }
 
-/// Small header used at the top of sections in Settings / Admin.
-struct SectionHeader: View {
-    let title: String
-    var body: some View {
-        Text(title).font(.title3.weight(.bold)).frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 // MARK: - Selectable text
 
 /// Text that can be selected like in Notes or Safari: double-tap selects a word, press and hold

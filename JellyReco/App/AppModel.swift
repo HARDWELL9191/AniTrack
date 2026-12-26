@@ -641,19 +641,6 @@ final class AppModel {
         saveMyList()
     }
 
-    /// My List as shown: the server's copy plus your AniList Planning list (anime), newest first.
-    var myListEntries: [MyListEntry] {
-        let planned = anilist.planning.map { e -> MyListEntry in
-            var entry = MyListEntry(external: anilist.title(for: e.media))
-            entry.addedAt = Date(timeIntervalSince1970: TimeInterval(e.createdAt ?? e.updatedAt ?? 0))
-            return entry
-        }
-        guard !planned.isEmpty else { return myList }
-        return (myList + planned).enumerated()
-            .sorted { $0.element.addedAt == $1.element.addedAt ? $0.offset < $1.offset : $0.element.addedAt > $1.element.addedAt }
-            .map(\.element)
-    }
-
     func removeFromMyList(_ entry: MyListEntry) async {
         if let id = entry.external?.anilistId {   // off your AniList Planning list
             await anilist.removeFromPlanning(id)
@@ -773,41 +760,6 @@ final class AppModel {
 
     func isNotForMe(_ item: BaseItem) -> Bool {
         settings.dismissedPicks.contains(item.id) || userData(for: item)?.likes == false
-    }
-
-    func setNotForMe(_ item: BaseItem, _ on: Bool) async {
-        guard let client else { return }
-        if on { settings.dismissedPicks.insert(item.id) } else { settings.dismissedPicks.remove(item.id) }
-        var data = userData(for: item) ?? UserItemData()
-        data.likes = on ? false : nil
-        userDataOverrides[item.id] = data
-        reco.listChanged()
-        do {
-            var saved = try await client.setLikes(item.id, on ? false : nil)
-            guard client === self.client else { return }
-            saved.likes = on ? false : nil
-            userDataOverrides[item.id] = saved
-        } catch {
-            report(error)
-        }
-    }
-
-    /// Clears every thumbs-down this account has, on the server too.
-    func resetNotForMe() async {
-        guard let client else { return }
-        var q = JellyfinClient.ItemQuery()
-        q.filters = ["Dislikes"]
-        q.includeItemTypes = [.movie, .series]
-        q.limit = 2000
-        let disliked = (try? await client.items(q).items) ?? []
-        for item in disliked {
-            _ = try? await client.setLikes(item.id, nil)
-            var data = userData(for: item) ?? UserItemData()
-            data.likes = nil
-            userDataOverrides[item.id] = data
-        }
-        settings.dismissedPicks = []
-        reco.listChanged()
     }
 
     /// After playback: forget overrides for what was played so fresh server data shows.

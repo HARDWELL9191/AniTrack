@@ -180,19 +180,6 @@ enum Queries {
     }
     """
 
-    static let userByName = """
-    query ($name: String) {
-      User(name: $name) {
-        id
-        name
-        avatar { large }
-        bannerImage
-        options { titleLanguage displayAdultContent }
-        statistics { anime { count episodesWatched meanScore minutesWatched } }
-      }
-    }
-    """
-
     static let listCollection = """
     query ($userId: Int) {
       MediaListCollection(userId: $userId, type: ANIME) {
