@@ -11,4 +11,5 @@
 • Everything moves at the refresh rate of the screen the window is on.
 • Linux: the bubbles no longer blink under the mouse, and KDE's adaptive sync no longer makes the screen flicker.
 • Menus are never cut off in small windows.
+• HTTPS: servers with your own certificate work once your computer trusts it, and a certificate problem is now explained.
 • Newest video player (mpv 0.42).

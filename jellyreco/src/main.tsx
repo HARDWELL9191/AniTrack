@@ -6,7 +6,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { type AiAvailable, type EngineStatus, getEmbedder, setEmbedder } from "./core/ai";
-import { setFetch } from "./core/api";
+import { setCertificateCheck, setFetch } from "./core/api";
 import { type EngineEvent, type EngineInfo, setEngine } from "./core/engine";
 import { AppModel, type TokenStore } from "./core/model";
 import { PlayerController } from "./core/player";
@@ -34,6 +34,7 @@ const native = isTauri();
 
 if (native) {
   setFetch((url, init) => tauriFetch(url, init) as never);
+  setCertificateCheck((url) => invoke<string | null>("certificate_problem", { url }));
   setTmdbFetch((url, init) => tauriFetch(url, init) as never);
   setAniListFetch((url, init) => tauriFetch(url, init) as never);
   setSeriesFetch((url, init) => tauriFetch(url, init) as never);

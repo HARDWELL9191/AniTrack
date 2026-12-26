@@ -18,6 +18,19 @@ export const setFetch = (f: FetchFn) => (fetchImpl = f);
 /** The same fetch the API uses (native in the installed app). */
 export const appFetch: FetchFn = (url, init) => fetchImpl(url, init);
 
+/** Asks the native side whether an https:// server can't be reached because of its certificate. */
+let certificateCheck: ((url: string) => Promise<string | null>) | null = null;
+export const setCertificateCheck = (f: typeof certificateCheck) => (certificateCheck = f);
+/** What's wrong with a server's certificate, in words; null when that isn't it. */
+export async function certificateProblem(server: string): Promise<string | null> {
+  if (!certificateCheck || !/^https:/i.test(server)) return null;
+  const kind = await certificateCheck(server).catch(() => null), host = new URL(server).host;
+  if (kind === "expired") return `The certificate of ${host} has expired. It has to be renewed on the server.`;
+  if (kind === "name") return `The certificate of ${host} is for another address. Use the address it was made for.`;
+  if (kind) return `This computer doesn't trust the certificate of ${host}. If it's your own, add it to this computer's trusted certificates and start JellyReco again.`;
+  return null;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -107,6 +120,8 @@ export class Jellyfin {
       res = await fetchImpl(this.url(path, opts.query), { method, headers, body, signal: opts.signal });
     } catch (e) {
       if ((e as Error)?.name === "AbortError") throw e;
+      const why = await certificateProblem(this.server);
+      if (why) throw new ApiError(0, why);
       throw new ApiError(0, `Can't reach the server (${(e as Error)?.message ?? e}).`);
     }
     if (!res.ok) {
