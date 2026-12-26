@@ -138,42 +138,6 @@ enum Keyboard {
     }
 }
 
-/// Tapping anywhere outside a text field closes the keyboard (installed once on the window).
-struct KeyboardDismissOnTapOutside: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        let view = InstallerView()
-        view.isUserInteractionEnabled = false
-        return view
-    }
-    func updateUIView(_ uiView: UIView, context: Context) {}
-
-    final class InstallerView: UIView, UIGestureRecognizerDelegate {
-        private weak var installedOn: UIWindow?
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard let window, installedOn !== window else { return }
-            installedOn = window
-            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-            tap.cancelsTouchesInView = false
-            tap.requiresExclusiveTouchType = false
-            tap.delegate = self
-            window.addGestureRecognizer(tap)
-        }
-        @objc private func tapped() { window?.endEditing(true) }
-
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            // Only while typing, and never for taps on a text field / text view itself.
-            var v: UIView? = touch.view
-            while let current = v {
-                if current is UITextField || current is UITextView || current is UISearchBar { return false }
-                v = current.superview
-            }
-            return true
-        }
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
-    }
-}
-
 // MARK: - Settings rows (Apple's Settings look)
 
 /// A dropdown row like Apple's Settings: title (and help) on the left, the grey value with its

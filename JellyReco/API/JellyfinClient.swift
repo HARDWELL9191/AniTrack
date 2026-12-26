@@ -689,7 +689,6 @@ final class JellyfinClient: @unchecked Sendable {
     func reportStart(_ r: PlaybackReport) async { _ = try? await postVoid("/Sessions/Playing", json: r) }
     func reportProgress(_ r: PlaybackReport) async { _ = try? await postVoid("/Sessions/Playing/Progress", json: r) }
     func reportStopped(_ r: PlaybackReport) async { _ = try? await postVoid("/Sessions/Playing/Stopped", json: r) }
-    func pingSession(_ playSessionId: String) async { _ = try? await send("POST", "/Sessions/Playing/Ping", query: ["playSessionId": playSessionId]) }
 
     /// Live TV: frees the tuner (Jellyfin keeps it open otherwise).
     func closeLiveStream(_ liveStreamId: String) async {
@@ -744,12 +743,6 @@ final class JellyfinClient: @unchecked Sendable {
             "sortBy": ["SortName"], "enableFavoriteSorting": true,
         ])
         return r.items ?? []
-    }
-
-    func liveTvInfoAvailable() async -> Bool {
-        struct Info: Codable { var isEnabled: Bool? }
-        let info: Info? = try? await get("/LiveTv/Info")
-        return info?.isEnabled ?? false
     }
 
     func programs(channelIds: [String], hours: Double = 12) async throws -> [BaseItem] {
