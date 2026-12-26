@@ -5,6 +5,8 @@
 • For You has a search: find any anime, movie or show and plan it right away.
 • Not for me can be sorted and filtered by type (movies, TV shows, anime, anime movies) and category.
 • Titles you mark Already seen are no longer under Not for me: anime go to Completed on AniList, movies and shows to their own list.
+• Every cover shows the age and your match, and the details pages show score, match and age as bubbles.
+• Age ratings are always PG, 13+, 17+ or 18+.
 • Animations run at your iPhone's full refresh rate (up to 120 Hz).
 • The screen can turn off while a video is paused.
 • Newer video player, and safer connections to servers that use HTTPS.
