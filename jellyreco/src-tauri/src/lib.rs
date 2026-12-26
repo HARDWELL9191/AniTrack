@@ -335,6 +335,28 @@ fn launch_file() -> Option<String> {
     std::env::args().skip(1).find(|a| !a.starts_with('-') && std::path::Path::new(a).is_file())
 }
 
+/// Hides the mouse pointer (and an open tooltip) with the player's controls. Only Linux needs it: on
+/// Wayland WebKitGTK applies the page's `cursor: none` only when the mouse next moves, so a pointer
+/// that lies still stayed over the video.
+#[tauri::command]
+fn hide_pointer(window: tauri::WebviewWindow, hidden: bool) {
+    #[cfg(target_os = "linux")]
+    let _ = window.with_webview(move |wv| {
+        use gtk::prelude::*;
+        let view = wv.inner();
+        let Some(surface) = view.window() else { return };
+        let display = view.display();
+        surface.set_cursor(gtk::gdk::Cursor::from_name(&display, if hidden { "none" } else { "default" }).as_ref());
+        if hidden {
+            view.set_has_tooltip(false);
+            view.trigger_tooltip_query();
+        }
+        display.flush();
+    });
+    #[cfg(not(target_os = "linux"))]
+    let _ = (window, hidden);
+}
+
 /// "windows" or "linux" (the page adapts a few platform details).
 #[tauri::command]
 fn platform() -> &'static str {
@@ -466,7 +488,7 @@ pub fn run() {
                 .into_iter()
                 .find(|p| p.exists())
                 .unwrap_or_else(|| std::path::PathBuf::from("libmpv.so.2"));
-            let mpv = Arc::new(mpv::Engine::new(mpv_lib));
+            let mpv = Arc::new(mpv::Engine::new(mpv_lib, Some(root.join("fonts")).filter(|d| d.is_dir())));
             app.manage(AppState { ai, mpv });
             Ok(())
         })
@@ -480,7 +502,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
-            accounts_save, power_saver, device_name, platform, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake
+            accounts_save, power_saver, device_name, platform, hide_pointer, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake
         ])
         .run(tauri::generate_context!())
         .expect("error while running JellyReco");

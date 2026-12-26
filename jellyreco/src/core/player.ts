@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ApiError, appFetch, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
-import { SUBTITLE_COLORS, type Settings, type SubtitleStyle } from "./settings";
+import { SUBTITLE_COLORS, subtitleFont, type Settings, type SubtitleStyle } from "./settings";
 import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo } from "./types";
 import { isSpecialsSeason, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
@@ -1323,7 +1323,7 @@ export function subtitleOptions(st: SubtitleStyle): Record<string, string> {
   // transparent would remove the shadow. This is mpv's default, which the iPhone uses.
   const SHADOW = "#AF000000";
   const o: Record<string, string> = {
-    "sub-font": st.font,
+    "sub-font": subtitleFont(st.font),
     "sub-font-size": "52",
     "sub-scale": st.size.toFixed(2),
     "sub-color": `#FF${rgb}`,

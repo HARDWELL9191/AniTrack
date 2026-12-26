@@ -62,14 +62,16 @@ struct Instance {
 
 pub struct Engine {
     dll: PathBuf,
+    /// Linux: the app's own subtitle fonts.
+    fonts: Option<PathBuf>,
     api: Mutex<Option<Result<Arc<ffi::Api>, String>>>,
     instance: Mutex<Option<Instance>>,
     starting: AtomicBool,
 }
 
 impl Engine {
-    pub fn new(dll: PathBuf) -> Self {
-        Self { dll, api: Mutex::new(None), instance: Mutex::new(None), starting: AtomicBool::new(false) }
+    pub fn new(dll: PathBuf, fonts: Option<PathBuf>) -> Self {
+        Self { dll, fonts, api: Mutex::new(None), instance: Mutex::new(None), starting: AtomicBool::new(false) }
     }
 
     fn api(&self) -> Result<Arc<ffi::Api>, String> {
@@ -139,6 +141,8 @@ impl Engine {
         }
         #[cfg(target_os = "linux")]
         let _ = wid;
+        #[cfg(not(target_os = "linux"))]
+        let _ = &self.fonts;
         let mut warnings = Vec::new();
         for (k, v) in &options {
             // Linux: mpv draws through the render API, so its own output and GPU options don't apply.
@@ -157,6 +161,14 @@ impl Engine {
         {
             set_opt("vo", "libmpv")?;
             set_opt("force-window", "no")?;
+            // The subtitle fonts the app chooses from (settings.ts), also used where a styled
+            // subtitle's own font is missing: without them the renderer mixes system fonts, with
+            // digits and "!" smaller than the letters.
+            if let Some(dir) = self.fonts.as_ref().and_then(|d| d.to_str()) {
+                if let Err(e) = set_opt("sub-fonts-dir", dir) {
+                    warnings.push(e);
+                }
+            }
             // Frames are drawn on GTK's main thread without waiting for their display time (gl.rs),
             // so mpv shouldn't render them ahead of time either (mpv's advice for that setup).
             let _ = set_opt("video-timing-offset", "0");
