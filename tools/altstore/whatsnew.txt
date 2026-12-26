@@ -1,4 +1,4 @@
-1.1.0
+1.1.1
 • Finished an anime on your server? It goes to Completed on AniList by itself and you can rate it right away, also when it wasn't on your AniList yet (Settings has a switch).
 • Anime lists: the star at the top rates everything you've finished in one go, and Completed can show only rated or not rated anime.
 • For You: anime picks now also learn from what you watched on your server and what you plan to watch.
@@ -8,5 +8,5 @@
 • Every cover shows the age and your match, and the details pages show score, match and age as bubbles.
 • Age ratings are always PG, 13+, 17+ or 18+.
 • Animations run at your iPhone's full refresh rate (up to 120 Hz).
-• The screen can turn off while a video is paused.
+• The screen can turn off while a video is paused, and after it ends.
 • Newer video player, safer connections to servers that use HTTPS, and a certificate problem is now explained.

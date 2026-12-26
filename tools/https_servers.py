@@ -1,7 +1,7 @@
 """Two https:// servers with certificates of their own, for the UI test: the first's authority gets trusted on
 the simulator, the second's doesn't. Both serve <folder> and answer as a Jellyfin server.
 https_servers.py <folder> <work folder>   (writes trusted.crt there: the authority to trust)"""
-import functools, http.server, os, ssl, subprocess, sys, threading
+import functools, http.server, os, socketserver, ssl, subprocess, sys, threading
 
 folder, work = map(os.path.abspath, sys.argv[1:])
 os.makedirs(work, exist_ok=True)
@@ -24,6 +24,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
 
+class Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # Without http.server's look-up of the machine's own name: it took 35 s on GitHub's Mac.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+
+
 def serve(name, port):
     open(f"{work}/{name}-ca.cnf", "w").write(f"[req]\ndistinguished_name=d\nx509_extensions=e\nprompt=no\n[d]\nCN=JellyReco {name}\n"
         "[e]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n")
@@ -34,7 +41,7 @@ def serve(name, port):
     openssl("req", "-newkey", "rsa:2048", "-nodes", "-sha256", "-config", f"{name}-leaf.cnf", "-keyout", f"{name}-leaf.key", "-out", f"{name}-leaf.csr")
     openssl("x509", "-req", "-sha256", "-in", f"{name}-leaf.csr", "-CA", f"{name}.crt", "-CAkey", f"{name}-ca.key", "-set_serial", "2", "-days", "30",
             "-extfile", f"{name}-leaf.ext", "-out", f"{name}-leaf.crt")
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Handler, directory=folder))
+    server = Server(("127.0.0.1", port), functools.partial(Handler, directory=folder))
     server.handle_error = lambda *a: None   # (refused handshakes are part of the test)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(f"{work}/{name}-leaf.crt", f"{work}/{name}-leaf.key")

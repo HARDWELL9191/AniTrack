@@ -517,18 +517,6 @@ final class JellyfinClient: @unchecked Sendable {
         return (try? decode(data)) ?? UserItemData(isFavorite: favorite)
     }
 
-    /// Thumbs down (`false`), thumbs up (`true`), or cleared (`nil`): Jellyfin's own like/dislike.
-    @discardableResult
-    func setLikes(_ id: String, _ likes: Bool?) async throws -> UserItemData {
-        let data: Data
-        if let likes {
-            data = try await send("POST", "/UserItems/\(id)/Rating", query: ["userId": try requireUser(), "likes": likes])
-        } else {
-            data = try await send("DELETE", "/UserItems/\(id)/Rating", query: ["userId": try requireUser()])
-        }
-        return (try? decode(data)) ?? UserItemData(likes: likes)
-    }
-
     static let storageClient = "jellyreco"
     static let storageId = "jellyreco-lists"
 

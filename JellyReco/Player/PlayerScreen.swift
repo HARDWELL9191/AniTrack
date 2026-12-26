@@ -46,10 +46,10 @@ struct PlayerScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
             OrientationLock.exitPlayer()
         }
-        // Paused: the screen may sleep as usual (it used to stay on until the player was closed).
-        .onChange(of: controller?.player.isPaused) { _, paused in
-            guard let paused else { return }
-            UIApplication.shared.isIdleTimerDisabled = !paused
+        // Paused, or ended with nothing after it: the screen may sleep as usual.
+        .onChange(of: controller?.keepsScreenOn) { _, on in
+            guard let on else { return }
+            UIApplication.shared.isIdleTimerDisabled = on
         }
         .onChange(of: scenePhase) { _, phase in
             guard let c = controller else { return }
