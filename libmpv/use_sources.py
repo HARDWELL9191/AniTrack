@@ -10,7 +10,7 @@ lock = json.loads(lock_path.read_text())
 for source in lock["sources"]:
     source.update(want[source["id"]])
     folder = root / "Build/Patches" / source["id"]
-    android = [dict(p, platforms=["android"]) for p in source["patches"] if "android" in p["platforms"]]
+    android = [p for p in source["patches"] if p["platforms"] == ["android"]]
     ours = []
     for src in sorted((here / "patches" / source["id"]).glob("*.patch")):
         dest = folder / f"jr-{src.name}"
