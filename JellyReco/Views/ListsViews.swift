@@ -419,6 +419,8 @@ struct AnimeListsView: View {
                         .labelStyle(.iconOnly)
                         .badge(anilist.toRate.count)
                 }
+                // Its own glass bubble, apart from Sort.
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

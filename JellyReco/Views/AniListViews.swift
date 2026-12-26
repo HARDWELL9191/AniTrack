@@ -204,13 +204,14 @@ struct RateFinishedSheet: View {
 
     private var anilist: AniListService { model.anilist }
 
-    /// On your lists already: included. Not on your AniList at all: only when you rate or tick it.
+    /// Everything that isn't Completed yet is included, also what was never on your AniList (watched
+    /// before you kept one). Completed without a score: once you rate it.
     private func included(_ f: AniListService.FinishedShow) -> Bool {
-        chosen[f.key] ?? (scores[f.key] != nil || (anilist.isListed(f) && !anilist.openSeasons(f).isEmpty))
+        chosen[f.key] ?? (scores[f.key] != nil || !anilist.openSeasons(f).isEmpty)
     }
 
     private func state(_ f: AniListService.FinishedShow) -> String {
-        if !anilist.isListed(f) { return "Not on your AniList" }
+        if !anilist.isListed(f) { return "Finished, not on your AniList yet" }
         let open = anilist.openSeasons(f)
         if open.isEmpty { return "Completed, not rated" }
         return open.contains { anilist.isPlanned($0.id) } ? "Finished, still on Planning" : "Finished, not Completed yet"
@@ -227,7 +228,7 @@ struct RateFinishedSheet: View {
                         ContentUnavailableView("All caught up", systemImage: "checkmark.circle.fill",
                                                description: Text("Everything you finished is Completed and rated on AniList."))
                     } else {
-                        Text("You watched every season of these on your server (specials don't count). Rate the ones you like; the ones you don't rate are still marked Completed.")
+                        Text("You watched every season of these on your server (specials don't count). Rate the ones you like; the ones you don't rate are still marked Completed. Untick what you don't want on AniList.")
                             .font(.footnote).foregroundStyle(.secondary)
                         ForEach(rows) { row($0, busy: busy != nil) }
                     }
