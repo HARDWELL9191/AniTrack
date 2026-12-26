@@ -3,7 +3,7 @@
 
 import { getEmbedder } from "./ai";
 import { AniListService, type FinishedQuery } from "./anilistService";
-import { ApiError, deviceIdFor, Jellyfin, ReadOnlyJellyfin } from "./api";
+import { ApiError, certificateProblem, deviceIdFor, Jellyfin, ReadOnlyJellyfin } from "./api";
 import { Discovery, type DiscoveryContext } from "./discovery";
 import type { PlayerController } from "./player";
 import { Reco, sourcesOf } from "./reco";
@@ -262,7 +262,7 @@ export class AppModel {
   /** Probes an address and returns a Jellyfin client for it (normalizing http/https). */
   async connect(address: string): Promise<{ api: Jellyfin; name: string; id: string; version?: string; startupDone: boolean }> {
     const candidates = /^https?:\/\//i.test(address.trim()) ? [address] : [`https://${address.trim()}`, `http://${address.trim()}`];
-    let last: unknown = null;
+    let last: unknown = null, certificate: string | null = null;
     for (const url of candidates) {
       const api = new Jellyfin(url, this.deviceId, this.deviceName);
       try {
@@ -271,8 +271,11 @@ export class AppModel {
         return { api, name: info.ServerName ?? "Jellyfin", id: info.Id, version: info.Version ?? undefined, startupDone: info.StartupWizardCompleted !== false };
       } catch (e) {
         last = e;
+        certificate ??= await certificateProblem(url);
       }
     }
+    // Typed without https://: a certificate problem says more than "no answer over http".
+    if (certificate) throw new Error(certificate);
     throw last instanceof Error ? last : new Error("Couldn't connect.");
   }
 

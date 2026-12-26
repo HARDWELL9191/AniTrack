@@ -11,6 +11,7 @@ mod desktop;
 mod keep_awake;
 mod recovery;
 mod secure;
+pub mod tls;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::Deserialize;
@@ -498,7 +499,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
-            accounts_save, power_saver, device_name, platform, hide_pointer, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake, desktop::kde_adaptive_sync_off
+            accounts_save, power_saver, device_name, platform, hide_pointer, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake, tls::certificate_problem, desktop::kde_adaptive_sync_off
         ])
         .run(tauri::generate_context!())
         .expect("error while running JellyReco");

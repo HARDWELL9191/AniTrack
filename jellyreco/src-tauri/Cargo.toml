@@ -14,7 +14,9 @@ tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 tauri = { version = "2.13", features = ["image-png"] }
-tauri-plugin-http = "2.10"
+# The system's trusted certificates count too, not only the public authorities it comes with: a server
+# with an own certificate works once the computer trusts it (tls.rs).
+tauri-plugin-http = { version = "2.10", features = ["rustls-tls-native-roots"] }
 tauri-plugin-opener = "2.7"
 tauri-plugin-dialog = "2.9"
 # Updates on Windows (signed installers from the GitHub release) and the restart after them.

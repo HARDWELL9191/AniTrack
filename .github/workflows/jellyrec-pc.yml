@@ -205,6 +205,16 @@ jobs:
           python -I ../tools/mpv_check.py target/${{ matrix.target }}/release/examples/mpv_check.exe resources/mpv/libmpv-2.dll "$env:RUNNER_TEMP/media" "$env:RUNNER_TEMP/mpv-report.json"
           if ($LASTEXITCODE -ne 0) { throw "playback check failed" }
 
+      # A server with its own certificate: refused until Windows trusts it, then it works, video included.
+      - name: HTTPS with an own certificate
+        working-directory: jellyreco/src-tauri
+        run: |
+          cargo build --release --example tls_check --target ${{ matrix.target }}
+          if ($LASTEXITCODE -ne 0) { throw "tls_check build failed" }
+          $ex = "target/${{ matrix.target }}/release/examples"
+          python -I ../tools/own_cert_check.py "$ex/tls_check.exe" "$ex/mpv_check.exe" resources/mpv/libmpv-2.dll ../tools/https_clip.mkv
+          if ($LASTEXITCODE -ne 0) { throw "own certificate check failed" }
+
       - name: AI check (real model; this runner has no NPU or GPU, so it runs on the CPU)
         working-directory: jellyreco/src-tauri
         env:
@@ -386,6 +396,16 @@ jobs:
           ../tools/ci_run.sh "Test media" python3 -I ../tools/make_test_media.py "$FFMPEG_BIN" "$RUNNER_TEMP/media"
           ../tools/ci_run.sh "mpv_check build" cargo build --release --example mpv_check
           LD_LIBRARY_PATH="$APPDIR/usr/lib" ../tools/ci_run.sh "Playback check" python3 -I ../tools/mpv_check.py target/release/examples/mpv_check "$APPDIR/usr/lib/libmpv.so.2" "$RUNNER_TEMP/media" "$RUNNER_TEMP/mpv-report.json"
+
+      # A server with its own certificate: refused until the system trusts it, then it works, video included.
+      - name: HTTPS with an own certificate
+        working-directory: jellyreco/src-tauri
+        run: |
+          ../tools/ci_run.sh "tls_check build" cargo build --release --example tls_check
+          printf '#!/bin/sh\nLD_LIBRARY_PATH="%s/usr/lib" exec "%s/target/release/examples/mpv_check" "$@"\n' "$APPDIR" "$PWD" > "$RUNNER_TEMP/mpv_check"
+          chmod +x "$RUNNER_TEMP/mpv_check"
+          which xvfb-run >/dev/null || sudo apt-get install -y -qq xvfb >/dev/null
+          ../tools/ci_run.sh "Own certificate" xvfb-run -a python3 -I ../tools/own_cert_check.py "$PWD/target/release/examples/tls_check" "$RUNNER_TEMP/mpv_check" "$APPDIR/usr/lib/libmpv.so.2" "$(realpath ../tools/https_clip.mkv)"
 
       - name: AI check (real model; this runner has no GPU, so it runs on the CPU)
         working-directory: jellyreco/src-tauri
