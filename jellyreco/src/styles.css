@@ -1281,8 +1281,25 @@ html.platform-linux.video-mode .player :is(button, [role="button"], .pd-button, 
 .rate-grid .rate-high { color: var(--high, #34c759); }
 .rate-grid .rate-mid { color: #ff9f0a; }
 .rate-grid .rate-low { color: var(--low, #ff453a); }
+.finish-rows { display: grid; gap: 10px; max-height: min(56vh, 560px); overflow-y: auto; margin: 14px 0; padding-right: 6px; }
+.finish-row { display: flex; gap: 14px; align-items: center; padding: 10px 14px; border-radius: 16px; background: var(--press); }
+.finish-row.off > :not(.tick) { opacity: 0.55; }
+.finish-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.finish-scores { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.score-pick { min-width: 36px; height: 32px; border-radius: 10px; border: 0; background: var(--press); font-weight: 650; font-size: 14px; cursor: pointer; }
+.score-pick.rate-high { color: var(--high, #34c759); } .score-pick.rate-mid { color: #ff9f0a; } .score-pick.rate-low { color: var(--low, #ff453a); }
+.score-pick:hover:not(:disabled) { filter: brightness(1.25); }
+.score-pick.on { background: var(--accent); color: #fff; }
+.score-pick:disabled { opacity: 0.4; cursor: default; }
+.tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--muted); background: transparent; color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.tick.on { background: var(--accent); border-color: var(--accent); }
+.finish-foot { display: flex; align-items: center; gap: 10px; }
+.finish-foot > span { flex: 1; }
 .anilist-login { display: grid; gap: 12px; width: 100%; }
 .anilist-login code { padding: 1px 6px; border-radius: 6px; background: var(--press); }
+
+.rated-filter { margin: 0 0 14px; }
+.list-row-rate { flex: none; margin-right: 4px; }
 
 /* Anime lists, Movie list, TV Show list (AniReco's rows) */
 .list-controls { margin-bottom: 14px; }

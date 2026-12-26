@@ -12,7 +12,7 @@ import { ageBucket } from "../core/age";
 import { type ExternalListName } from "../core/storage";
 import { type ExternalTitle, entryId, isAniList, isMovie, metaLine, type MyListEntry, resized, titleId } from "../core/titles";
 import type { Item } from "../core/types";
-import { cardImage, Cover, Dropdown, type DropItem, Empty, Grid, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, useLoad } from "./components";
+import { cardImage, Cover, Dropdown, type DropItem, Empty, Grid, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, Segmented, useLoad } from "./components";
 import { AniListAgeBubble, TitleCard, titleAction } from "./foryou";
 import { Icon } from "./icons";
 import { type MenuAction, routeFor, ui, useModel, useNavigate } from "./state";
@@ -54,9 +54,9 @@ function MatchBadge({ value }: { value: number | null | undefined }) {
 
 /** AniReco's list row: cover, title, one line of facts, then score · match · age. Click opens it;
  *  right-click or … opens its actions (the iPhone's swipes and long-press menu). */
-function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onOpen, onMenu }: {
+function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onOpen, onMenu, onRate }: {
   cover?: string | null; icon: string; title: string; subtitle: string; badges: ReactNode; notOnServer?: boolean;
-  onOpen: () => void; onMenu?: (e: RMouseEvent) => void;
+  onOpen: () => void; onMenu?: (e: RMouseEvent) => void; onRate?: () => void;
 }) {
   return (
     <div className="row list-row" role="button" tabIndex={0} onClick={onOpen} onContextMenu={onMenu}
@@ -67,6 +67,7 @@ function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onOpen, on
         <div className="row-sub">{subtitle}</div>
         <div className="row-badges">{badges}</div>
       </div>
+      {onRate && <button className="glass-button small list-row-rate" onClick={(e) => { e.stopPropagation(); onRate(); }} onKeyDown={(e) => e.stopPropagation()}><Icon name="star" size={14} /> Rate</button>}
       {notOnServer && <span className="list-row-cloud" title="Not on your server yet"><Icon name="cloudDown" size={18} /></span>}
       {onMenu && <button className="round-button list-row-more" aria-label="More" title="More" onClick={(e) => { e.stopPropagation(); onMenu(e); }}><Icon name="more" size={16} /></button>}
       <Icon name="chevronRight" size={16} className="row-chevron" />
@@ -199,6 +200,8 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   const [sort, setSort] = useState<AnimeSort>("Last updated");
   const [text, setText] = useState("");
   const [server, setServer] = useState<ServerFilter>("all");
+  /** Completed only: shows with or without a score of yours. */
+  const [rated, setRated] = useState<"all" | "rated" | "unrated">("all");
   const [category, setCategory] = useState<AnimeCategory | null>(null);
   const [allCategories, setAllCategories] = useState(false);
   useLibraryIndex();
@@ -223,7 +226,9 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showTitles = (r: ShowRow) => [r.entry.media.title, ...r.foldedTitles].flatMap((t) => [t.english, t.romaji, t.native]);
-  const shows = ani.shows([status]).filter((r) => keeps(server, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r)));
+  const byRating = status === "COMPLETED" && !notForMe;
+  const ratingFits = (r: ShowRow, f = rated) => !byRating || f === "all" || ani.hasMyScore(r.entry.media) === (f === "rated");
+  const shows = ani.shows([status]).filter((r) => ratingFits(r) && keeps(server, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r)));
   const title = (m: Media) => ani.titleOf(m);
   const age = (e: ListEntry) => ageRank(ageLabel(ani.ages.get(e.mediaId)));
   const sorted = [...shows];
@@ -258,16 +263,17 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
       { label: "Remove from your AniList list", icon: "trash", danger: true, run: () => void ani.removeFromPlanning(r.entry.mediaId).then(() => model.toast("Removed from your AniList list", "success")) },
     ];
   };
-  const animeRow = (m: Media, subtitle: string, actions: MenuAction[], key: string) => (
+  const ratedFor = (f: "all" | "rated" | "unrated") => ani.shows([status]).filter((r) => ratingFits(r, f) && keeps(server, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r))).length;
+  const animeRow = (m: Media, subtitle: string, actions: MenuAction[], key: string, onRate?: () => void) => (
     <ListRow key={key} cover={thumbURL(m)} icon="tv" title={title(m)} subtitle={subtitle} notOnServer={model.reco.ready && !owned(m)}
-      onOpen={() => open(m)} onMenu={(e) => menuAt(e, title(m), m.format === "MOVIE", actions)}
+      onRate={onRate} onOpen={() => open(m)} onMenu={(e) => menuAt(e, title(m), m.format === "MOVIE", actions)}
       badges={<><ScoreBadge score={m.averageScore} /><MatchBadge value={ani.match(m)} /><AniListAgeBubble id={m.id} /></>} />
   );
 
   // How many anime each "Show" choice lists, for the list that's open (with the category and search).
   const shownFor = (f: ServerFilter) => notForMe
     ? ani.notForMeTitles.filter((m) => keeps(f, !!owned(m)) && (!category || categoryMatches(category, m)) && textMatches(text, [m.title.english, m.title.romaji, m.title.native])).length
-    : ani.shows([status]).filter((r) => keeps(f, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r))).length
+    : ani.shows([status]).filter((r) => ratingFits(r) && keeps(f, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r))).length
       + (status === "PLANNING" && f !== "outside" && !category ? serverAnime.filter((x) => textMatches(text, [x.item.Name, x.item.OriginalTitle])).length : 0);
   const filterLabel = `${[server === "all" ? null : serverLabel(server).label, category?.name].filter(Boolean).join(" · ") || "All"} (${shownFor(server)})`;
   const filterItems: DropItem<string>[] = [
@@ -305,7 +311,8 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
     <>
       {!rows.length && <p className="muted">{ani.loadingList || !ani.listLoadedOnce ? "Loading…" : text || server !== "all" || category ? "No matches." : `No shows marked ${current.label.toLowerCase()}.`}</p>}
       <div className="rows columns">{rows.map((r) => r.kind === "show"
-        ? animeRow(r.row.entry.media, animeSubtitle(r.row), showActions(r.row), `a${r.row.entry.id}`)
+        ? animeRow(r.row.entry.media, animeSubtitle(r.row), showActions(r.row), `a${r.row.entry.id}`,
+            byRating && !ani.hasMyScore(r.row.entry.media) ? () => ui.openSheet({ kind: "anilistRate", media: r.row.entry.media }) : undefined)
         : <ServerRow key={`s${entryId(r.entry)}`} item={r.item} />)}</div>
     </>
   );
@@ -313,6 +320,7 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   return (
     <div className="page">
       <PageHeader title="Anime lists" back={back} subtitle={ani.viewer ? `Your AniList lists (${ani.viewer.name})` : "Your AniList lists"}>
+        {ani.toRate.length > 0 && <button className="glass-button" onClick={() => ui.openSheet({ kind: "rateFinished" })}><Icon name="star" size={15} /> Rate finished ({ani.toRate.length})</button>}
         <RefreshButton run={() => Promise.all([ani.refreshList(), model.storage?.load(), model.reco.ensure(true)].map((p) => p?.catch(() => {}))).then(() => model.dataChanged())} />
         <SortMenu value={sort} options={ANIME_SORTS} onPick={setSort} />
       </PageHeader>
@@ -321,6 +329,11 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
         <SearchField value={text} onChange={setText} placeholder="Filter this list" />
         <Dropdown label={notForMe ? `Not for me (${ani.dismissed.size})` : `${current.label} (${count(status)})`} icon={notForMe ? "thumbsDown" : current.icon} title="Lists" items={listItems} onPick={pickList} />
       </div>
+      {byRating && (
+        <div className="rated-filter">
+          <Segmented value={rated} onChange={setRated} options={[{ value: "all", label: `All (${ratedFor("all")})` }, { value: "rated", label: `Rated (${ratedFor("rated")})` }, { value: "unrated", label: `Not rated (${ratedFor("unrated")})` }]} />
+        </div>
+      )}
       {body}
       {allCategories && <AniCategoriesModal onPick={setCategory} close={() => setAllCategories(false)} />}
     </div>

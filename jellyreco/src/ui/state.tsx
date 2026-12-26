@@ -45,7 +45,8 @@ export type Sheet =
   | { kind: "versions"; item: Item; onPick: (mediaSourceId: string) => void }
   | { kind: "why"; item: Item; because: string[]; highlights: string[] }
   | { kind: "tmdb"; item: ExternalTitle }
-  | { kind: "anilistRate"; media: Media }
+  | { kind: "anilistRate"; media: Media; finished?: boolean }
+  | { kind: "rateFinished" }
   | { kind: "confirm"; title: string; text: string; danger?: boolean; confirmLabel?: string; run: () => void | Promise<void> }
   | { kind: "prompt"; title: string; label: string; initial?: string; confirmLabel?: string; run: (value: string) => void | Promise<void> };
 

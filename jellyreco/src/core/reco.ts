@@ -149,7 +149,12 @@ export interface RecoContext {
   storage: AccountStorage | null;
   dismissed: Set<string>; // Not for me this session (before the server confirms)
   includeWatchingAsLiked: boolean;
+  /** Unwatched titles on the server count a little too (you put them there). */
+  learnFromLibrary: boolean;
 }
+
+/** Why a title is part of your taste: you watched / favourited it, planned it, or just have it. */
+export type TasteKind = "liked" | "planned" | "server";
 
 export class Reco {
   snapshot = new Map<string, Item[]>(); // source id → its movies and shows
@@ -158,6 +163,7 @@ export class Reco {
   /** Movies and shows in every video library (also ones For You doesn't use), for "already have it". */
   owned: Item[] = [];
   weights = new Map<string, number>();
+  kinds = new Map<string, TasteKind>();
   profile = new TasteProfile();
   private tagScale = { lo: 0, hi: 0.55 };
   loadedAt = 0;
@@ -171,7 +177,7 @@ export class Reco {
   /** Another account or server: forget everything. */
   reset() {
     this.snapshot = new Map(); this.byId = new Map(); this.itemLibrary = new Map(); this.owned = [];
-    this.weights = new Map(); this.profile = new TasteProfile(); this.loadedAt = 0; this.error = null;
+    this.weights = new Map(); this.kinds = new Map(); this.profile = new TasteProfile(); this.loadedAt = 0; this.error = null;
   }
 
   /** Reads the libraries (once per 10 minutes unless forced) and rebuilds your taste. */
@@ -233,9 +239,17 @@ export class Reco {
     const c = this.ctx();
     if (!c) return null;
     if (this.isNotForMe(i)) return -1;
-    const ud = i.UserData ?? {};
     // On My List = liked enough to plan it.
-    let w: number | null = c.storage?.hasServer(i.Id) ? 0.5 : null;
+    return this.watchSignal(i, c.storage?.hasServer(i.Id) ? 0.5 : null);
+  }
+
+  /** What watching, favourites and thumbs say; `planned` when they say nothing. */
+  watchSignal(i: Item, planned: number | null = null): number | null {
+    const c = this.ctx();
+    if (!c) return null;
+    if (this.isNotForMe(i)) return -1;
+    const ud = i.UserData ?? {};
+    let w = planned;
     const daysSince = ud.LastPlayedDate ? (Date.now() - Date.parse(ud.LastPlayedDate)) / 86_400_000 : 0;
     if (ud.Played) {
       w = 1 + Math.min(0.4, Math.max(0, (ud.PlayCount ?? 1) - 1) * 0.2); // rewatched = loved
@@ -262,30 +276,40 @@ export class Reco {
   rebuild() {
     const p = new TasteProfile();
     const w = new Map<string, number>();
+    const kinds = new Map<string, TasteKind>();
+    const have: Item[] = [];
+    let liked = 0;
     for (const i of this.byId.values()) {
       const s = this.signal(i);
-      if (s === null) continue;
+      if (s === null) { have.push(i); continue; }
       w.set(i.Id, s);
+      kinds.set(i.Id, this.watchSignal(i) === null ? "planned" : "liked");
+      if (s > 0) liked += s;
       p.add(i, s);
     }
+    // Titles you have but haven't watched: together never more than half of what you liked, so a big
+    // library doesn't drown out what you actually watched.
+    const each = this.ctx()?.learnFromLibrary && have.length && liked > 0 ? Math.min(0.3, (0.5 * liked) / have.length) : 0;
+    if (each) for (const i of have) { w.set(i.Id, each); kinds.set(i.Id, "server"); p.add(i, each); }
     p.finalize();
     this.profile = p;
     this.weights = w;
+    this.kinds = kinds;
     // Calibrate "very high match" on your well-liked titles (each vs. the rest of your history).
-    const liked = [...w].filter(([, x]) => x > 0.5).map(([id, x]) => p.similarityExcluding(this.byId.get(id)!, x)).sort((a, b) => a - b);
+    const best = [...w].filter(([, x]) => x > 0.5).map(([id, x]) => p.similarityExcluding(this.byId.get(id)!, x)).sort((a, b) => a - b);
     const all = [...this.byId.values()].slice(0, 2000).map((i) => p.similarityExcluding(i, w.get(i.Id) ?? 0)).sort((a, b) => a - b);
-    const hi = liked.length ? liked[Math.min(liked.length - 1, Math.floor(liked.length * 0.75))] : 0.55;
+    const hi = best.length ? best[Math.min(best.length - 1, Math.floor(best.length * 0.75))] : 0.55;
     const lo = all.length ? Math.min(all[Math.floor((all.length - 1) * 0.1)], hi * 0.4) : 0;
     this.tagScale = { lo, hi: Math.max(hi, lo + 0.05) };
   }
 
   /** Your history; titles in the given library count 1.5×. */
-  history(boosting: string): { item: Item; weight: number }[] {
-    const out: { item: Item; weight: number }[] = [];
+  history(boosting: string): { item: Item; weight: number; kind: TasteKind }[] {
+    const out: { item: Item; weight: number; kind: TasteKind }[] = [];
     for (const [id, w] of this.weights) {
       const item = this.byId.get(id);
       if (!item) continue;
-      out.push({ item, weight: w * (boosting === ALL || this.itemLibrary.get(id) === boosting ? 1.5 : 1) });
+      out.push({ item, weight: w * (boosting === ALL || this.itemLibrary.get(id) === boosting ? 1.5 : 1), kind: this.kinds.get(id) ?? "liked" });
     }
     return out;
   }
