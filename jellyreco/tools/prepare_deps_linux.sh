@@ -113,6 +113,7 @@ cat "$WORK/mpv/MPV_VERSION"
 # The app draws mpv's frames in its own window (the render API), so mpv's Wayland windows, which want
 # a newer Wayland than Ubuntu 24.04 has, are left out. VA-API's Wayland side is kept: with it,
 # hardware-decoded frames go to the screen without a copy.
+# mpv's own Vulkan output is left out for the same reason (the app draws with OpenGL).
 grep -q "libva.found() and features\['wayland'\]" "$WORK/mpv/meson.build"
 sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/meson.build"
 (
@@ -120,7 +121,7 @@ sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/mes
   meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Db_lto=false \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dmanpage-build=disabled -Dhtml-build=disabled -Dpdf-build=disabled \
     -Dlua=disabled -Djavascript=disabled -Dcdda=disabled -Dlibcurl=disabled \
-    -Dgl=enabled -Degl=enabled -Dwayland=disabled -Dx11=enabled -Dvaapi=enabled -Dvaapi-wayland=enabled -Dvulkan=enabled \
+    -Dgl=enabled -Degl=enabled -Dwayland=disabled -Dx11=enabled -Dvaapi=enabled -Dvaapi-wayland=enabled -Dvulkan=disabled \
     -Dpulse=enabled -Dalsa=enabled -Dpipewire=enabled -Duchardet=enabled -Dlcms2=enabled -Dzimg=enabled -Drubberband=enabled \
     -Dlibbluray=enabled -Dlibarchive=enabled -Ddvdnav=enabled
   meson compile -C build

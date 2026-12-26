@@ -1293,7 +1293,7 @@ export function liveOptions(s: Settings, smooth = s.smoothMotion === "on"): Reco
     vo: "gpu-next",
     "gpu-api": "d3d11",
     "gpu-context": "d3d11",
-    hwdec: s.hwdec,
+    hwdec: s.hwdec === "vulkan" ? "vulkan-copy" : s.hwdec,
     "hwdec-codecs": "all",
     "volume-max": String(s.volumeBoostMax),
     "audio-channels": s.audioChannels === "auto" ? "auto-safe" : s.audioChannels,

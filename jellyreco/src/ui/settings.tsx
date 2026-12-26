@@ -312,7 +312,7 @@ function PlayerSettings() {
             <option value="auto-safe">Automatic (recommended)</option>
             {document.documentElement.classList.contains("platform-linux") ? <>
               <option value="vaapi">VA-API (Intel, AMD)</option><option value="vaapi-copy">VA-API (copy)</option>
-              <option value="nvdec">NVDEC (Nvidia)</option><option value="nvdec-copy">NVDEC (copy)</option><option value="vulkan">Vulkan</option>
+              <option value="nvdec">NVDEC (Nvidia)</option><option value="nvdec-copy">NVDEC (copy)</option><option value="vulkan">Vulkan (copy)</option>
             </> : <><option value="d3d11va">Direct3D 11 (zero-copy)</option><option value="d3d11va-copy">Direct3D 11 (copy)</option></>}
             <option value="no">Off (software)</option>
           </Select></div>
@@ -331,6 +331,7 @@ function PlayerSettings() {
         {document.documentElement.classList.contains("platform-windows") && (
           <Toggle label="HDR output and FreeSync for video" detail="Sends full-screen video straight to the display, needed for HDR passthrough. With FreeSync or G-Sync on for JellyReco, films stutter once the controls hide: turn it off for JellyReco in your driver (or turn this off)." checked={s.videoFlipModel} onChange={(v) => set("videoFlipModel", v)} />
         )}
+        <KdeAdaptiveSync />
         <div className="toggle-row"><span>HDR tone mapping</span>
           <Select value={s.toneMapping} onChange={(e) => set("toneMapping", e.target.value as Settings["toneMapping"])}>
             <option value="auto">Automatic</option><option value="bt.2390">BT.2390</option><option value="spline">Spline</option><option value="hable">Hable</option><option value="mobius">Mobius</option><option value="reinhard">Reinhard</option><option value="clip">Clip</option>
@@ -371,6 +372,20 @@ function pick<T extends object, K extends keyof T>(o: T, keys: K[]): Pick<T, K> 
   const out = {} as Pick<T, K>;
   for (const k of keys) out[k] = o[k];
   return out;
+}
+
+/** KDE turns adaptive sync on for any full-screen window when it's on Automatic; films then flicker on
+ *  many displays. Shown on KDE only; the answer lives in KDE's own window rules, so it's this computer's. */
+function KdeAdaptiveSync() {
+  const model = useModel();
+  const [off, setOff] = useState<boolean | null>(null);
+  const ask = (on: boolean | null) => import("@tauri-apps/api/core").then(({ invoke }) => invoke<boolean | null>("kde_adaptive_sync_off", { on }));
+  useEffect(() => { if (document.documentElement.classList.contains("platform-linux")) ask(null).then(setOff).catch(() => {}); }, []);
+  if (off === null) return null;
+  return (
+    <Toggle label="Keep adaptive sync off for JellyReco" detail="KDE's Automatic turns adaptive sync on for full-screen video, which makes many displays flicker. This adds a window rule for JellyReco to KDE (this computer)."
+      checked={off} onChange={(v) => { localStorage.setItem("kde-adaptive-sync-set", "1"); ask(v).then(setOff).catch((e) => { model.fail(e); void ask(null).then(setOff); }); }} />
+  );
 }
 
 // MARK: Subtitles

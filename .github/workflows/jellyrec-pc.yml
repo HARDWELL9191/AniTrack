@@ -7,7 +7,8 @@ name: JellyReco PC
 
 on:
   push:
-    branches: [jellyreco]
+    # pc-test: everything is built and checked, nothing is published.
+    branches: [jellyreco, pc-test]
     paths:
       - "jellyreco/**"
       - ".github/workflows/jellyrec-pc.yml"
