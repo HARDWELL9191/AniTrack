@@ -589,13 +589,7 @@ struct ExternalPickCard: View {
                     RemoteImage(url: t.posterURL)
                         .frame(width: 120, height: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(alignment: .topLeading) {
-                            HStack(spacing: 4) {
-                                ExternalAgeBubble(title: t)
-                                MatchBubble(value: pick.match)
-                            }
-                            .padding(CoverInset.big)
-                        }
+                        .bigCoverBubbles(match: pick.match) { ExternalAgeBubble(title: t) }
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                 }
                 .buttonStyle(PressStyle())
@@ -770,13 +764,7 @@ struct ExternalDetailSheet: View {
                             RemoteImage(url: title.posterURL)
                                 .frame(width: 120, height: 180)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(alignment: .topLeading) {
-                                    HStack(spacing: 4) {
-                                        ExternalAgeBubble(title: title)
-                                        if let match { MatchBubble(value: match) }
-                                    }
-                                    .padding(CoverInset.big)
-                                }
+                                .bigCoverBubbles(match: match) { ExternalAgeBubble(title: title) }
                                 .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
                             VStack(alignment: .leading, spacing: 4) {
                                 SelectableText(text: title.title, style: .title3, weight: .bold, lineLimit: 3)
