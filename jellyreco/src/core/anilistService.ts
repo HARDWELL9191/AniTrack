@@ -925,6 +925,12 @@ export class AniListService {
     this.ageTimer = null;
   }
 
+  /** Anime by name (For You's search). `movies`: only movies, or only shows; null: both. */
+  async search(query: string, movies: boolean | null): Promise<Media[]> {
+    const data = await this.client.run<{ Page: { media: Media[] } }>(Queries.browse, { page: 1, perPage: 30, search: query, sort: ["SEARCH_MATCH"], isAdult: false });
+    return data.Page.media.filter((m) => m.format !== "MUSIC" && (movies === null || isMovieMedia(m) === movies));
+  }
+
   /** Best AniList match for a TMDB anime (moving old My List / Not for me entries over).
    *  null: AniList doesn't know it; throws when AniList couldn't be asked. `exact`: only by the same name. */
   async find(t: ExternalTitle, exact = false): Promise<Media | null> {

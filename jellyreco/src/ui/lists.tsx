@@ -9,8 +9,9 @@ import { type MouseEvent as RMouseEvent, type ReactNode, useEffect, useState } f
 import { LIST_FIELDS } from "../core/api";
 import { ageLabel, type AnimeCategory, aniListLibrary, categoryId, categoryMatches, FEATURED, formatLabel, LIST_STATUSES, type ListEntry, type ListStatus, type Media, seasonLabel, type ShowRow, thumbURL } from "../core/anilist";
 import { ageBucket } from "../core/age";
+import { categoriesOf, type TitleType, titleType } from "../core/categories";
 import { type ExternalListName } from "../core/storage";
-import { type ExternalTitle, entryId, isAniList, isAnime, isMovie, metaLine, type MyListEntry, resized, titleId } from "../core/titles";
+import { type ExternalTitle, entryId, isAniList, isMovie, metaLine, type MyListEntry, resized, titleId } from "../core/titles";
 import type { Item } from "../core/types";
 import { cardImage, Cover, Dropdown, type DropItem, Empty, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, Segmented, useLoad } from "./components";
 import { AniListAgeBubble, titleAction } from "./foryou";
@@ -48,15 +49,17 @@ export function ScoreBadge({ score }: { score?: number | null }) {
 }
 
 /** The wand and the pink match bubble of a list row. */
-function MatchBadge({ value }: { value: number | null | undefined }) {
+export function MatchBadge({ value }: { value: number | null | undefined }) {
   return value == null ? null : <span className="row-match"><Icon name="wand" size={15} /><MatchBubble value={value} /></span>;
 }
 
 /** AniReco's list row: cover, title, one line of facts, then score · match · age. Click opens it;
  *  right-click or … opens its actions (the iPhone's swipes and long-press menu). */
-function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onOpen, onMenu, onRate }: {
+export function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onOpen, onMenu, action }: {
   cover?: string | null; icon: string; title: string; subtitle: string; badges: ReactNode; notOnServer?: boolean;
-  onOpen: () => void; onMenu?: (e: RMouseEvent) => void; onRate?: () => void;
+  onOpen: () => void; onMenu?: (e: RMouseEvent) => void;
+  /** The row's own button (Rate, Plan to watch…). */
+  action?: { label: string; icon: string; on?: boolean; busy?: boolean; run: () => void };
 }) {
   return (
     <div className="row list-row" role="button" tabIndex={0} onClick={onOpen} onContextMenu={onMenu}
@@ -67,7 +70,7 @@ function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onOpen, on
         <div className="row-sub">{subtitle}</div>
         <div className="row-badges">{badges}</div>
       </div>
-      {onRate && <button className="glass-button small list-row-rate" onClick={(e) => { e.stopPropagation(); onRate(); }} onKeyDown={(e) => e.stopPropagation()}><Icon name="star" size={14} /> Rate</button>}
+{action && <button className={`glass-button small list-row-action ${action.on ? "on" : ""}`} disabled={action.busy} onClick={(e) => { e.stopPropagation(); action.run(); }} onKeyDown={(e) => e.stopPropagation()}><Icon name={action.icon} size={14} /> {action.label}</button>}
       {notOnServer && <span className="list-row-cloud" title="Not on your server yet"><Icon name="cloudDown" size={18} /></span>}
       {onMenu && <button className="round-button list-row-more" aria-label="More" title="More" onClick={(e) => { e.stopPropagation(); onMenu(e); }}><Icon name="more" size={16} /></button>}
       <Icon name="chevronRight" size={16} className="row-chevron" />
@@ -75,7 +78,7 @@ function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onOpen, on
   );
 }
 
-const menuAt = (e: RMouseEvent, title: string, movie: boolean, actions: MenuAction[]) => {
+export const menuAt = (e: RMouseEvent, title: string, movie: boolean, actions: MenuAction[]) => {
   e.preventDefault();
   e.stopPropagation();
   ui.showMenu({ x: e.clientX, y: e.clientY, item: { Id: `list:${title}`, Name: title, Type: movie ? "Movie" : "Series" }, actions });
@@ -266,7 +269,7 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   const ratedFor = (f: "all" | "rated" | "unrated") => ani.shows([status]).filter((r) => ratingFits(r, f) && keeps(server, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r))).length;
   const animeRow = (m: Media, subtitle: string, actions: MenuAction[], key: string, onRate?: () => void) => (
     <ListRow key={key} cover={thumbURL(m)} icon="tv" title={title(m)} subtitle={subtitle} notOnServer={model.reco.ready && !owned(m)}
-      onRate={onRate} onOpen={() => open(m)} onMenu={(e) => menuAt(e, title(m), m.format === "MOVIE", actions)}
+      action={onRate && { label: "Rate", icon: "star", run: onRate }} onOpen={() => open(m)} onMenu={(e) => menuAt(e, title(m), m.format === "MOVIE", actions)}
       badges={<><ScoreBadge score={m.averageScore} /><MatchBadge value={ani.match(m)} /><AniListAgeBubble id={m.id} /></>} />
   );
 
@@ -473,12 +476,12 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
 
 const TURNED_DOWN_SORTS = ["Title", "Type", "Best match", "Average score", "Age rating", "Year"] as const;
 type TurnedDownSort = (typeof TURNED_DOWN_SORTS)[number];
-type TitleType = "anime" | "movie" | "show";
 const TITLE_TYPES: { value: TitleType | "all"; label: string; icon: string }[] = [
-  { value: "all", label: "All", icon: "filter" },
-  { value: "anime", label: "Anime", icon: "sparkles" },
+  { value: "all", label: "All types", icon: "filter" },
   { value: "movie", label: "Movies", icon: "film" },
   { value: "show", label: "TV shows", icon: "tv" },
+  { value: "anime", label: "Anime", icon: "sparkles" },
+  { value: "animeMovie", label: "Anime movies", icon: "film" },
 ];
 const FEATURED_TAGS = new Set(FEATURED.filter((c) => c.kind === "tag").map((c) => c.name));
 
@@ -500,20 +503,20 @@ export function NotForMePage({ back }: { back?: () => void }) {
     ...ani.notForMeTitles.map((m) => ({ t: ani.title(m), media: m as Media | undefined })),
   ].map((r) => ({
     ...r,
-    type: (isAnime(r.t) ? "anime" : isMovie(r.t) ? "movie" : "show") as TitleType,
+    type: titleType(r.t),
     item: !model.reco.ready ? undefined : r.media ? ani.ownedIndex().find(r.media) : c ? model.discovery.ownedItem(c, r.t) : undefined,
     name: r.media ? ani.titleOf(r.media) : r.t.title,
     score: r.media ? r.media.averageScore ?? 0 : r.t.score ? Math.round(r.t.score * 10) : 0,
     age: r.media ? ageLabel(ani.ages.get(r.media.id)) : ageBucket(r.t.ageRating),
     match: r.media ? ani.match(r.media) : null,
-    categories: r.media ? [...(r.media.genres ?? []), ...(r.media.tags ?? []).map((x) => x.name).filter((n) => FEATURED_TAGS.has(n))] : r.t.genres,
+categories: categoriesOf(r.media?.genres ?? r.t.genres, (r.media?.tags ?? []).map((x) => x.name).filter((n) => FEATURED_TAGS.has(n)), type === "all"),
   }));
   type Row = (typeof all)[number];
-  const fits = (r: Row, ty = type) => (ty === "all" || r.type === ty) && (!category || r.categories.includes(category))
+  const fits = (r: Row, ty: TitleType | "all" = type) => (ty === "all" || r.type === ty)
     && textMatches(text, [r.name, r.t.title, r.t.originalTitle, r.media?.title.english, r.media?.title.romaji, r.media?.title.native]);
-  const rows = all.filter((r) => fits(r));
+  const rows = all.filter((r) => fits(r) && (!category || r.categories.includes(category)));
   const by = (f: (r: Row) => number) => rows.sort((x, y) => f(y) - f(x) || byName(x.name, y.name));
-  const order: Record<TitleType, number> = { anime: 3, movie: 2, show: 1 };
+  const order: Record<TitleType, number> = { movie: 4, show: 3, anime: 2, animeMovie: 1 };
   switch (sort) {
     case "Title": rows.sort((x, y) => byName(x.name, y.name)); break;
     case "Type": by((r) => order[r.type]); break;
