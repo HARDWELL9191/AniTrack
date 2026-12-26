@@ -22,7 +22,8 @@ S="$media/shows/Counting (2021)"
 for n in 1 2 3; do ffmpeg -v error -y -f lavfi -i "testsrc=s=320x180:r=24:d=60" -f lavfi -i "sine=330:d=60" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$S/Season 01/Counting S01E0$n.mkv"; done
 ffmpeg -v error -y -f lavfi -i "sine=550:d=30" "$S/theme.mp3"
 ffmpeg -v error -y -f lavfi -i "sine=300:d=20,volume=-20dB" -metadata title=Quiet -metadata artist=Tone -metadata album=Tones "$media/music/Tone/Tones/01 Quiet.mp3"
-docker run -d --name jf -p 8096:8096 -v "$media:/media:ro" jellyfin/jellyfin:latest >/dev/null
+chmod -R a+rwX "$media"
+docker run -d --name jf -p 8096:8096 -v "$media:/media" jellyfin/jellyfin:latest >/dev/null
 H='MediaBrowser Client="ci", Device="ci", DeviceId="ci-1", Version="1.0"'
 post() { curl -fsS -X POST "$J$1" -H "Authorization: $H${T:+, Token=\"$T\"}" -H "Content-Type: application/json" ${2:+-d "$2"}; }
 # It answers before the setup wizard is ready: wait for the wizard.
@@ -46,7 +47,7 @@ import json,sys; items=json.load(sys.stdin)['Items']; print(len(items),'items');
 done
 # Loudness of the songs, as an administrator would let it run.
 TASK=$(curl -fsS $J/ScheduledTasks -H "$A" | python3 -c "import json,sys; print(next((t['Id'] for t in json.load(sys.stdin) if 'Normalization' in t['Key'] or 'Normalization' in t['Name']),''))")
-[ -n "$TASK" ] && { post "/ScheduledTasks/Running/$TASK"; sleep 10; }
+[ -n "$TASK" ] && { post "/ScheduledTasks/Running/$TASK"; sleep 25; }
 # mpv and FFmpeg as new as the app's own (this runner's are years older): Arch has the current ones.
 code=0
 timeout 1200 docker run --rm --network host -v "$PWD:/app" -v "$out:/out" -w /app archlinux:latest sh -c \

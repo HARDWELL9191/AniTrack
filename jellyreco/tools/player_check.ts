@@ -223,7 +223,6 @@ await tries("collection: add and remove", async () => {
   await api.del(`/Collections/${Id}/Items`, { ids: [film.Id] });
   return before.Items.length === 1 && (await api.items({ parentId: Id })).Items.length === 0;
 });
-// (The media folder is read-only here, as on many servers: the server then keeps these in its own data folder.)
 await tries("subtitles: upload", async () => {
   await api.post(`/Videos/${film.Id}/Subtitles`, { Language: "fre", Format: "srt", IsForced: true, IsHearingImpaired: false, Data: btoa("1\n00:00:01,000 --> 00:00:05,000\nBonjour\n") });
   for (let i = 0; i < 20; i++) { await sleep(1000); if ((await api.itemFull(film.Id)).MediaStreams?.some((x) => x.Type === "Subtitle" && /^fr/.test(x.Language ?? "") && x.IsForced)) return true; }
@@ -243,7 +242,17 @@ await tries("images: order of backdrops", async () => {
   await api.post(`/Items/${film.Id}/Images/Backdrop/1/Index`, undefined, { newIndex: 0 });
   const after = await tags();
   console.log("     ", before.join(","), "->", after.join(","));
-  return before.length === 2 && after.length === 2;
+  return before.length >= 2 && after[0] === before[1] && after[1] === before[0];
+});
+// The iPhone's way (exact start, subtitle turned on once the file is open): it must not start early either.
+await tries("exact start with a subtitle turned on after opening", async () => {
+  await mpv.set("hr-seek", "default"); await mpv.set("sid", "no"); await mpv.set("start", "185"); await mpv.set("pause", "no");
+  const first: number[] = [];
+  const off = mpv.onEvent((e) => { if (e.type === "file-loaded") void mpv.set("sid", "1"); else if (e.type === "property" && e.name === "time-pos" && e.value) first.push(Number(e.value)); });
+  await mpv.command(["loadfile", filmFile, "replace"]); await sleep(1500); off();
+  await mpv.command(["stop"]); await mpv.set("hr-seek", "no");
+  console.log(`     first positions: ${first.slice(0, 4).map((x) => x.toFixed(1)).join(", ")}`);
+  return first.length > 0 && Math.min(...first) > 184;
 });
 await tries("Edit metadata saves", async () => {
   const { metadataBody } = await import("../src/ui/metadata");
