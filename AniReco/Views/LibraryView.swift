@@ -50,18 +50,8 @@ struct LibraryView: View {
         case .score: list.sort { $0.scoreValue > $1.scoreValue }
         case .average: list.sort { ($0.media.averageScore ?? 0) > ($1.media.averageScore ?? 0) }
         case .age:
-            // 18+ first, down to PG; shows Kitsu hasn't rated go last. Ties: title.
-            let rank: (ListEntry) -> Int = { e in
-                switch model.ages.rating(for: e.mediaId)?.label {
-                case "18+": return 4
-                case "17+": return 3
-                case "13+": return 2
-                case "PG": return 1
-                default: return 0
-                }
-            }
             list.sort {
-                let a = rank($0), b = rank($1)
+                let a = ageRank($0.mediaId), b = ageRank($1.mediaId)
                 return a != b ? a > b
                     : $0.media.displayTitle(lang).localizedCompare($1.media.displayTitle(lang)) == .orderedAscending
             }
@@ -86,7 +76,32 @@ struct LibraryView: View {
                     .contains { $0.localizedCaseInsensitiveContains(text) }
             }
         }
-        return list.sorted { $0.displayTitle(lang).localizedCompare($1.displayTitle(lang)) == .orderedAscending }
+        return list.map { ($0, notForMeKey($0)) }
+            .sorted { a, b in
+                a.1 != b.1 ? a.1 > b.1 : a.0.displayTitle(lang).localizedCompare(b.0.displayTitle(lang)) == .orderedAscending
+            }
+            .map(\.0)
+    }
+
+    /// What the chosen sorting means for a show that has no list entry (dates and your score: by title).
+    private func notForMeKey(_ m: Media) -> Int {
+        switch sort {
+        case .average: m.averageScore ?? 0
+        case .match: model.matcher.match(for: m) ?? -1
+        case .age: ageRank(m.id)
+        default: 0
+        }
+    }
+
+    /// 18+ first, down to PG; shows Kitsu hasn't rated go last.
+    private func ageRank(_ mediaId: Int) -> Int {
+        switch model.ages.rating(for: mediaId)?.label {
+        case "18+": 4
+        case "17+": 3
+        case "13+": 2
+        case "PG": 1
+        default: 0
+        }
     }
 
     var body: some View {
@@ -143,8 +158,12 @@ struct LibraryView: View {
             .onChange(of: model.entries.count) { _, _ in pickDefaultStatus() }
             // Sorting by age: make sure every show in this list has its rating (saved on the
             // phone for good, so this costs nothing after the first time).
-            .task(id: "\(sort.rawValue)|\(status.rawValue)") {
+            .task(id: "\(sort.rawValue)|\(status.rawValue)|\(showingNotForMe)") {
                 guard sort == .age else { return }
+                if showingNotForMe {
+                    for m in notForMeItems { model.ages.request(m) }
+                    return
+                }
                 for row in model.shows(in: [status]) { model.ages.request(row.entry.media) }
             }
             .toolbar {
