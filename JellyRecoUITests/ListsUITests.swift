@@ -109,10 +109,60 @@ final class ListsUITests: XCTestCase {
         shot(app, "finished-5-settings")
     }
 
+    /// Not for me: by type, with that type's categories; Already seen isn't in it.
+    func testNotForMe() {
+        let app = launch("lists-turned-down")
+        XCTAssertTrue(app.staticTexts["Cats"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["The Mist"].exists, "Already seen isn't Not for me")
+        shot(app, "turned-down-1")
+        app.buttons["Category"].firstMatch.tap()
+        sleep(1)
+        XCTAssertFalse(app.buttons["Reality"].exists, "TV-only categories need the type")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        sleep(1)
+        app.buttons["Type"].firstMatch.tap()
+        sleep(1)
+        shot(app, "turned-down-2-type")
+        app.buttons["TV shows (2)"].firstMatch.tap()
+        sleep(1)
+        XCTAssertFalse(app.staticTexts["Cats"].exists)
+        app.buttons["Category"].firstMatch.tap()
+        sleep(1)
+        XCTAssertTrue(app.buttons["Reality"].waitForExistence(timeout: 3))
+        shot(app, "turned-down-3-category")
+        app.buttons["Reality"].firstMatch.tap()
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["The Bachelor"].exists)
+        XCTAssertFalse(app.staticTexts["Riverdale"].exists)
+    }
+
+    func testAlreadySeenShows() {
+        let app = launch("lists-shows")
+        app.buttons["Lists"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Already seen (1)"].firstMatch.tap()
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["The Mist"].waitForExistence(timeout: 5))
+        shot(app, "shows-already-seen")
+    }
+
+    /// For You's search on live AniList: the lists' rows, and a tap opens the details page.
+    func testForYouSearch() {
+        let app = launch("lists-search")
+        let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Frieren'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        sleep(5)
+        shot(app, "search-1")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Plan to watch' OR label BEGINSWITH 'Completed' OR label BEGINSWITH 'Remove from' OR label BEGINSWITH 'Watching'")).firstMatch.exists)
+        row.tap()
+        sleep(4)
+        shot(app, "search-2-details")
+    }
+
     func testMovieList() {
         let app = launch("lists-movies")
         shot(app, "movie-list")
-        app.buttons["Genre"].firstMatch.tap()
+        app.buttons["Filter"].firstMatch.tap()
         sleep(1)
         shot(app, "movie-list-genre")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()

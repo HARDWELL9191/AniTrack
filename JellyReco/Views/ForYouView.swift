@@ -18,12 +18,19 @@ struct ForYouView: View {
     @State private var showAllCategories = false
     /// Pull to refresh started a rebuild that's still running (shown on the page, not by the spinner).
     @State private var refreshing = false
+    /// The search at the top: titles to plan, in the library picked in the dropdown.
+    @State private var search = ""
 
     private var discovery: DiscoveryEngine { model.discovery }
     private var anilist: AniListService { model.anilist }
     private var sourceId: String { model.reco.currentSourceId }
     /// Set when the chosen library is Anime or Anime Movies: For You runs on AniList.
     private var aniLibrary: AniListLibrary? { AniListLibrary(libraryName: model.reco.source(sourceId)?.name) }
+
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var searchScope: ForYouSearch.Scope { .init(library: aniLibrary, collectionType: model.reco.source(sourceId)?.collectionType) }
+    /// AniList logged in (Anime), or a TMDB key: until then the page asks for it.
+    private var canSearch: Bool { aniLibrary != nil ? anilist.isLoggedIn : discovery.hasKey }
 
     /// The bookmark opens the list for this library: Anime lists, Movie list or TV Show list
     /// (a mixed library or All asks which).
@@ -56,8 +63,12 @@ struct ForYouView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     filterBar
-                    refreshingNote
-                    content
+                    if canSearch, !query.isEmpty {
+                        ForYouSearch(query: query, scope: searchScope)
+                    } else {
+                        refreshingNote
+                        content
+                    }
                 }
                 .animation(.easeInOut, value: refreshing)
                 .padding(.top, 4)
@@ -65,6 +76,8 @@ struct ForYouView: View {
             }
             .navigationTitle("For You")
             .toolbarTitleDisplayMode(.inlineLarge)
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: searchScope.prompt)
+            .autocorrectionDisabled()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { listsButton }
             }
@@ -75,7 +88,7 @@ struct ForYouView: View {
                 // refresh spinner is up, taps miss what you aim at (Apple bug FB20997826), and a
                 // rebuild can take minutes when AniList rate-limits (each 429 waits up to 65 s).
                 // "Refreshing your picks…" shows on the page instead.
-                guard !refreshing else { return }
+                guard !refreshing, query.isEmpty else { return }
                 refreshing = true
                 let library = aniLibrary, category = aniCategory, source = sourceId
                 Task {

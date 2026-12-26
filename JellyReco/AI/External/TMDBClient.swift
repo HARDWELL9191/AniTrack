@@ -240,6 +240,13 @@ actor TMDBClient {
         return list?.first?["id"] as? Int
     }
 
+    /// Titles by name, as TMDB ranks them (For You's search).
+    func titles(named query: String, tv: Bool) async throws -> [ExternalTitle] {
+        try await loadGenres()
+        let data = try await get("/search/\(tv ? "tv" : "movie")", ["query": query, "include_adult": "false"])
+        return try JSONDecoder().decode(Page.self, from: data).results.map { convert($0, tv: tv) }
+    }
+
     /// Best TMDB match for a title and year.
     func search(title: String, year: Int?, tv: Bool) async -> Int? {
         var q = ["query": title, "include_adult": "false"]

@@ -166,6 +166,10 @@ final class AniListService {
         listLoadedOnce = true
         entries = list
     }
+    func injectNotForMeForTesting(_ list: [Media]) {
+        dismissed = Set(list.map(\.id))
+        notForMeMedia = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    }
     func injectFinishedForTesting(_ shows: [FinishedShow]) { finished = shows }
     #endif
 
@@ -1184,9 +1188,16 @@ final class AniListService {
         return try? await client.run(Queries.mediaByIds, variables: ["ids": [id], "perPage": 1], as: PageData.self).page.media.first
     }
 
+    /// Anime by name (For You's search). `movies`: only movies, or only shows; nil: both.
+    func search(_ query: String, movies: Bool?) async throws -> [Media] {
+        let vars: [String: Any] = ["page": 1, "perPage": 30, "search": query, "sort": ["SEARCH_MATCH"], "isAdult": false]
+        return try await client.run(Queries.browse, variables: vars, as: PageData.self).page.media
+            .filter { $0.format != "MUSIC" && (movies == nil || $0.isMovie == movies!) }
+    }
+
     /// Best AniList match for a TMDB anime (moving old My List / Not for me entries over).
-    /// nil: AniList doesn't know it; throws when AniList couldn't be asked.
-    func find(_ t: ExternalTitle) async throws -> Media? {
+    /// nil: AniList doesn't know it; throws when AniList couldn't be asked. `exact`: only by the same name.
+    func find(_ t: ExternalTitle, exact onlyExact: Bool = false) async throws -> Media? {
         let vars: [String: Any] = ["page": 1, "perPage": 10, "search": t.title, "sort": ["SEARCH_MATCH"]]
         let data = try await client.run(Queries.browse, variables: vars, as: PageData.self)
         let key = TitleKey.make(t.title)
@@ -1200,7 +1211,7 @@ final class AniListService {
         if let exact = candidates.first(where: { m in
             yearOK(m) && m.allTitles.contains { let k = TitleKey.make($0); return k == key || k == original }
         }) { return exact }
-        return candidates.first(where: yearOK)
+        return onlyExact ? nil : candidates.first(where: yearOK)
     }
 }
 

@@ -2,6 +2,9 @@
 • Finished an anime on your server? It goes to Completed on AniList by itself and you can rate it right away, also when it wasn't on your AniList yet (Settings has a switch).
 • Anime lists: the star at the top rates everything you've finished in one go, and Completed can show only rated or not rated anime.
 • For You: anime picks now also learn from what you watched on your server and what you plan to watch.
+• For You has a search: find any anime, movie or show and plan it right away.
+• Not for me can be sorted and filtered by type (movies, TV shows, anime, anime movies) and category.
+• Titles you mark Already seen are no longer under Not for me: anime go to Completed on AniList, movies and shows to their own list.
 • Animations run at your iPhone's full refresh rate (up to 120 Hz).
 • The screen can turn off while a video is paused.
 • Newer video player, and safer connections to servers that use HTTPS.

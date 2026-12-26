@@ -315,6 +315,13 @@ private struct ListsScreensHost: View {
                         }
                 case "lists-settings": NavigationStack { Form { AniListSettingsSection() } }
                 case "lists-movies": NavigationStack { TitleListView(kind: .movies) }
+                case "lists-shows": NavigationStack { TitleListView(kind: .shows) }
+                case "lists-turned-down": NavigationStack { NotForMeView() }
+                case "lists-search":
+                    NavigationStack {
+                        ScrollView { ForYouSearch(query: "Frieren", scope: .init(library: .shows, collectionType: nil)) }
+                            .navigationTitle("For You")
+                    }
                 case "lists-detail":
                     // The details sheet for an anime from your lists (its wide AniList banner must not widen the sheet).
                     Button("Open details") { shownDetail = longTitle }
@@ -384,6 +391,17 @@ private struct ListsScreensHost: View {
                                                 imdbId: nil, tvdbId: nil, status: nil, ageRating: i % 2 == 0 ? "R" : "PG-13",
                                                 ageRatingCountry: "US", format: nil))
         })
+        func outside(_ id: Int, _ name: String, _ year: Int, _ genres: [String], movie: Bool, _ score: Double) -> ExternalTitle {
+            ExternalTitle(source: movie ? .tmdbMovie : .tmdbTV, sourceId: id, title: name, originalTitle: nil, originalLanguage: "en", year: year,
+                          overview: "", genres: genres, posterURL: nil, backdropURL: nil, score: score, voteCount: 900, popularity: 9,
+                          episodes: nil, seasons: movie ? nil : 2, runtime: movie ? 104 : nil, imdbId: nil, tvdbId: nil, status: nil,
+                          ageRating: movie ? "PG-13" : "TV-MA", ageRatingCountry: "US", format: nil)
+        }
+        model.injectTurnedDownForTesting(
+            notForMe: [outside(21, "Cats", 2019, ["Comedy", "Music"], movie: true, 4.2), outside(22, "Riverdale", 2017, ["Mystery", "Drama"], movie: false, 8.4),
+                       outside(23, "The Bachelor", 2002, ["Reality"], movie: false, 3.4)],
+            seen: [outside(24, "The Mist", 2017, ["Drama", "Mystery"], movie: false, 6.6), outside(25, "Interstellar", 2014, ["Science Fiction"], movie: true, 8.5)])
+        model.anilist.injectNotForMeForTesting(Array(media.suffix(6)))
         #endif
         if mode == "lists-detail" {
             let found = try? await client.run(Queries.browse, variables: ["page": 1, "perPage": 5, "search": "S Rank ni Natteta"], as: PageData.self)

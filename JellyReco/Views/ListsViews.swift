@@ -191,7 +191,7 @@ enum RatedFilter: Int, CaseIterable, Identifiable {
 }
 
 /// Age labels ordered from 18+ down to PG; titles without one last.
-private func ageRank(_ label: String?) -> Int {
+func ageRank(_ label: String?) -> Int {
     switch label {
     case "18+": 4
     case "17+": 3
@@ -202,7 +202,7 @@ private func ageRank(_ label: String?) -> Int {
 }
 
 /// Keeps the server's library index fresh for a list (rebuilt only when the library changed).
-private struct ServerIndexLoader: ViewModifier {
+struct ServerIndexLoader: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var index: ServerTitleIndex
     @State private var revision = -1
@@ -658,8 +658,31 @@ struct ServerItemRow: View {
     }
 }
 
-/// My List's movies or TV shows (everything but anime, which lives on AniList): "On your server"
-/// on the left, a genre dropdown on the right, sorting in the top right.
+/// "Any category", then the genres (and tags) the list's titles have.
+struct CategoryMenuItems: View {
+    let genres: [String]
+    var tags: [String] = []
+    @Binding var selected: String?
+
+    var body: some View {
+        Section {
+            Button { selected = nil } label: {
+                if selected == nil { Label("Any category", systemImage: "checkmark") } else { Text("Any category") }
+            }
+        }
+        if !genres.isEmpty { Section("Genres") { ForEach(genres, id: \.self, content: item) } }
+        if !tags.isEmpty { Section("Tags") { ForEach(tags, id: \.self, content: item) } }
+    }
+
+    private func item(_ name: String) -> some View {
+        Button { selected = name } label: {
+            if selected == name { Label(name, systemImage: "checkmark") } else { Text(name) }
+        }
+    }
+}
+
+/// My List's movies or TV shows, and those you marked Already seen (everything but anime, which
+/// lives on AniList), with the same controls as Anime lists.
 struct TitleListView: View {
     enum Kind: Hashable {
         case movies, shows
@@ -683,6 +706,8 @@ struct TitleListView: View {
 
     @State private var server: ServerFilter = .all
     @State private var genre: String?
+    /// Already seen instead of My List (the dropdown on the right).
+    @State private var seen = false
     @State private var sort: Sort = .added
     @State private var text = ""
     @State private var index = ServerTitleIndex()
@@ -709,8 +734,20 @@ struct TitleListView: View {
         return AniListLibrary(libraryName: model.libraries.first { $0.id == lib }?.name) != nil
     }
 
+    private var all: [Row] { seen ? seenRows : listed }
+
+    /// Titles you marked Already seen: newest first, as they're saved.
+    private var seenRows: [Row] {
+        let titles = model.externalSeen.filter { !$0.isAniList && $0.isMovie == (kind == .movies) }
+        return titles.enumerated().map { i, t in
+            var entry = MyListEntry(external: t)
+            entry.addedAt = Date(timeIntervalSince1970: Double(titles.count - i))
+            return Row(entry: entry, item: index.item(for: t), external: t)
+        }
+    }
+
     /// This kind's titles on My List (anime libraries and AniList picks go to Anime lists).
-    private var all: [Row] {
+    private var listed: [Row] {
         model.myList.compactMap { entry -> Row? in
             if let id = entry.serverId {
                 guard let item = serverItem(id), !isAnimeLibrary(id) else { return nil }
@@ -728,14 +765,20 @@ struct TitleListView: View {
         Array(Set(all.flatMap(\.genres))).sorted { $0.localizedCompare($1) == .orderedAscending }
     }
 
+    private func match(_ r: Row) -> Int? {
+        if let item = r.item { return model.reco.match(for: item) }
+        return r.external.flatMap { model.discovery.match(for: $0) }
+    }
+
+    private func fits(_ r: Row, text t: String) -> Bool {
+        (genre.map { r.genres.contains($0) } ?? true)
+            && (t.isEmpty || [r.name, r.item?.originalTitle, r.external?.originalTitle].compactMap { $0 }
+                .contains { $0.localizedCaseInsensitiveContains(t) })
+    }
+
     private var rows: [Row] {
         let t = text.trimmingCharacters(in: .whitespaces)
-        var list = all.filter { r in
-            server.keeps(onServer: onServer(r))
-                && (genre.map { r.genres.contains($0) } ?? true)
-                && (t.isEmpty || [r.name, r.item?.originalTitle, r.external?.originalTitle].compactMap { $0 }
-                    .contains { $0.localizedCaseInsensitiveContains(t) })
-        }
+        var list = all.filter { server.keeps(onServer: onServer($0)) && fits($0, text: t) }
         let byName: (Row, Row) -> Bool = { $0.name.localizedCompare($1.name) == .orderedAscending }
         switch sort {
         case .added: list.sort { $0.entry.addedAt > $1.entry.addedAt }
@@ -744,7 +787,7 @@ struct TitleListView: View {
         case .year: list.sort { ($0.year ?? 0) != ($1.year ?? 0) ? ($0.year ?? 0) > ($1.year ?? 0) : byName($0, $1) }
         case .age: list.sort { ageRank($0.age) != ageRank($1.age) ? ageRank($0.age) > ageRank($1.age) : byName($0, $1) }
         case .match:
-            let keys = Dictionary(list.map { ($0.id, $0.item.flatMap { model.reco.match(for: $0) } ?? -1) }, uniquingKeysWith: { a, _ in a })
+            let keys = Dictionary(list.map { ($0.id, match($0) ?? -1) }, uniquingKeysWith: { a, _ in a })
             list.sort { (keys[$0.id] ?? -1) != (keys[$1.id] ?? -1) ? (keys[$0.id] ?? -1) > (keys[$1.id] ?? -1) : byName($0, $1) }
         }
         return list
@@ -759,9 +802,9 @@ struct TitleListView: View {
 
             let shown = rows
             if shown.isEmpty {
-                Text(model.myList.isEmpty || all.isEmpty
-                     ? "No \(kind.noun) on My List yet. Add them with \"Add to My List\" on a title's page, on For You picks, or by long-pressing a poster."
-                     : "No matches.")
+                Text(!all.isEmpty ? "No matches."
+                     : seen ? "Nothing here. \(kind == .movies ? "Movies" : "Shows") you mark \"Already seen\" appear here."
+                     : "No \(kind.noun) on My List yet. Add them with \"Add to My List\" on a title's page, on For You picks, or by long-pressing a poster.")
                     .foregroundStyle(.secondary)
             }
             ForEach(shown) { row($0) }
@@ -788,41 +831,42 @@ struct TitleListView: View {
         .sheet(item: $detail) { ExternalDetailSheet(title: $0) }
     }
 
+    /// The same controls as Anime lists: Filter (on your server, category) and the lists.
     private var controls: some View {
         let list = all
-        func count(_ f: ServerFilter) -> Int { list.filter { f.keeps(onServer: onServer($0)) }.count }
+        let query = text.trimmingCharacters(in: .whitespaces)
+        func count(_ f: ServerFilter) -> Int { list.filter { f.keeps(onServer: onServer($0)) && fits($0, text: query) }.count }
+        let label = [server == .all ? nil : server.shortLabel, genre].compactMap { $0 }.joined(separator: " · ")
         return HStack {
             Menu {
-                ForEach(ServerFilter.allCases) { f in
-                    Button { server = f } label: {
-                        Label("\(f.label) (\(count(f)))", systemImage: server == f ? "checkmark" : f.symbol)
-                    }
-                }
-            } label: {
-                DropdownLabel(text: server.shortLabel, symbol: server.symbol, count: count(server))
-            }
-            .menuStyle(.button)
-            .buttonStyle(.glass)
-            .accessibilityLabel("On your server")
-            Spacer(minLength: 8)
-            Menu {
-                Button { genre = nil } label: {
-                    if genre == nil { Label("Any genre", systemImage: "checkmark") } else { Text("Any genre") }
-                }
-                if !genres.isEmpty {
-                    Divider()
-                    ForEach(genres, id: \.self) { g in
-                        Button { genre = g } label: {
-                            if genre == g { Label(g, systemImage: "checkmark") } else { Text(g) }
+                Section("Show") {
+                    ForEach(ServerFilter.allCases) { f in
+                        Button { server = f } label: {
+                            Label("\(f.label) (\(count(f)))", systemImage: server == f ? "checkmark" : f.symbol)
                         }
                     }
                 }
+                CategoryMenuItems(genres: genres, selected: $genre)
             } label: {
-                DropdownLabel(text: genre ?? "Any genre", symbol: "line.3.horizontal.decrease")
+                DropdownLabel(text: label.isEmpty ? "All" : label, symbol: "line.3.horizontal.decrease", count: count(server))
             }
             .menuStyle(.button)
             .buttonStyle(.glass)
-            .accessibilityLabel("Genre")
+            .accessibilityLabel("Filter")
+            Spacer(minLength: 8)
+            Menu {
+                Button { seen = false; genre = nil } label: {
+                    Label("My List (\(listed.count))", systemImage: seen ? "bookmark" : "checkmark")
+                }
+                Button { seen = true; genre = nil } label: {
+                    Label("Already seen (\(seenRows.count))", systemImage: seen ? "checkmark" : "eye")
+                }
+            } label: {
+                DropdownLabel(text: seen ? "Already seen" : "My List", symbol: seen ? "eye" : "bookmark", count: list.count)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.glass)
+            .accessibilityLabel("Lists")
         }
     }
 
@@ -836,26 +880,38 @@ struct TitleListView: View {
                     ListRow(imageURL: ext.posterURL, title: ext.title, subtitle: ext.metaLine,
                             placeholder: ext.isMovie ? "film" : "tv", notOnServer: true) {
                         ListScoreBadge(score: r.score)
-                        if let age = ext.ageLabel { GlassLabel(text: age) }
+                        ListMatchBadge(value: model.discovery.match(for: ext))
+                        ExternalAgeBubble(title: ext)
                     }
                 }
             }
         }
         .buttonStyle(ListRowPressStyle())
         .contextMenu {
-            if let ext = r.external, r.item == nil {
+            if seen, let ext = r.external {
+                Button("Details", systemImage: "info.circle") { detail = ext }
+                Button("Undo Already seen", systemImage: "arrow.uturn.backward") { Task { await model.unmarkSeen(ext) } }
+                Button("Add to My List", systemImage: "bookmark") { Task { await model.toggleMyList(ext) } }
+            } else if let ext = r.external, r.item == nil {
                 Button("Details", systemImage: "info.circle") { detail = ext }
                 Button("Already seen", systemImage: "eye") { Task { await model.markSeenElsewhere(ext) } }
                 Button("Not for me", systemImage: "hand.thumbsdown") { Task { await model.markExternalNotForMe(ext) } }
             }
-            Button("Remove from My List", systemImage: "bookmark.slash", role: .destructive) {
-                Task { await model.removeFromMyList(r.entry) }
+            if !seen {
+                Button("Remove from My List", systemImage: "bookmark.slash", role: .destructive) {
+                    Task { await model.removeFromMyList(r.entry) }
+                }
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                Task { await model.removeFromMyList(r.entry) }
-            } label: { Label("Remove", systemImage: "trash") }
+            if seen, let ext = r.external {
+                Button { Task { await model.unmarkSeen(ext) } } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                    .tint(.blue)
+            } else {
+                Button(role: .destructive) {
+                    Task { await model.removeFromMyList(r.entry) }
+                } label: { Label("Remove", systemImage: "trash") }
+            }
         }
     }
 
