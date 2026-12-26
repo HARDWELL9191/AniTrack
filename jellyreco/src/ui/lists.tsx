@@ -249,9 +249,10 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   if (status === "PLANNING" && server !== "outside" && !category)
     rows.push(...serverAnime.filter((x) => textMatches(text, [x.item.Name, x.item.OriginalTitle])).map((x) => ({ kind: "server" as const, ...x })));
   // "Age rating" needs Kitsu's ratings for the whole list.
-  useEffect(() => { if (sort === "Age rating") for (const r of ani.shows([status])) ani.requestAge(r.entry.mediaId, r.entry.media.idMal); }, [sort, status, ani.entries]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (sort === "Age rating") if (notForMe) for (const m of ani.notForMeTitles) ani.requestAge(m.id, m.idMal); else for (const r of ani.shows([status])) ani.requestAge(r.entry.mediaId, r.entry.media.idMal); }, [sort, status, notForMe, ani.entries]); // eslint-disable-line react-hooks/exhaustive-deps
   const outRows = ani.notForMeTitles.filter((m) => keeps(server, !!owned(m)) && (!category || categoryMatches(category, m)) && textMatches(text, [m.title.english, m.title.romaji, m.title.native]))
-    .sort((a, b) => byName(title(a), title(b)));
+    .map((m) => [m, sort === "Average score" ? m.averageScore ?? 0 : sort === "Best match" ? ani.match(m) ?? -1 : sort === "Age rating" ? ageRank(ageLabel(ani.ages.get(m.id))) : 0] as const)
+    .sort((a, b) => b[1] - a[1] || byName(title(a[0]), title(b[0]))).map(([m]) => m);
 
   const open = (m: Media) => { const o = owned(m); if (o) navigate(routeFor(o)); else ui.openSheet({ kind: "tmdb", item: ani.title(m) }); };
   const completed = async (m: Media) => {
