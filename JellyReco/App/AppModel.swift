@@ -150,7 +150,8 @@ final class AppModel {
             // Server unreachable: try the other saved addresses (LAN ↔ remote), once, before giving
             // up. Only for network errors: a server that answers with an error (500, bad data) at
             // every address would otherwise be switched back and forth forever.
-            guard !triedOtherAddresses, error is URLError, client === self.client else { return }
+            let network: Bool = if case JellyfinError.certificate = error { true } else { error is URLError }
+            guard !triedOtherAddresses, network, client === self.client else { return }
             if await switchToReachableAddress() { await performRefresh(triedOtherAddresses: true) }
         }
     }
