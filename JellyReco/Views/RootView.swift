@@ -8,7 +8,7 @@ struct RootView: View {
     @State private var showRateFinished = false
     /// Finished on the server, still open on your AniList lists.
     private var waitingToRate: Int {
-        model.anilist.toRate.filter { model.anilist.isListed($0) && !model.anilist.openSeasons($0).isEmpty }.count
+        model.anilist.toRate.filter { !model.anilist.openSeasons($0).isEmpty }.count
     }
 
     var body: some View {
@@ -71,7 +71,7 @@ struct RootView: View {
         // What you finished before that: offered once per account.
         .task(id: "\(waitingToRate)|\(model.playback == nil)") {
             guard waitingToRate > 0, model.playback == nil, let me = model.anilist.viewer?.id, let user = model.client?.userId else { return }
-            let key = "rate-finished-shown|\(user)|\(me)"
+            let key = "rate-finished-asked|\(user)|\(me)"
             guard !UserDefaults.standard.bool(forKey: key) else { return }
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled, model.playback == nil, model.anilist.ratePrompt == nil else { return }

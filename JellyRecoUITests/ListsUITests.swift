@@ -100,7 +100,7 @@ final class ListsUITests: XCTestCase {
         app.buttons["8"].firstMatch.tap()
         sleep(1)
         shot(app, "finished-4-rate-all")
-        XCTAssertTrue(app.buttons["Mark 2 Completed"].exists, "The two planned ones are included, the one not on AniList isn't")
+        XCTAssertTrue(app.buttons["Mark 3 Completed"].exists, "The two planned ones and the one that isn't on AniList are included")
     }
 
     func testFinishedSetting() {
