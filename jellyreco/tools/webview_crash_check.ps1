@@ -82,7 +82,9 @@ function Get-WebView([string]$type) {
   $all | Where-Object { $_.ParentProcessId -eq $browser.ProcessId -and $_.CommandLine -match "--type=$type" }
 }
 function Stop-WebView([string]$type) {
-  $targets = @(Get-WebView $type)
+  # (Right after a restart the old app may still be closing: look again for a moment.)
+  $targets = @(); $end = (Get-Date).AddSeconds(20)
+  while ((Get-Date) -lt $end) { $targets = @(Get-WebView $type); if ($targets.Count) { break }; Wait-Seconds 0.3 }
   if ($targets.Count -eq 0) { Fail "No WebView2 $type process found" }
   $targets | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
