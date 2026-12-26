@@ -150,9 +150,9 @@ export function MatchBubble({ value }: { value: number }) {
   return <span className="bubble bubble-match">{value}%</span>;
 }
 
-/** A cover card. Every anime, show and movie has its age rating and match, as on the iPhone: on
- *  posters the age (and favorite heart) top left, watched / unwatched count top right, match bottom
- *  left; on landscape stills (Continue watching, Next up) age and match top left. `nowOnServer` adds My
+/** A cover card. Bubbles as on the iPhone: on every anime, show and movie
+ *  poster the age (and favorite heart) top left, watched / unwatched count top right, match bottom
+ *  left; on landscape stills (Continue watching, Next up) only the match, top left. `nowOnServer` adds My
  *  List's green cloud (a pick you've since added to the server) bottom right. */
 export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = true, context, playlistId, match: given, nowOnServer }: {
   item: Item; width?: number; shape?: Shape; onClick?: () => void; subtitle?: string | null; showPlay?: boolean;
@@ -175,7 +175,7 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
         <Cover url={cardImage(api, item, s, w)} width={w} height={h} radius={s === "square" && (item.Type === "Person" || item.Type === "MusicArtist") ? w / 2 : 12} icon={typeIcon[item.Type]} style={blur ? { filter: "blur(10px)" } : undefined} />
         <WatchedBadge item={item} />
         {s === "landscape"
-          ? (match !== undefined || ageBucket(rating)) && <div className="card-badges"><AgeBubble rating={rating} />{match !== undefined && <MatchBubble value={match} />}</div>
+          ? match !== undefined && <div className="card-badges"><MatchBubble value={match} /></div>
           : (ageBucket(rating) || (item.UserData?.IsFavorite)) && (
             <div className="card-badges">
               <AgeBubble rating={rating} />

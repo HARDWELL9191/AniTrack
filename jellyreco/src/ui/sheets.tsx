@@ -100,12 +100,12 @@ function TmdbSheet({ item, close }: { item: ExternalTitle; close: () => void }) 
   const openUrl = async (url: string) => { const { openUrl: o } = await import("@tauri-apps/plugin-opener"); await o(url); };
   const meta = [metaLine(t), t.episodes && !isMovie(t) && !anilist ? `${t.episodes} episodes` : null, t.status].filter(Boolean).join(" · ");
   return (
-    <Modal title={t.title} onClose={close} width={900}>
+    <Modal title={t.title} onClose={close} width={960}>
       <div className="tmdb-sheet">
         {t.backdropURL && <div className="tmdb-banner" style={{ backgroundImage: `url("${resized(t.backdropURL, "w1280")}")` }} />}
         <div className="tmdb-top">
           <div className="tmdb-cover">
-          <Cover url={resized(t.posterURL, "w500")} width={200} height={300} radius={16} icon={isMovie(t) ? "film" : "tv"} />
+          <Cover url={resized(t.posterURL, "w500")} width={240} height={360} radius={16} icon={isMovie(t) ? "film" : "tv"} />
           <div className="card-badges"><ExternalAgeBubble t={t} />{match != null && <MatchBubble value={match} />}</div>
           </div>
           <div className="tmdb-text">

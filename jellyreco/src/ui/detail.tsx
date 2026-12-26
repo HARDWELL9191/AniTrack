@@ -81,7 +81,7 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
     <div className="detail">
       <div className="detail-banner" style={back ? { backgroundImage: `url("${back}")` } : undefined} />
       <div className="detail-top">
-        <div className="detail-cover">
+        <div className={`detail-cover ${["Episode", "TvChannel", "Video", "Photo", "MusicAlbum", "Audio", "MusicArtist", "Playlist"].includes(item.Type) ? "" : "poster"}`}>
           <Cover url={cardImage(api, item, ["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? "landscape" : ["MusicAlbum", "Audio", "MusicArtist", "Playlist"].includes(item.Type) ? "square" : "poster", 300)}
             width={["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? 360 : 240} height={["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? 202 : ["MusicAlbum", "Audio", "MusicArtist", "Playlist"].includes(item.Type) ? 240 : 360} radius={16} />
           <div className="card-badges"><AgeBubble rating={model.reco.rating(item)} />{match !== null && <MatchBubble value={match} />}</div>
