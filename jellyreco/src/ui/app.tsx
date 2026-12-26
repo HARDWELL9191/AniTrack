@@ -103,6 +103,9 @@ export function App() {
     }
   }, [watching, ani.finishedPrompt, account, waiting, model.signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A theme video (Settings → Display) plays behind the page: the page turns see-through.
+  useEffect(() => { document.documentElement.classList.toggle("theme-video", player.themeVideo && !player.active); }, [player.themeVideo, player.active]);
+
   if (!model.didBootstrap) return <div className="boot"><Spinner /></div>;
   // A video file opened with the app plays even before signing in.
   if (!model.signedIn) return (<>{!player.active && <WelcomePage />}{player.active && <Guard><PlayerOverlay /></Guard>}<ErrorAlert /><Toasts /></>);

@@ -45,11 +45,12 @@ export function shapeFor(item: Item): Shape {
 export const aspectFor = (s: Shape) => (s === "landscape" ? "16 / 9" : s === "square" ? "1 / 1" : "2 / 3");
 
 /** The best image for a card of this shape (falls back to the series/album/parent images). */
-export function cardImage(api: Jellyfin, item: Item, shape: Shape, width: number): string | undefined {
+export function cardImage(api: Jellyfin, item: Item, shape: Shape, width: number, showArt = false): string | undefined {
   const w = Math.round(width * Math.min(window.devicePixelRatio || 1, 2));
   const tags = item.ImageTags ?? {};
   if (shape === "landscape") {
-    if (item.Type === "Episode" && tags.Primary) return api.image(item.Id, "Primary", { tag: tags.Primary, maxWidth: w });
+    // The show's picture instead of the episode's own (Settings → Home), when it has one.
+    if (item.Type === "Episode" && tags.Primary && !(showArt && (item.ParentThumbImageTag || item.ParentBackdropImageTags?.length))) return api.image(item.Id, "Primary", { tag: tags.Primary, maxWidth: w });
     if (tags.Thumb) return api.image(item.Id, "Thumb", { tag: tags.Thumb, maxWidth: w });
     if (item.ParentThumbItemId && item.ParentThumbImageTag) return api.image(item.ParentThumbItemId, "Thumb", { tag: item.ParentThumbImageTag, maxWidth: w });
     if (item.BackdropImageTags?.length) return api.image(item.Id, "Backdrop", { tag: item.BackdropImageTags[0], maxWidth: w });
@@ -154,9 +155,11 @@ export function MatchBubble({ value }: { value: number }) {
  *  poster the age (and favorite heart) top left, watched / unwatched count top right, match bottom
  *  left; on landscape stills (Continue watching, Next up) only the match, top left. `nowOnServer` adds My
  *  List's green cloud (a pick you've since added to the server) bottom right. */
-export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = true, context, playlistId, match: given, nowOnServer }: {
+export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = true, context, playlistId, match: given, nowOnServer, showArt }: {
   item: Item; width?: number; shape?: Shape; onClick?: () => void; subtitle?: string | null; showPlay?: boolean;
   context?: "resume" | "playlist" | "queue"; playlistId?: string; match?: number; nowOnServer?: boolean;
+  /** An episode's wide picture: the show's instead of its own. */
+  showArt?: boolean;
 }) {
   const model = useModel();
   const navigate = useNavigate();
@@ -172,7 +175,7 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
   return (
     <div className={`card ${s === "landscape" ? "wide" : ""}`} style={{ width: w, ["--ar" as string]: aspectFor(s) }} onContextMenu={onMenu}>
       <button className="card-cover" onClick={onClick ?? (() => navigate(routeFor(item)))} title={itemTitle(item)} aria-label={itemTitle(item)}>
-        <Cover url={cardImage(api, item, s, w)} width={w} height={h} radius={s === "square" && (item.Type === "Person" || item.Type === "MusicArtist") ? w / 2 : 12} icon={typeIcon[item.Type]} style={blur ? { filter: "blur(10px)" } : undefined} />
+        <Cover url={cardImage(api, item, s, w, showArt)} width={w} height={h} radius={s === "square" && (item.Type === "Person" || item.Type === "MusicArtist") ? w / 2 : 12} icon={typeIcon[item.Type]} style={blur ? { filter: "blur(10px)" } : undefined} />
         <WatchedBadge item={item} />
         {s === "landscape"
           ? match !== undefined && <div className="card-badges"><MatchBubble value={match} /></div>
@@ -200,7 +203,7 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
 }
 
 export function isPlayable(item: Item): boolean {
-  if (item.Type === "Person" || item.Type === "Genre" || item.Type === "Studio" || item.Type === "MusicGenre" || item.Type === "Book") return false;
+  if (item.Type === "Person" || item.Type === "Genre" || item.Type === "Studio" || item.Type === "MusicGenre" || item.Type === "Book" || item.Type === "Photo" || item.Type === "PhotoAlbum") return false;
   if (item.Type === "CollectionFolder" || item.Type === "UserView") return false;
   if (item.Type === "Program" || item.Type === "TvProgram" || item.Type === "LiveTvProgram") return !!item.ChannelId;
   return true;

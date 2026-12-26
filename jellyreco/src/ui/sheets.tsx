@@ -14,6 +14,7 @@ import { type ExternalTitle, isAniList, isMovie, metaLine, resized, siteName, ti
 import { ExternalAgeBubble, SimilarCard, titleAction, useTitleBubbles, WhyText } from "./foryou";
 import { MatchBadge, ScoreBadge } from "./lists";
 import { EditMetadata } from "./metadata";
+import { Slideshow } from "./slideshow";
 import { Icon } from "./icons";
 import { type Sheet, ui, useModel, useUI } from "./state";
 
@@ -44,6 +45,7 @@ function SheetView({ sheet }: { sheet: Sheet }) {
     case "versions": return <Modal title="Choose a version" onClose={close} width={460}><div className="rows">{(sheet.item.MediaSources ?? []).map((m) => <button key={m.Id} className="row" onClick={() => { close(); sheet.onPick(m.Id!); }}><Icon name="film" size={18} /><div className="row-text"><div className="row-title">{m.Name}</div><div className="row-sub">{m.Container} · {bytes(m.Size)} · {bitrate(m.Bitrate)}</div></div></button>)}</div></Modal>;
     case "confirm": return <Confirm sheet={sheet} close={close} />;
     case "prompt": return <Prompt sheet={sheet} close={close} />;
+    case "slideshow": return <Slideshow photos={sheet.photos} start={sheet.start} close={close} />;
     case "tmdb": return <TmdbSheet key={titleId(sheet.item)} item={sheet.item} close={close} />;
     case "anilistRate": return <AniListRate key={sheet.media.id} media={sheet.media} finished={sheet.finished} close={close} />;
     case "rateFinished": return <RateFinished close={close} />;

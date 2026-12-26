@@ -68,6 +68,7 @@ export type Sheet =
   | { kind: "tmdb"; item: ExternalTitle }
   | { kind: "anilistRate"; media: Media; finished?: boolean }
   | { kind: "rateFinished" }
+  | { kind: "slideshow"; photos: Item[]; start: number }
   | { kind: "confirm"; title: string; text: string; danger?: boolean; confirmLabel?: string; run: () => void | Promise<void> }
   | { kind: "prompt"; title: string; label: string; initial?: string; confirmLabel?: string; run: (value: string) => void | Promise<void> };
 

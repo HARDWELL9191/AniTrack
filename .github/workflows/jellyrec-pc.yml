@@ -67,6 +67,33 @@ jobs:
       - name: Skip databases (TheIntroDB, IntroDB)
         run: node tools/skipdb_check.ts
 
+  # The app's own player code against a real Jellyfin server and a real mpv: resume, seeking, tracks and
+  # subtitles, as stored and converted.
+  player-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: jellyreco
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: mpv and ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mpv ffmpeg > /dev/null
+      - name: Player against a real server
+        run: |
+          npm ci --no-audit --no-fund
+          npx vite build --ssr tools/player_check.ts --outDir "$RUNNER_TEMP/pc/check"
+          tools/player_check.sh "$RUNNER_TEMP/pc"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: JellyReco-player-check
+          path: ${{ runner.temp }}/pc/log
+          retention-days: 7
+
   windows:
     # Each installer is built and checked natively on its own architecture: Windows 11 on Arm
     # (Snapdragon-class) for ARM64, Windows Server 2025 for x64. The app, libmpv and the checks all
@@ -439,7 +466,7 @@ jobs:
 
   # All builds passed: one release with all three files, so the platforms never drift apart.
   publish:
-    needs: [sync-check, windows, linux]
+    needs: [sync-check, player-check, windows, linux]
     if: github.ref == 'refs/heads/jellyreco'
     runs-on: ubuntu-24.04
     steps:

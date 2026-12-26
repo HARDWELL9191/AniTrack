@@ -93,6 +93,16 @@ export interface Settings {
   showRatings: boolean;
   hideWatchedInLatest: boolean;
   enableThemeSongs: boolean;
+  enableThemeVideos: boolean;
+  /** Next up: shows not watched for this many days drop off (0 = never). */
+  nextUpMaxDays: number;
+  /** Next up also suggests episodes of shows you've finished and started again. */
+  nextUpRewatching: boolean;
+  /** Next up and Continue watching show the episode's own picture (off: the show's). */
+  episodeImages: boolean;
+  /** Which page a library opens on, by library id ("" / missing = the one you had open last). */
+  landing: Record<string, string>;
+  slideshowSeconds: number;
 
   // Player
   hwdec: Hwdec;
@@ -116,11 +126,27 @@ export interface Settings {
   volumeBoostMax: number; // mpv volume-max
   audioNormalize: boolean;
   audioPassthrough: boolean; // spdif for AC3/DTS/E-AC3/TrueHD
-  audioChannels: "auto" | "stereo" | "5.1" | "7.1";
+  audioChannels: "auto" | "mono" | "stereo" | "5.1" | "7.1";
+  /** Music at an even volume, from the gain the server measured: per song, per album, or off. */
+  musicGain: "track" | "album" | "off";
+  /** The server's intros (trailers, pre-rolls) before a movie or episode. */
+  cinemaMode: boolean;
+  /** "Are you still watching?" after this many episodes in a row (Jellyfin's own steps). */
+  stillWatching: StillWatching;
   audioDevice: string;
   cacheSeconds: number;
   maxBitrateLocal: number; // 0 = original (direct play)
   maxBitrateRemote: number;
+  maxMusicBitrate: number; // over the internet; 0 = original
+  // Only when the server converts a video (this computer)
+  maxVideoWidth: number; // 0 = automatic, -1 = this screen
+  limitResolution: boolean; // also convert files that are larger than that
+  transcodeVideoCodec: "" | "h264" | "hevc" | "av1";
+  transcodeAudioCodec: "" | "aac" | "ac3" | "eac3" | "mp3" | "opus" | "flac";
+  transcodeFmp4: boolean;
+  shortSegments: boolean;
+  constantAudioBitrate: boolean;
+  burnInWhenTranscoding: boolean;
   seekShort: number; // seconds (arrow keys)
   seekLong: number; // seconds (J/L, Shift+arrows)
   autoNext: AutoNext;
@@ -171,17 +197,31 @@ export interface Settings {
   anilistTitleLanguage: string;
 }
 
-export type HomeSection = "resume" | "nextUp" | "forYouRow" | "watchLater" | "latest" | "favorites" | "libraries" | "liveTv" | "none";
+export type StillWatching = "disabled" | "short" | "default" | "long" | "veryLong";
+/** Jellyfin's steps: episodes in a row, and minutes since you last touched anything. */
+export const STILL_WATCHING: Record<StillWatching, { count: number; minutes: number; label: string }> = {
+  disabled: { count: Infinity, minutes: Infinity, label: "Never" },
+  short: { count: 2, minutes: 60, label: "After 2 episodes or 1 hour" },
+  default: { count: 3, minutes: 90, label: "After 3 episodes or 1.5 hours" },
+  long: { count: 5, minutes: 150, label: "After 5 episodes or 2.5 hours" },
+  veryLong: { count: 8, minutes: 240, label: "After 8 episodes or 4 hours" },
+};
+
+export type HomeSection = "resume" | "resumeAudio" | "resumeBook" | "recordings" | "librariesSmall" | "nextUp" | "forYouRow" | "watchLater" | "latest" | "favorites" | "libraries" | "liveTv" | "none";
 
 export const ALL_HOME_SECTIONS: { id: HomeSection; label: string }[] = [
   { id: "resume", label: "Continue watching" },
+  { id: "resumeAudio", label: "Continue listening" },
+  { id: "resumeBook", label: "Continue reading" },
   { id: "nextUp", label: "Next up" },
   { id: "forYouRow", label: "Picked for you" },
   { id: "watchLater", label: "My List" },
   { id: "latest", label: "Latest in each library" },
   { id: "favorites", label: "Favorites" },
   { id: "libraries", label: "My media" },
+  { id: "librariesSmall", label: "My media (small)" },
   { id: "liveTv", label: "On now (Live TV)" },
+  { id: "recordings", label: "Active recordings" },
 ];
 
 export const DEFAULT_SUB_STYLE: SubtitleStyle = {
@@ -200,11 +240,17 @@ export const DEFAULT_SETTINGS: Settings = {
   appIcon: "dark",
   showBackdrops: true,
   blurUnwatched: false,
-  homeSections: ["resume", "nextUp", "forYouRow", "watchLater", "libraries", "latest", "favorites"],
+  homeSections: ["resume", "resumeAudio", "resumeBook", "nextUp", "forYouRow", "watchLater", "libraries", "latest", "favorites"],
   libraryCardSize: 168,
   showRatings: true,
   hideWatchedInLatest: false,
   enableThemeSongs: false,
+  enableThemeVideos: false,
+  nextUpMaxDays: 0,
+  nextUpRewatching: false,
+  episodeImages: true,
+  landing: {},
+  slideshowSeconds: 5,
 
   hwdec: "auto-safe",
   highQuality: true,
@@ -221,10 +267,22 @@ export const DEFAULT_SETTINGS: Settings = {
   audioNormalize: false,
   audioPassthrough: false,
   audioChannels: "auto",
+  musicGain: "track",
+  cinemaMode: true,
+  stillWatching: "disabled",
   audioDevice: "auto",
   cacheSeconds: 120,
   maxBitrateLocal: 0,
   maxBitrateRemote: 0,
+  maxMusicBitrate: 0,
+  maxVideoWidth: 0,
+  limitResolution: false,
+  transcodeVideoCodec: "",
+  transcodeAudioCodec: "",
+  transcodeFmp4: false,
+  shortSegments: false,
+  constantAudioBitrate: false,
+  burnInWhenTranscoding: false,
   seekShort: 10,
   seekLong: 30,
   autoNext: "smart",
@@ -265,7 +323,17 @@ export const DEFAULT_SETTINGS: Settings = {
 const KEY = "settings-v1";
 
 /** Settings that belong to this PC, not your account: they never sync through the server. */
-export const DEVICE_KEYS: (keyof Settings)[] = ["audioDevice", "screenshotFolder", "hwdec", "startFullscreen", "videoFlipModel", "aiHardware"];
+export const DEVICE_KEYS: (keyof Settings)[] = ["audioDevice", "screenshotFolder", "hwdec", "startFullscreen", "videoFlipModel", "aiHardware",
+  "maxVideoWidth", "limitResolution", "transcodeVideoCodec", "transcodeAudioCodec", "transcodeFmp4", "shortSegments", "constantAudioBitrate", "burnInWhenTranscoding"];
+
+/** Continue listening used to be part of Continue watching, and is its own row now: people who had that
+ *  row keep both. (`saved` is what was stored, before today's defaults were filled in.) */
+function withNewRows(saved: Record<string, unknown>, sections: HomeSection[]): HomeSection[] {
+  if ("nextUpMaxDays" in saved || !Array.isArray(sections)) return sections;
+  const i = sections.indexOf("resume");
+  const add = (["resumeAudio", "resumeBook"] as HomeSection[]).filter((x) => !sections.includes(x));
+  return i < 0 ? sections : [...sections.slice(0, i + 1), ...add, ...sections.slice(i + 1)];
+}
 
 /** Your synced settings (everything but the per-device ones and the TMDB key, which has its own slot). */
 export function syncedPart(s: Settings): Record<string, unknown> {
@@ -321,6 +389,8 @@ export function mergeServerSettings(local: Settings, server: Record<string, unkn
   const m = merged as unknown as Settings;
   return {
     ...m,
+    homeSections: "homeSections" in server ? withNewRows(server, m.homeSections) : m.homeSections,
+    landing: m.landing && typeof m.landing === "object" ? m.landing : {},
     resumeBehavior: m.resumeBehavior === "start" ? "start" : "resume",   // the old "ask" choice resumes
     segmentActions: { ...DEFAULT_SETTINGS.segmentActions, ...(m.segmentActions ?? {}) },
     subtitleStyle: normalizeSubStyle(m.subtitleStyle),
@@ -335,6 +405,7 @@ export function loadSettings(): Settings {
     return {
       ...structuredClone(DEFAULT_SETTINGS),
       ...saved,
+      ...(saved.homeSections ? { homeSections: withNewRows(saved as Record<string, unknown>, saved.homeSections) } : {}),
       resumeBehavior: saved.resumeBehavior === "start" ? "start" : "resume",   // the old "ask" choice resumes
       // The old on/off "Motion interpolation" toggle: on stays on, off (the default) becomes automatic.
       smoothMotion: saved.smoothMotion ?? ((saved as { interpolation?: boolean }).interpolation ? "on" : "auto"),

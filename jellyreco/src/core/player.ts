@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ApiError, appFetch, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
-import { SUBTITLE_COLORS, subtitleFont, type Settings, type SubtitleStyle } from "./settings";
+import { DEFAULT_SETTINGS, STILL_WATCHING, SUBTITLE_COLORS, subtitleFont, type Settings, type SubtitleStyle } from "./settings";
 import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo } from "./types";
 import { isSpecialsSeason, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
@@ -42,6 +42,8 @@ export interface TrackOption {
   jfIndex: number | null;
   /** External subtitle not loaded into mpv yet. */
   pendingUrl?: string;
+  /** Drawn into the picture by the server (converted video): changing it starts the stream again. */
+  burned?: boolean;
   selected: boolean;
 }
 
@@ -92,6 +94,10 @@ export interface PlayerState {
   repeat: "none" | "one" | "all";
   shuffle: boolean;
   abLoop: [number | null, number | null];
+  /** "Are you still watching?" is on screen; nothing plays on until it's answered. */
+  stillWatching: boolean;
+  /** A theme video plays behind the page (nothing else is playing). */
+  themeVideo: boolean;
 }
 
 const OBSERVED = [
@@ -127,7 +133,7 @@ const initial = (settings: Settings): PlayerState => ({
   subScale: 1, subPos: 100, aspect: "-1", videoFit: settings.videoFit, zoom: 0, tracks: [], audioOptions: [], subOptions: [], secondarySid: null,
   chapters: [], segments: [], activeSegment: null, trickplay: null, mediaSource: null, playMethod: "DirectPlay", maxBitrate: 0,
   playSessionId: null, upNext: null, upNextCountdown: null, ended: false, isAudio: false, hwdec: "", videoCodec: "", stats: {},
-  repeat: "none", shuffle: false, abLoop: [null, null],
+  repeat: "none", shuffle: false, abLoop: [null, null], stillWatching: false, themeVideo: false,
 });
 
 export interface PlayOptions {
@@ -163,6 +169,8 @@ export class PlayerController {
   private reportedStart = false;
   private loadToken = 0;
   private pendingStart: { audio?: number; sub?: number } = {};
+  /** The quality picked in the player, for this session (null: what Settings say; 0: original). */
+  private chosenBitrate: number | null = null;
   private lastAudioLang: string | null = null;
   private lastSubLang: string | null = null;
   private upNextDismissed = false;
@@ -348,6 +356,13 @@ export class PlayerController {
 
   private async start(queue: Item[], index: number, opts: PlayOptions) {
     const prev = this.state;
+    const hadTheme = !!this.theme;
+    this.theme = null;
+    this.themeWanted = null;
+    this.afterAsking = null;
+    this.chosenBitrate = null;
+    this.watchedInARow.clear();
+    this.sessionStart = this.lastInput = Date.now();
     if (prev.active && prev.item) await this.reportStop();
     this.patch({
       ...initial(this.getSettings()), active: true, loading: true, queue, index, repeat: prev.repeat, shuffle: prev.shuffle,
@@ -355,20 +370,33 @@ export class PlayerController {
     });
     try {
       await this.ensureEngine();
+      if (hadTheme) {
+        await this.engine.command(["stop"]).catch(() => {});
+        await this.engine.set("panscan", "0").catch(() => {});
+      }
       await this.engine.setVisible(true);
-      await this.load(index, opts);
+      const intros = await this.introsFor(queue[index], opts);
+      if (intros.length) {
+        // They play first; the title itself then starts with what was chosen for it (audio, version…).
+        this.afterIntros = { id: queue[index].Id, opts };
+        this.patch({ queue: [...queue.slice(0, index), ...intros, ...queue.slice(index)] });
+        // An intro that can't be opened doesn't hold up the title.
+        await this.load(index, {}).catch(() => this.load(index + intros.length, { startSeconds: 0 }));
+      } else await this.load(index, opts);
     } catch (e) {
       this.fail(e);
     }
   }
 
-  private async load(index: number, opts: PlayOptions = {}) {
+  private async load(index: number, opts: PlayOptions = {}): Promise<void> {
     const token = ++this.loadToken;
     // A local file needs no server (it plays even before signing in).
     const api = this.getApi();
     const s = this.getSettings();
     const base = this.state.queue[index];
     if (!base) return;
+    if (this.afterIntros?.id === base.Id) { opts = { ...this.afterIntros.opts, ...opts, queue: undefined }; this.afterIntros = null; }
+    if (base.Type === "Episode") this.watchedInARow.add(base.Id);
     this.clearUpNext();
     // The previous episode's "next" (often this very episode) must not carry over: on the last
     // episode nothing comes next and no pop-up may appear.
@@ -385,24 +413,27 @@ export class PlayerController {
       return;
     }
     if (!api) throw new Error("Not signed in.");
-    this.patch({ index, item: base, loading: true, error: null, ended: false, position: 0, duration: ticksToSeconds(base.RunTimeTicks), tracks: [], audioOptions: [], subOptions: [], chapters: [], segments: [], trickplay: null, activeSegment: null, stats: {}, abLoop: [null, null] });
+    this.patch({ index, item: base, loading: true, error: null, ended: false, stillWatching: false, position: 0, duration: ticksToSeconds(base.RunTimeTicks), tracks: [], audioOptions: [], subOptions: [], chapters: [], segments: [], trickplay: null, activeSegment: null, stats: {}, abLoop: [null, null] });
 
     // The item's details and the server's stream decision are fetched together when where to start
     // is already known (no "Resume?" question), instead of one after the other.
-    const maxBitrate = this.state.maxBitrate || (this.isRemote() ? s.maxBitrateRemote : s.maxBitrateLocal);
+    const music = base.MediaType === "Audio" || base.Type === "Audio" || base.Type === "AudioBook";
+    const maxBitrate = this.chosenBitrate !== null && !music ? this.chosenBitrate : (music ? (this.isRemote() ? s.maxMusicBitrate : 0) : this.isRemote() ? s.maxBitrateRemote : s.maxBitrateLocal);
     const fetchInfo = (startSeconds: number) => api.playbackInfo(base.Id, {
       StartTimeTicks: secondsToTicks(startSeconds),
       MediaSourceId: opts.mediaSourceId,
       AudioStreamIndex: opts.audioIndex,
       SubtitleStreamIndex: opts.subtitleIndex,
       MaxStreamingBitrate: maxBitrate || undefined,
-      EnableDirectPlay: !maxBitrate,
-      EnableDirectStream: !maxBitrate,
+      // With a limit, the server still hands over files that are within it as they are.
+      EnableDirectPlay: true,
+      EnableDirectStream: true,
       EnableTranscoding: true,
       AllowVideoStreamCopy: true,
       AllowAudioStreamCopy: true,
       AutoOpenLiveStream: true,
-      DeviceProfile: deviceProfile(maxBitrate),
+      AlwaysBurnInSubtitleWhenTranscoding: s.burnInWhenTranscoding,
+      DeviceProfile: deviceProfile(maxBitrate, s),
     });
     const knownSaved = base.UserData ? ticksToSeconds(base.UserData.PlaybackPositionTicks) : null;
     const knownStart = opts.startSeconds !== undefined ? opts.startSeconds
@@ -438,7 +469,7 @@ export class PlayerController {
     if (source.Protocol === "Http" && source.Path && source.IsRemote && !maxBitrate) {
       method = "DirectPlay";
       url = source.Path; // a remote URL (e.g. .strm) mpv opens itself
-    } else if (source.SupportsDirectPlay && !maxBitrate) {
+    } else if (source.SupportsDirectPlay) {
       method = "DirectPlay";
       url = api.staticStreamUrl(item.Id, source.Id ?? item.Id, info.PlaySessionId, source.Container, isAudio);
     } else if (source.SupportsDirectStream && !maxBitrate) {
@@ -453,22 +484,35 @@ export class PlayerController {
     if (source.LiveStreamId && method !== "Transcode" && url.includes("/stream")) url += `&LiveStreamId=${encodeURIComponent(source.LiveStreamId)}`;
 
     const trickplay = pickTrickplay(item, source.Id ?? item.Id);
+    if (method === "Transcode" && !isAudio && opts.audioIndex === undefined) {
+      // The server puts one audio track (and a burned-in subtitle) into a converted video: the ones you
+      // chose last (or set in Settings) have to be asked for.
+      const want = this.wantedTracks(source.MediaStreams ?? [], { audio: source.DefaultAudioStreamIndex ?? undefined, sub: opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? undefined }, opts);
+      if (want.audio !== undefined && (want.audio !== source.DefaultAudioStreamIndex || (want.sub ?? -1) !== (opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? -1)))
+        return this.load(index, { ...opts, startSeconds: start, audioIndex: want.audio, subtitleIndex: want.sub ?? -1 });
+    }
+    this.chosenTracks = { audioIndex: opts.audioIndex, subtitleIndex: opts.subtitleIndex };
     this.pendingStart = { audio: opts.audioIndex ?? source.DefaultAudioStreamIndex ?? undefined, sub: opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? undefined };
     this.patch({
       item, mediaSource: source, playMethod: method, playSessionId: info.PlaySessionId ?? null, chapters: item.Chapters ?? [], isAudio,
       trickplay: s.trickplay ? trickplay : null, maxBitrate,
     });
 
-    // Transcoded streams already start at StartTimeTicks; files seek.
-    const startAt = method === "Transcode" ? 0 : start;
+    // A converted video is an HLS stream of the whole title (the server ignores the start time for
+    // those): it's opened at the start position like a file. Only a plain converted stream (music)
+    // begins at the start position by itself.
+    const cut = method === "Transcode" && (source.TranscodingSubProtocol ?? "").toLowerCase() !== "hls" && !/\.m3u8/i.test(source.TranscodingUrl ?? "");
+    const startAt = cut ? 0 : start;
     await this.engine.set("start", startAt > 0 ? String(startAt) : "none");
     const headers = source.RequiredHttpHeaders ? Object.entries(source.RequiredHttpHeaders).map(([k, v]) => `${k}: ${v}`) : [];
     await this.engine.set("http-header-fields", headers.join(","));
     await this.engine.set("force-media-title", mediaTitle(item));
+    await this.engine.set("volume-gain", String(isAudio ? await this.musicGain(api, item) : 0)).catch(() => {});
     // mpv keeps "paused" from the last video: a new one always starts playing.
     await this.engine.set("pause", "no");
     await this.engine.command(["loadfile", url, "replace"]);
-    this.transcodeOffset = method === "Transcode" ? start : 0;
+    this.transcodeOffset = cut ? start : 0;
+    this.transcoded = method === "Transcode" ? { audio: this.pendingStart.audio, sub: this.pendingStart.sub } : {};
     if (method !== "DirectPlay") this.onError?.(method === "Transcode" ? "This file is being transcoded by the server (it couldn't be direct played)." : "This file is being remuxed by the server (it couldn't be direct played).");
 
     // Segments (intro/credits) and next episode, in the background.
@@ -524,6 +568,13 @@ export class PlayerController {
   // MARK: Engine events
 
   private onEngine(e: EngineEvent) {
+    // A theme song is no playback: no progress, no controls, nothing told to the server.
+    if (this.theme && !this.state.active) {
+      if (e.type === "end-file" && (e.reason === "eof" || e.reason === "error")) void this.nextTheme();
+      else if (e.type === "file-loaded" && this.theme.video) this.patch({ themeVideo: true });
+      else if (e.type === "shutdown") this.started = false;
+      return;
+    }
     switch (e.type) {
       case "property": this.onProperty(e.name, e.value); break;
       case "file-loaded": void this.onFileLoaded(); void this.readMotionRates(); break;
@@ -605,22 +656,24 @@ export class PlayerController {
     void this.findUpNext();
   }
 
-  /** Default audio/subtitle: the server's pick (from the user's language settings), or what you chose last. */
-  private async applyStartTracks() {
-    const st = this.state;
-    const src = st.mediaSource;
+  /** The tracks picked for this very title (on its page, or before a restart of the stream). */
+  private chosenTracks: PlayOptions = {};
+
+  /** Default audio/subtitle: picked for this title, else what you chose last or set in Settings, else
+   *  the server's pick (from the user's language settings). */
+  private wantedTracks(streams: MediaStream[], server: { audio?: number; sub?: number }, opts: PlayOptions): { audio?: number; sub?: number } {
     const settings = this.getSettings();
-    const streams = src?.MediaStreams ?? [];
-    let audio = this.pendingStart.audio;
-    let sub = this.pendingStart.sub;
-    if (settings.rememberAudio && this.lastAudioLang) {
+    let { audio, sub } = server;
+    if (opts.audioIndex !== undefined) audio = opts.audioIndex;
+    else if (settings.rememberAudio && this.lastAudioLang) {
       const match = streams.find((x) => x.Type === "Audio" && x.Language === this.lastAudioLang);
       if (match) audio = match.Index;
     } else if (settings.preferredAudioLang) {
       const match = streams.find((x) => x.Type === "Audio" && x.Language === settings.preferredAudioLang);
       if (match) audio = match.Index;
     }
-    if (settings.rememberSubs && this.lastSubLang !== null) {
+    if (opts.subtitleIndex !== undefined) sub = opts.subtitleIndex;
+    else if (settings.rememberSubs && this.lastSubLang !== null) {
       if (this.lastSubLang === "off") sub = -1;
       else {
         const match = streams.find((x) => x.Type === "Subtitle" && x.Language === this.lastSubLang && !x.IsForced) ?? streams.find((x) => x.Type === "Subtitle" && x.Language === this.lastSubLang);
@@ -630,9 +683,19 @@ export class PlayerController {
       const match = streams.find((x) => x.Type === "Subtitle" && x.Language === settings.preferredSubLang);
       if (match) sub = match.Index;
     }
+    return { audio, sub };
+  }
+
+  private async applyStartTracks() {
+    const st = this.state;
+    const streams = st.mediaSource?.MediaStreams ?? [];
+    const { audio, sub } = this.wantedTracks(streams, this.pendingStart, this.chosenTracks);
     if (st.playMethod !== "Transcode") {
       if (audio !== undefined && audio >= 0) await this.selectAudioByIndex(audio, false);
       if (sub !== undefined) await this.selectSubByIndex(sub, false);
+    } else if (sub !== undefined && streams.some((x) => x.Index === sub && x.Type === "Subtitle" && x.DeliveryMethod === "External")) {
+      // A converted video carries no subtitles: the server sends them next to it.
+      await this.selectSubByIndex(sub, false);
     }
   }
 
@@ -643,6 +706,8 @@ export class PlayerController {
     // only says so when the file ends. That's the end of the video, not a failure.
     const noSound = reason === "error" && !st.isAudio && /audio output/i.test(error ?? "");
     if (noSound) this.onError?.("No sound device was available, so the video played without sound.");
+    // An intro that can't be played doesn't hold up the title.
+    if (reason === "error" && this.afterIntros) reason = "eof";
     if (reason === "error" && !noSound) {
       this.fail(new Error(error ? `Playback failed: ${error}` : "Playback failed."));
       return;
@@ -654,7 +719,11 @@ export class PlayerController {
     const s = this.getSettings();
     const isEpisode = st.item?.Type === "Episode";
     const hasNext = st.index < st.queue.length - 1;
-    if (hasNext && (!isEpisode || s.autoNext !== "off")) return this.load(st.index + 1, { startSeconds: 0 });
+    if (hasNext && (!isEpisode || s.autoNext !== "off")) {
+      if (this.askStillWatching(st.queue[st.index + 1], () => this.load(st.index + 1, { startSeconds: 0 }))) return;
+      // The title after its intros keeps its own start (see afterIntros).
+      return this.load(st.index + 1, this.afterIntros ? {} : { startSeconds: 0 });
+    }
     if (!hasNext && st.repeat === "all" && st.queue.length) return this.load(0, { startSeconds: 0 });
     this.patch({ ended: true, paused: true });
     this.close();
@@ -676,7 +745,7 @@ export class PlayerController {
       if (action === "skip" || (action === "skipOnce" && !this.skippedSegments.has(`type:${seg.Type}`))) {
         this.skippedSegments.add(seg.Id);
         this.skippedSegments.add(`type:${seg.Type}`);
-        void this.skipSegment(seg);
+        void this.skipSegment(seg, true);
       }
     }
     this.updateUpNext(pos);
@@ -728,11 +797,14 @@ export class PlayerController {
     return Math.max(creditsEnd, st.duration - UP_NEXT_LEAD_SECONDS);
   }
 
-  async skipSegment(seg: MediaSegment) {
+  async skipSegment(seg: MediaSegment, auto = false) {
     const end = ticksToSeconds(seg.EndTicks);
     this.skippedSegments.add(seg.Id);
     // Credits running to the end: go straight to the next episode.
-    if (seg.Type === "Outro" && this.state.duration - end <= 5 && this.state.upNext) return this.next();
+    if (seg.Type === "Outro" && this.state.duration - end <= 5 && this.state.upNext) {
+      if (auto && this.askStillWatching(this.state.upNext, () => this.next())) { await this.engine.set("pause", "yes"); return; }
+      return this.next();
+    }
     await this.seek(Math.min(end, this.state.duration - 0.5));
   }
 
@@ -765,7 +837,8 @@ export class PlayerController {
       if (this.state.paused) return;
       if (c <= 0) {
         this.clearUpNext();
-        void this.next();
+        if (this.askStillWatching(this.state.upNext, () => this.next())) void this.engine.set("pause", "yes");
+        else void this.next();
       } else this.patch({ upNextCountdown: c });
     }, 1000);
   }
@@ -780,6 +853,106 @@ export class PlayerController {
   dismissUpNext() {
     this.upNextDismissed = true;
     this.clearUpNext();
+  }
+
+  // MARK: Still watching?
+
+  private watchedInARow = new Set<string>();
+  private sessionStart = 0;
+  private lastInput = 0;
+  private afterAsking: (() => Promise<unknown>) | null = null;
+  /** The mouse or a key was used (the UI says so). */
+  touched() { this.lastInput = Date.now(); }
+
+  /** Jellyfin's rule: the session is long enough, and that long without input or that many episodes. */
+  private askStillWatching(next: Item | null | undefined, go: () => Promise<unknown>): boolean {
+    const rule = STILL_WATCHING[this.getSettings().stillWatching] ?? STILL_WATCHING.disabled;
+    if (next?.Type !== "Episode" || !Number.isFinite(rule.count)) return false;
+    const now = Date.now(), limit = rule.minutes * 60_000;
+    if (now - this.sessionStart < limit || (now - this.lastInput < limit && this.watchedInARow.size < rule.count)) return false;
+    this.afterAsking = go;
+    this.patch({ stillWatching: true });
+    return true;
+  }
+  async keepWatching() {
+    const go = this.afterAsking;
+    this.afterAsking = null;
+    this.watchedInARow.clear();
+    this.sessionStart = this.lastInput = Date.now();
+    this.patch({ stillWatching: false });
+    await go?.();
+  }
+
+  // MARK: Intros, music volume, theme songs
+
+  /** What the server put into the converted stream. */
+  private transcoded: { audio?: number; sub?: number } = {};
+  private afterIntros: { id: string; opts: PlayOptions } | null = null;
+
+  /** What the server plays before a title (cinema mode): only when it starts from the beginning. */
+  private async introsFor(item: Item | undefined, opts: PlayOptions): Promise<Item[]> {
+    this.afterIntros = null;
+    const s = this.getSettings(), api = this.getApi();
+    if (!item || !api || !s.cinemaMode || this.sync || opts.startSeconds !== undefined || item.Id.startsWith("local:")) return [];
+    if (!["Movie", "Episode", "Video", "MusicVideo"].includes(item.Type)) return [];
+    if (opts.resume && s.resumeBehavior !== "start" && ticksToSeconds(item.UserData?.PlaybackPositionTicks) > 5) return [];
+    const r = await api.intros(item.Id).catch(() => null);
+    return (r?.Items ?? []).filter((i) => i.Id && i.Id !== item.Id);
+  }
+
+  /** The gain (dB) that brings a song to the usual volume, as measured by the server. */
+  private async musicGain(api: Jellyfin, item: Item): Promise<number> {
+    const mode = this.getSettings().musicGain;
+    if (mode === "off") return 0;
+    const album = async () => (item.AlbumId ? (await api.item(item.AlbumId).catch(() => null))?.NormalizationGain : null) ?? null;
+    const own = item.NormalizationGain ?? null;
+    const gain = mode === "album" ? (await album()) ?? own : own ?? (await album());
+    return gain === null ? 0 : Math.max(-60, Math.min(12, gain));
+  }
+
+  private theme: { owner: string; items: Item[]; at: number; video: boolean } | null = null;
+  private themeWanted: string | null = null;
+
+  /** A details page is open: its theme song or video plays (when turned on), once through. */
+  async playThemeOf(itemId: string) {
+    const s = this.getSettings(), api = this.getApi();
+    if (!api || this.state.active || !(s.enableThemeSongs || s.enableThemeVideos)) return;
+    this.themeWanted = itemId;
+    const media = await api.themeMedia(itemId).catch(() => null);
+    if (!media || this.themeWanted !== itemId || this.state.active) return;
+    const video = s.enableThemeVideos && !!media.ThemeVideosResult?.Items?.length;
+    const found = video ? media.ThemeVideosResult : s.enableThemeSongs ? media.ThemeSongsResult : undefined;
+    const items = shuffled(found?.Items ?? []), owner = found?.OwnerId ?? itemId;
+    // An episode's page has its show's theme: it keeps playing from one to the other.
+    if (this.theme?.owner === owner && items.length) return;
+    if (!items.length) return this.stopTheme();
+    try {
+      await this.ensureEngine();
+      if (this.state.active || this.themeWanted !== itemId) return;
+      if (this.theme) this.patch({ themeVideo: false });
+      this.theme = { owner, items, at: -1, video };
+      await this.nextTheme();
+    } catch { this.theme = null; }
+  }
+
+  private async nextTheme() {
+    const t = this.theme, api = this.getApi();
+    const item = t?.items[++t.at];
+    if (!t || !api || !item) { this.theme = null; if (this.state.themeVideo) this.patch({ themeVideo: false }); return; }
+    const set = (k: string, v: string) => this.engine.set(k, v).catch(() => {});
+    await set("start", "none"); await set("http-header-fields", ""); await set("volume-gain", "0"); await set("speed", "1");
+    await set("volume", String(Math.min(100, this.getSettings().volume))); await set("panscan", "1"); await set("pause", "no");
+    if (this.theme !== t || this.state.active) return;
+    await this.engine.command(["loadfile", api.staticStreamUrl(item.Id, item.Id, null, item.Container ?? null, !t.video), "replace"]);
+  }
+
+  /** The details page closed (or something else starts playing). */
+  async stopTheme() {
+    this.themeWanted = null;
+    if (!this.theme) return;
+    this.theme = null;
+    if (this.state.themeVideo) this.patch({ themeVideo: false });
+    if (!this.state.active) await this.engine.command(["stop"]).catch(() => {});
   }
 
   // MARK: Progress reports
@@ -861,8 +1034,8 @@ export class PlayerController {
   async seekLocal(seconds: number) {
     const st = this.state;
     const target = Math.max(0, Math.min(seconds, st.duration || seconds));
-    if (st.playMethod === "Transcode") {
-      // The transcode only covers what the server encoded: seeking far restarts it at the new point.
+    if (this.transcodeOffset > 0) {
+      // This stream only covers what the server encoded: seeking far restarts it at the new point.
       const local = target - this.transcodeOffset;
       if (local < 0 || target > st.position + 60) {
         return this.load(st.index, { startSeconds: target, mediaSourceId: st.mediaSource?.Id ?? undefined, audioIndex: this.currentAudioIndex() ?? undefined, subtitleIndex: this.currentSubIndex() ?? undefined });
@@ -955,6 +1128,7 @@ export class PlayerController {
   /** A deliberately lower quality (the server transcodes); 0 goes back to direct play. */
   async setQuality(maxBitrate: number) {
     const st = this.state;
+    this.chosenBitrate = maxBitrate;
     this.state = { ...this.state, maxBitrate };
     await this.reportStop();
     await this.load(st.index, { startSeconds: st.position, mediaSourceId: st.mediaSource?.Id ?? undefined, audioIndex: this.currentAudioIndex() ?? undefined, subtitleIndex: this.currentSubIndex() ?? undefined });
@@ -969,7 +1143,8 @@ export class PlayerController {
   /** mpv's track for a Jellyfin stream: embedded streams match by container index. */
   private mpvTrackFor(stream: MediaStream, type: MpvTrack["type"]): MpvTrack | undefined {
     const tracks = this.state.tracks.filter((t) => t.type === type);
-    if (stream.IsExternal) {
+    // In a converted video every subtitle comes from its own address.
+    if (stream.IsExternal || (type === "sub" && this.state.playMethod === "Transcode")) {
       return tracks.find((t) => t.external && (t["external-filename"]?.includes(`/Subtitles/${stream.Index}/`) || t["external-filename"]?.endsWith(`-s${stream.Index}.mks`)));
     }
     const byIndex = tracks.find((t) => !t.external && t["ff-index"] === stream.Index);
@@ -981,13 +1156,15 @@ export class PlayerController {
   }
 
   private currentAudioIndex(): number | null {
+    if (this.state.playMethod === "Transcode") return this.transcoded.audio ?? null;
     const sel = this.state.tracks.find((t) => t.type === "audio" && t.selected);
-    if (!sel) return this.state.playMethod === "Transcode" ? this.pendingStart.audio ?? null : null;
+    if (!sel) return null;
     const s = this.streams("Audio").find((x) => this.mpvTrackFor(x, "audio")?.id === sel.id);
     return s?.Index ?? null;
   }
 
   private currentSubIndex(): number | null {
+    if (this.state.playMethod === "Transcode") return this.state.subOptions.find((o) => o.selected)?.jfIndex ?? -1;
     const sel = this.state.tracks.find((t) => t.type === "sub" && t.selected && t.id !== this.state.secondarySid);
     if (!sel) return -1;
     const s = this.streams("Subtitle").find((x) => this.mpvTrackFor(x, "sub")?.id === sel.id);
@@ -1020,6 +1197,22 @@ export class PlayerController {
         subs.push({ key: `jf-s-${s.Index}`, label: s.DisplayTitle ?? s.Language ?? `Track ${s.Index}`, detail: [s.IsExternal ? "External" : null, s.Title].filter(Boolean).join(" · ") || undefined, mpvId: t?.id ?? null, jfIndex: s.Index, pendingUrl, selected: !!t?.selected && t.id !== st.secondarySid });
       }
     }
+    else {
+      // A converted video carries one audio track and, when burned in, one subtitle: choosing another
+      // starts it again with that one. Text subtitles come next to it.
+      const { audio: a, sub: b } = this.transcoded;
+      for (const s of this.streams("Audio")) audio.push({ key: `jf-a-${s.Index}`, label: s.DisplayTitle ?? s.Language ?? `Track ${s.Index}`, detail: s.Title && s.DisplayTitle?.includes(s.Title) ? undefined : s.Title ?? undefined, mpvId: null, jfIndex: s.Index, selected: s.Index === a });
+      if (audio.length) for (const t of st.tracks) if (t.type === "audio") usedAudio.add(t.id);
+      const loaded = st.tracks.find((t) => t.type === "sub" && t.selected && t.id !== st.secondarySid);
+      for (const s of this.streams("Subtitle")) {
+        const burned = s.DeliveryMethod === "Encode";
+        const t = burned ? undefined : this.mpvTrackFor(s, "sub");
+        if (t) usedSubs.add(t.id);
+        const url = !burned && !t && api && s.DeliveryUrl ? api.server + s.DeliveryUrl + (/[?&](ApiKey|api_key)=/.test(s.DeliveryUrl) ? "" : `${s.DeliveryUrl.includes("?") ? "&" : "?"}ApiKey=${encodeURIComponent(api.token ?? "")}`) : undefined;
+        subs.push({ key: `jf-s-${s.Index}`, label: s.DisplayTitle ?? s.Language ?? `Track ${s.Index}`, detail: [burned ? "Burned in by the server" : null, s.Title].filter(Boolean).join(" · ") || undefined, mpvId: t?.id ?? null, jfIndex: s.Index, pendingUrl: url, burned: burned || (!t && !url), selected: burned ? s.Index === b && !loaded : !!t && t.id === loaded?.id });
+      }
+      subs[0].selected = !subs.slice(1).some((x) => x.selected);
+    }
     // Tracks mpv found that Jellyfin didn't list (or a transcode's own tracks).
     for (const t of st.tracks) {
       if (t.type === "audio" && !usedAudio.has(t.id)) audio.push({ key: `mpv-a-${t.id}`, label: [t.title, t.lang, t.codec].filter(Boolean).join(" · ") || `Audio ${t.id}`, mpvId: t.id, jfIndex: null, selected: !!t.selected });
@@ -1042,6 +1235,11 @@ export class PlayerController {
 
   async selectSub(opt: TrackOption, secondary = false) {
     const prop = secondary ? "secondary-sid" : "sid";
+    const st = this.state, burnedNow = st.playMethod === "Transcode" && st.subOptions.some((o) => o.burned && o.selected);
+    if (!secondary && st.playMethod === "Transcode" && (opt.burned || burnedNow)) {
+      // Part of the picture: the server has to draw it, or leave it out.
+      return this.load(st.index, { startSeconds: st.position, mediaSourceId: st.mediaSource?.Id ?? undefined, audioIndex: this.transcoded.audio, subtitleIndex: opt.jfIndex ?? -1 });
+    }
     if (opt.mpvId === null && !opt.pendingUrl) {
       await this.engine.set(prop, "no");
       if (!secondary) this.lastSubLang = "off";
@@ -1217,26 +1415,36 @@ export function pickTrickplay(item: Item, mediaSourceId: string): { info: Trickp
 
 /** Everything direct plays (an empty container/codec list means "anything" in Jellyfin's
  * ContainerHelper) with no bitrate cap (Jellyfin's default is 8 Mbps). The transcoding profiles
- * are only the fallback, or used when a lower quality is chosen. */
-export function deviceProfile(maxBitrate = 0) {
+ * are only the fallback, or used for files above a chosen limit. */
+export function deviceProfile(maxBitrate = 0, s: Settings = DEFAULT_SETTINGS) {
   const cap = maxBitrate || 2_000_000_000;
   const subs = ["srt", "subrip", "ass", "ssa", "vtt", "webvtt", "ttml", "smi", "microdvd", "mpl2", "sub", "pgs", "pgssub", "sup", "dvdsub", "vobsub", "dvbsub", "dvb_subtitle", "xsub"];
+  const channels = { auto: "8", mono: "1", stereo: "2", "5.1": "6", "7.1": "8" }[s.audioChannels] ?? "8";
+  // -1: this screen, in real pixels (its longer side, as Jellyfin counts it).
+  const screenWidth = typeof window === "undefined" ? 0 : Math.round(Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1));
+  const width = s.maxVideoWidth < 0 ? screenWidth : s.maxVideoWidth;
+  const widthRule = width > 0 ? [{ Condition: "LessThanEqual", Property: "Width", Value: String(width), IsRequired: false }] : [];
+  const first = (codec: string, all: string[]) => (codec ? [codec, ...all.filter((c) => c !== codec)] : all).join(",");
+  // The server only puts these into fMP4 segments.
+  const fmp4 = s.transcodeFmp4 || s.transcodeVideoCodec === "av1" || s.transcodeAudioCodec === "opus" || s.transcodeAudioCodec === "flac";
   return {
     Name: "JellyReco (mpv)",
     MaxStreamingBitrate: cap,
     MaxStaticBitrate: cap,
     MaxStaticMusicBitrate: cap,
-    MusicStreamingTranscodingBitrate: 320_000,
+    MusicStreamingTranscodingBitrate: maxBitrate ? Math.min(maxBitrate, 320_000) : 320_000,
     DirectPlayProfiles: [{ Type: "Video" }, { Type: "Audio" }, { Type: "Photo" }],
     TranscodingProfiles: [
       {
-        Container: "ts", Type: "Video", Protocol: "hls", Context: "Streaming", VideoCodec: "hevc,h264", AudioCodec: "aac,ac3,eac3,mp3,opus,flac",
-        MaxAudioChannels: "8", BreakOnNonKeyFrames: true, MinSegments: 1, SegmentLength: 6, CopyTimestamps: false, EnableSubtitlesInManifest: false,
+        Container: fmp4 ? "mp4" : "ts", Type: "Video", Protocol: "hls", Context: "Streaming",
+        VideoCodec: first(s.transcodeVideoCodec, ["hevc", "h264"]), AudioCodec: first(s.transcodeAudioCodec, ["aac", "ac3", "eac3", "mp3", "opus", "flac"]),
+        MaxAudioChannels: channels, BreakOnNonKeyFrames: true, MinSegments: 1, SegmentLength: s.shortSegments ? 1 : 6, CopyTimestamps: false, EnableSubtitlesInManifest: false,
+        EnableAudioVbrEncoding: !s.constantAudioBitrate, Conditions: widthRule,
       },
-      { Container: "mp3", Type: "Audio", Protocol: "http", Context: "Streaming", AudioCodec: "mp3", MaxAudioChannels: "2" },
+      { Container: "mp3", Type: "Audio", Protocol: "http", Context: "Streaming", AudioCodec: "mp3", MaxAudioChannels: "2", EnableAudioVbrEncoding: !s.constantAudioBitrate },
     ],
     ContainerProfiles: [],
-    CodecProfiles: [],
+    CodecProfiles: s.limitResolution && widthRule.length ? [{ Type: "Video", Conditions: widthRule }] : [],
     SubtitleProfiles: [...subs.map((f) => ({ Format: f, Method: "Embed" })), ...subs.map((f) => ({ Format: f, Method: "External" }))],
   };
 }

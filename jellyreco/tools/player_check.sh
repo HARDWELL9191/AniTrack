@@ -1,0 +1,52 @@
+#!/bin/bash
+# A real Jellyfin server (Docker) with a small library, then tools/player_check.ts against it.
+set -euo pipefail
+out="$1"; media="$out/media"; J=http://localhost:8096
+mkdir -p "$media/movies/Ramp (2020)" "$media/shows/Counting (2021)/Season 01" "$media/music/Tone/Tones" "$out/log"
+srt() { python3 - "$1" "$2" "$3" <<'P'
+import sys
+path, length, name = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+t = lambda s: f"{s//3600:02}:{s//60%60:02}:{s%60:02},000"
+open(path, "w").write("\n".join(f"{i+1}\n{t(s)} --> {t(s+10)}\n{name} {s}\n" for i, s in enumerate(range(0, length, 10))))
+P
+}
+F="$media/movies/Ramp (2020)/Ramp (2020)"
+srt "$out/en.srt" 300 English; srt "$F.de.srt" 300 Deutsch
+# Second n has brightness n/300 (full range, so a picture read back gives the second), at 3 Mbps.
+ffmpeg -v error -y -f lavfi -i "color=black:s=640x360:r=24:d=300,format=gray,geq=lum='255*T/300',scale=out_range=tv,format=yuv420p" \
+  -f lavfi -i "sine=440:d=300" -f lavfi -i "sine=880:d=300" -i "$out/en.srt" -map 0 -map 1 -map 2 -map 3 \
+  -c:v libx264 -preset ultrafast -g 48 -b:v 3M -minrate 3M -maxrate 3M -bufsize 3M -x264-params nal-hrd=cbr -color_range tv -c:a aac -ac 2 -c:s srt \
+  -metadata:s:a:0 language=eng -metadata:s:a:1 language=jpn -metadata:s:s:0 language=eng -disposition:s:0 0 "$F.mkv"
+S="$media/shows/Counting (2021)"
+for n in 1 2 3; do ffmpeg -v error -y -f lavfi -i "testsrc=s=320x180:r=24:d=60" -f lavfi -i "sine=330:d=60" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$S/Season 01/Counting S01E0$n.mkv"; done
+ffmpeg -v error -y -f lavfi -i "sine=550:d=30" "$S/theme.mp3"
+ffmpeg -v error -y -f lavfi -i "sine=300:d=20,volume=-20dB" -metadata title=Quiet -metadata artist=Tone -metadata album=Tones "$media/music/Tone/Tones/01 Quiet.mp3"
+docker run -d --name jf -p 8096:8096 -v "$media:/media:ro" jellyfin/jellyfin:latest >/dev/null
+H='MediaBrowser Client="ci", Device="ci", DeviceId="ci-1", Version="1.0"'
+post() { curl -fsS -X POST "$J$1" -H "Authorization: $H${T:+, Token=\"$T\"}" -H "Content-Type: application/json" ${2:+-d "$2"}; }
+# It answers before the setup wizard is ready: wait for the wizard.
+for i in $(seq 1 120); do [ "$(curl -s -o /dev/null -w '%{http_code}' $J/Startup/Configuration -H "Authorization: $H")" = 200 ] && break; sleep 2; done
+curl -s $J/System/Info/Public; echo
+post /Startup/Configuration '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}'
+curl -fsS $J/Startup/User -H "Authorization: $H" >/dev/null
+post /Startup/User '{"Name":"ci","Password":"ci"}'
+post /Startup/RemoteAccess '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}'
+post /Startup/Complete
+T=""; for i in $(seq 1 30); do T=$(post /Users/AuthenticateByName '{"Username":"ci","Pw":"ci"}' | python3 -c "import json,sys; print(json.load(sys.stdin)['AccessToken'])") && break; sleep 2; done
+O='{"LibraryOptions":{"EnableInternetProviders":false,"EnableLUFSScan":true}}'
+post "/Library/VirtualFolders?name=Movies&collectionType=movies&paths=/media/movies&refreshLibrary=false" "$O"
+post "/Library/VirtualFolders?name=Shows&collectionType=tvshows&paths=/media/shows&refreshLibrary=false" "$O"
+post "/Library/VirtualFolders?name=Music&collectionType=music&paths=/media/music&refreshLibrary=true" "$O"
+A="Authorization: $H, Token=\"$T\""
+for i in $(seq 1 60); do
+  curl -fsS "$J/Items?recursive=true&includeItemTypes=Movie,Episode,Audio&fields=MediaStreams" -H "$A" | python3 -c "
+import json,sys; items=json.load(sys.stdin)['Items']; print(len(items),'items'); sys.exit(0 if len(items)>=5 and all(i.get('MediaStreams') for i in items) else 1)" && break
+  sleep 3
+done
+# Loudness of the songs, as an administrator would let it run.
+TASK=$(curl -fsS $J/ScheduledTasks -H "$A" | python3 -c "import json,sys; print(next((t['Id'] for t in json.load(sys.stdin) if 'Normalization' in t['Key'] or 'Normalization' in t['Name']),''))")
+[ -n "$TASK" ] && { post "/ScheduledTasks/Running/$TASK"; sleep 10; }
+code=0; node "$out/check/player_check.js" $J ci ci | tee "$out/log/player_check.txt" || code=1
+docker logs jf > "$out/log/server.txt" 2>&1 || true
+docker cp jf:/config/log "$out/log/ffmpeg" 2>/dev/null || true
+exit $code
