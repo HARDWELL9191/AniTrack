@@ -283,7 +283,8 @@ struct RateFinishedSheet: View {
                 .accessibilityLabel("Include \(f.main.displayTitle(anilist.language))")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-            HStack(spacing: 4) {
+            // One piece of glass for the row: ten each made a list of shows freeze the app.
+            HStack(spacing: 0) {
                 ForEach(1...10, id: \.self) { v in
                     let picked = scores[f.key] == v
                     Button {
@@ -293,13 +294,15 @@ struct RateFinishedSheet: View {
                         Text("\(v)").font(.subheadline.weight(.semibold))
                             .foregroundStyle(picked ? .white : (v >= 8 ? .green : (v >= 5 ? .orange : .red)))
                             .frame(maxWidth: .infinity, minHeight: 38)
-                            .contentShape(Capsule())
-                            .glassEffect(picked ? .regular.tint(Theme.accent.opacity(0.65)) : .regular, in: .capsule)
+                            .background { if picked { Capsule().fill(Theme.accent) } }
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(picked ? .isSelected : [])
                 }
             }
+            .padding(3)
+            .glassEffect(.regular, in: .capsule)
             .disabled(anilist.isRated(f))
         }
         .opacity(on ? 1 : 0.6)
