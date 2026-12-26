@@ -8,6 +8,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+import urllib.request
 
 EXE, DLL, MEDIA, REPORT = sys.argv[1:5]
 
@@ -29,6 +31,22 @@ if run.returncode != 0:
     print(f"::error::mpv_check failed ({run.returncode}): {run.stderr[-2000:]}")
     sys.exit(1)
 report = json.load(open(REPORT, encoding="utf-8"))
+# The HTTPS clip comes from GitHub's file server, which has had outages (503 on 26 Dec 2026): what it answers is
+# logged, and the clip gets two more tries before it counts as the player's fault.
+clip = os.environ.get("HTTPS_CLIP")
+for wait in (20, 60):
+    entry = next((r for r in report["files"] if r["file"] == clip), None)
+    if entry is None or entry["ok"]:
+        break
+    try:
+        answer = urllib.request.urlopen(clip, timeout=30).status
+    except Exception as e:
+        answer = e
+    print(f"::warning::the HTTPS clip didn't load; its server answers: {answer}. Trying again in {wait} s")
+    time.sleep(wait)
+    subprocess.run([EXE, DLL, REPORT + ".again", clip], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    again = json.load(open(REPORT + ".again", encoding="utf-8"))["files"]
+    report["files"][report["files"].index(entry)] = again[0]
 
 problems = []
 decoders = {d.get("codec") for d in (report.get("decoders") or [])} | {d.get("driver") for d in (report.get("decoders") or [])}
