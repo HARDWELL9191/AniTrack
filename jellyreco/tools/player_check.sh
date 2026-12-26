@@ -50,7 +50,7 @@ TASK=$(curl -fsS $J/ScheduledTasks -H "$A" | python3 -c "import json,sys; print(
 [ -n "$TASK" ] && { post "/ScheduledTasks/Running/$TASK"; sleep 25; }
 # mpv and FFmpeg as new as the app's own (this runner's are years older): Arch has the current ones.
 code=0
-timeout 1200 docker run --rm --network host -v "$PWD:/app" -v "$out:/out" -w /app archlinux:latest sh -c \
+timeout 1200 docker run --rm --network host -e ONLY="${ONLY:-}" -v "$PWD:/app" -v "$out:/out" -w /app archlinux:latest sh -c \
   'pacman -Syu --noconfirm --needed mpv ffmpeg nodejs >/tmp/pacman.log 2>&1 || { tail -20 /tmp/pacman.log; exit 1; }; mpv --version | head -1; ffmpeg -version | head -1; node .check/player_check.js http://localhost:8096 ci ci "/out/media/movies/Ramp (2020)/Ramp (2020).mkv" /out/log/mpv.txt' \
   | tee "$out/log/player_check.txt" || code=1
 docker logs jf > "$out/log/server.txt" 2>&1 || true
@@ -59,6 +59,7 @@ if [ $code != 0 ]; then
   echo "::group::What the server's converter said last"
   for f in $(ls -t "$out"/log/ffmpeg/*Transcode* 2>/dev/null | head -4); do echo "== $f"; grep -m1 "ffmpeg" "$f" | cut -c1-1800; tail -4 "$f" | cut -c1-300; done
   echo "::endgroup::"
-  echo "::group::What mpv said"; grep -iE "error|fail|warn|\[(ffmpeg|lavf|cplayer|hls)" "$out/log/mpv.txt" | tail -60 | cut -c1-300; echo "::endgroup::"
+  echo "::group::What mpv said"; grep -iE "error|fail|warn|\[(ffmpeg|lavf|cplayer|hls)" "$out/log/mpv.txt" | tail -60 | cut -c1-300
+  echo "== seeks"; grep -E "refresh|execute seek|Run command: loadfile|Set property: [as]id|playback restart|Run command: seek|select track" "$out/log/mpv.txt" | tail -140 | cut -c1-200; echo "::endgroup::"
 fi
 exit $code
