@@ -23,6 +23,8 @@ const check = (ok: boolean, what: string) => { console.log(ok ? "ok  " : "FAIL",
 
 class RealMpv implements Engine {
   private sock!: Socket; private id = 0; private wait = new Map<number, (r: any) => void>(); private fns = new Set<(e: EngineEvent) => void>();
+  private proc: ReturnType<typeof spawn> | null = null;
+  kill() { this.proc?.kill("SIGKILL"); }
   opened: string[] = [];
   sets: Record<string, string> = {};
   async info() { return { available: true, detail: "" }; }
@@ -31,7 +33,7 @@ class RealMpv implements Engine {
     const skip = ["wid", "vo", "ao", "gpu-api", "gpu-context", "hwdec"];
     const known = new Set(execFileSync("mpv", ["--no-config", "--list-options"], { encoding: "utf8", maxBuffer: 1e8 }).split("\n").map((l) => l.trim().split(/\s/)[0].replace(/^--/, "")));
     const args = Object.entries(options).filter(([k]) => !skip.includes(k) && known.has(k)).map(([k, v]) => `--${k}=${v}`);
-    spawn("mpv", ["--no-config", ...args, "--idle=yes", "--vo=null", "--ao=null", "--no-terminal", `--input-ipc-server=${path}`], { stdio: "inherit" });
+    this.proc = spawn("mpv", ["--no-config", ...args, "--idle=yes", "--vo=null", "--ao=null", "--no-terminal", `--input-ipc-server=${path}`], { stdio: "ignore" });
     for (let i = 0; i < 50; i++) { await sleep(100); if (await new Promise<boolean>((ok) => { this.sock = connect(path, () => ok(true)); this.sock.on("error", () => ok(false)); })) break; }
     let buf = "";
     this.sock.on("data", (d) => { buf += d; let n; while ((n = buf.indexOf("\n")) >= 0) { this.line(JSON.parse(buf.slice(0, n))); buf = buf.slice(n + 1); } });
@@ -52,13 +54,15 @@ class RealMpv implements Engine {
   /** The second of the film the picture on screen belongs to (from its brightness). */
   async second(length: number) {
     const f = join(dir, `${++this.id}.png`);
-    await this.command(["screenshot-to-file", f, "video"]);
+    // (Right after a start or seek there may be no picture yet.)
+    for (let i = 0; ; i++) { try { await this.command(["screenshot-to-file", f, "video"]); break; } catch (e) { if (i > 40) throw e; await sleep(250); } }
     const raw = execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", "scale=1:1:flags=area,format=gray", "-f", "rawvideo", "-"]);
     return ((raw[0] / 255) * length);
   }
 }
 
 const mpv = new RealMpv();
+process.on("exit", () => { try { mpv.kill(); } catch { /* gone */ } });
 setEngine(mpv);
 let settings: Settings = { ...structuredClone(DEFAULT_SETTINGS), skipDatabase: false };
 const api = new Jellyfin(server, "player-check", "CI");
