@@ -152,7 +152,6 @@ function DisplaySettings() {
       </div>
       <Toggle label="Backdrops on details pages" checked={s.showBackdrops} onChange={(v) => set("showBackdrops", v)} />
       <Toggle label="Blur unwatched episode thumbnails" detail="No spoilers in episode stills" checked={s.blurUnwatched} onChange={(v) => set("blurUnwatched", v)} />
-      <Toggle label="Show ratings on cards" checked={s.showRatings} onChange={(v) => set("showRatings", v)} />
       <div className="slider-row">
         <div className="slider-head"><span>Poster size</span><span className="muted tabular">{s.libraryCardSize}px</span></div>
         <Range min={120} max={260} step={4} value={s.libraryCardSize} onChange={(e) => set("libraryCardSize", Number(e.target.value))} />

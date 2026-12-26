@@ -807,13 +807,6 @@ export function ageLabel(r: AgeRating | null | undefined): string | null {
     default: return null;
   }
 }
-export function ageExplanation(r: AgeRating | null | undefined): string | null {
-  const label = ageLabel(r);
-  if (!label) return null;
-  const guide = r?.guide?.trim();
-  if (guide) return `${label} · ${guide}`;
-  return ({ G: "PG · All ages", PG: "PG · Parental guidance", R: "17+ · Restricted", R18: "18+ · Adults only" } as Record<string, string>)[r?.code?.toUpperCase() ?? ""] ?? label;
-}
 
 const KITSU_KEY = "anilist-kitsu-ratings-v1";
 interface KitsuSaved { rating: AgeRating | null; checkedAt: number }

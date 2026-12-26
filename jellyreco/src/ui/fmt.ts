@@ -167,13 +167,3 @@ export function audioBadge(s?: MediaStream | null): string | null {
   const codec = s.Profile?.includes("MA") ? "DTS-HD MA" : s.Codec?.toUpperCase().replace("EAC3", "E-AC-3").replace("TRUEHD", "TrueHD");
   return [codec, s.ChannelLayout, spatial].filter(Boolean).join(" ");
 }
-
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-export function hexColor(v?: string | null): string | undefined {
-  return v && /^#[0-9a-f]{6}/i.test(v) ? v.slice(0, 7) : undefined;
-}
-
-export function stars(rating?: number | null): string | null {
-  return rating ? rating.toFixed(1) : null;
-}

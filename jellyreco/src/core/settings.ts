@@ -90,7 +90,6 @@ export interface Settings {
   blurUnwatched: boolean;
   homeSections: HomeSection[];
   libraryCardSize: number;
-  showRatings: boolean;
   hideWatchedInLatest: boolean;
   enableThemeSongs: boolean;
   enableThemeVideos: boolean;
@@ -165,7 +164,6 @@ export interface Settings {
   trickplay: boolean;
   /** Where a started video plays from: where you left off (default, like the iPhone) or the start. */
   resumeBehavior: "resume" | "start";
-  pauseOnMinimize: boolean;
   screenshotFolder: string;
   showClock: boolean;
   remainingTime: boolean;
@@ -179,8 +177,6 @@ export interface Settings {
   aiHardware: AiHardware;
   /** First dropdown: a library id, "all", or "" = the library named "Anime" (else all). */
   forYouLibrary: string;
-  forYouCategory: string; // second dropdown: "" = all categories
-  forYouMinRating: number;
   /** Shows and movies you're partway through count as liked (the iPhone's "includeWatchingAsLiked"). */
   includeWatchingAsLiked: boolean; // TMDB rating floor (0 = any)
   /** What's on the server counts as your kind of thing, also unwatched. null: only for the server's
@@ -245,7 +241,6 @@ export const DEFAULT_SETTINGS: Settings = {
   blurUnwatched: false,
   homeSections: ["resume", "resumeAudio", "resumeBook", "nextUp", "forYouRow", "watchLater", "libraries", "latest", "favorites"],
   libraryCardSize: 168,
-  showRatings: true,
   hideWatchedInLatest: false,
   enableThemeSongs: false,
   enableThemeVideos: false,
@@ -301,7 +296,6 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitleStyle: DEFAULT_SUB_STYLE,
   trickplay: true,
   resumeBehavior: "resume",
-  pauseOnMinimize: false,
   screenshotFolder: "",
   showClock: true,
   remainingTime: false,
@@ -312,8 +306,6 @@ export const DEFAULT_SETTINGS: Settings = {
   useOnDeviceAI: true,
   aiHardware: "auto",
   forYouLibrary: "",
-  forYouCategory: "",
-  forYouMinRating: 0,
   includeWatchingAsLiked: true,
   learnFromLibrary: null,
   tmdbKey: "",
