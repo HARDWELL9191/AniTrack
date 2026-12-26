@@ -84,7 +84,9 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
         <div className={`detail-cover ${["Episode", "TvChannel", "Video", "Photo", "MusicAlbum", "Audio", "MusicArtist", "Playlist"].includes(item.Type) ? "" : "poster"}`}>
           <Cover url={cardImage(api, item, ["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? "landscape" : ["MusicAlbum", "Audio", "MusicArtist", "Playlist"].includes(item.Type) ? "square" : "poster", 300)}
             width={["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? 360 : 240} height={["Episode", "TvChannel", "Video", "Photo"].includes(item.Type) ? 202 : ["MusicAlbum", "Audio", "MusicArtist", "Playlist"].includes(item.Type) ? 240 : 360} radius={16} />
-          <div className="card-badges"><AgeBubble rating={model.reco.rating(item)} />{match !== null && <MatchBubble value={match} />}</div>
+          {item.Type === "Episode"
+            ? match !== null && <div className="card-badges"><MatchBubble value={match} /></div>
+            : <><div className="card-badges"><AgeBubble rating={model.reco.rating(item)} /></div>{match !== null && <div className="card-match"><MatchBubble value={match} /></div>}</>}
         </div>
         <div className="detail-heading">
           {item.Type === "Episode" && item.SeriesId && <button className="link-button" onClick={() => navigate({ kind: "item", id: item.SeriesId! })}>{item.SeriesName}</button>}
