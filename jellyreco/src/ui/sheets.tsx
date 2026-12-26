@@ -106,7 +106,8 @@ function TmdbSheet({ item, close }: { item: ExternalTitle; close: () => void }) 
         <div className="tmdb-top">
           <div className="tmdb-cover">
           <Cover url={resized(t.posterURL, "w500")} width={240} height={360} radius={16} icon={isMovie(t) ? "film" : "tv"} />
-          <div className="card-badges"><ExternalAgeBubble t={t} />{match != null && <MatchBubble value={match} />}</div>
+          <div className="card-badges"><ExternalAgeBubble t={t} /></div>
+          {match != null && <div className="card-match"><MatchBubble value={match} /></div>}
           </div>
           <div className="tmdb-text">
             <span className="chip chip-muted"><Icon name="cloudDown" size={12} /> {anilist && !ani.entry(t.sourceId) ? "Not on your server or your AniList list" : "Not on your server"}</span>

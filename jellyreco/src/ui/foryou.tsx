@@ -502,7 +502,8 @@ function PickCard({ pick, position, total, onNext, onHandled }: { pick: External
     <article className="pick panel" style={back ? { backgroundImage: `linear-gradient(90deg, var(--pick-fade) 35%, transparent), url("${back}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
       <div className="pick-cover" onClick={details}>
         <Cover url={resized(t.posterURL, "w500")} width={240} height={360} radius={16} icon={isMovie(t) ? "film" : "tv"} />
-        <div className="card-badges"><ExternalAgeBubble t={t} /><MatchBubble value={pick.match} /></div>
+        <div className="card-badges"><ExternalAgeBubble t={t} /></div>
+        <div className="card-match"><MatchBubble value={pick.match} /></div>
       </div>
       <div className="pick-body">
         <div className="pick-info">
@@ -584,7 +585,8 @@ function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { 
     <article className="pick panel" style={style}>
       <div className="pick-cover" onClick={details}>
         <Cover url={coverURL(m) ?? undefined} width={240} height={360} radius={16} icon="tv" />
-        <div className="card-badges"><AniListAgeBubble id={m.id} /><MatchBubble value={ani.match(m) ?? rec.match} /></div>
+        <div className="card-badges"><AniListAgeBubble id={m.id} /></div>
+        <div className="card-match"><MatchBubble value={ani.match(m) ?? rec.match} /></div>
       </div>
       <div className="pick-body">
         <div className="pick-info">
