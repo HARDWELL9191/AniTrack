@@ -18,7 +18,7 @@ import { bitrate, bytes, clock, dateTime, relativeTime } from "./fmt";
 import { Icon } from "./icons";
 import { writeTextFile } from "./native";
 import { ServerSettingsPage, SERVER_PAGES } from "./serverpages";
-import { ui, useModel } from "./state";
+import { ui, useModel, usePageShown, usePoll } from "./state";
 
 // jellyfin-web's dashboard menu, in its order.
 const NAV: { group: string; items: { id: string; label: string; icon: string }[] }[] = [
@@ -168,7 +168,9 @@ function Sessions() {
   const model = useModel();
   const api = model.api!;
   const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
+  const shown = usePageShown();
   useEffect(() => {
+    if (!shown) return;
     let alive = true;
     const load = () => api.sessions(960).then((s) => { if (alive) setSessions(s); }).catch(() => {});
     void load();
@@ -177,7 +179,7 @@ function Sessions() {
     const off = socket?.on("Sessions", (d) => setSessions(d as SessionInfo[]));
     const t = setInterval(load, 10000);
     return () => { alive = false; clearInterval(t); off?.(); socket?.send("SessionsStop"); };
-  }, [api]);
+  }, [api, shown]);
   if (!sessions) return <Spinner />;
   const active = sessions.filter((s) => s.NowPlayingItem);
   const idle = sessions.filter((s) => !s.NowPlayingItem);
@@ -226,7 +228,9 @@ function RunningTasks() {
   const model = useModel();
   const api = model.api!;
   const [tasks, setTasks] = useState<TaskInfo[] | null>(null);
+  const shown = usePageShown();
   useEffect(() => {
+    if (!shown) return;
     const load = () => api.get<TaskInfo[]>("/ScheduledTasks", { isHidden: false }).then((r) => setTasks(Array.isArray(r) ? r : [])).catch(() => {});
     void load();
     const socket = getSocket();
@@ -234,7 +238,7 @@ function RunningTasks() {
     const off = socket?.on("ScheduledTasksInfo", (d) => { if (Array.isArray(d)) setTasks(d as TaskInfo[]); });
     const t = setInterval(load, 5000);
     return () => { clearInterval(t); off?.(); socket?.send("ScheduledTasksInfoStop"); };
-  }, [api]);
+  }, [api, shown]);
   const running = tasks?.filter((t) => t.State !== "Idle") ?? [];
   return (
     <Group title="Running tasks" actions={<button className="link-button small" onClick={() => open("tasks")}>All tasks</button>}>
@@ -632,7 +636,7 @@ function LibrariesPage() {
   const { data, error, reload } = useLoad(() => api.get<VirtualFolder[]>("/Library/VirtualFolders"), []);
   const [adding, setAdding] = useState(false);
   const { busy, run } = useAction();
-  useEffect(() => { const t = setInterval(reload, 5000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  usePoll(reload, 5000);
   if (error) return <ErrorNote text={error} retry={reload} />;
   if (!data) return <Spinner />;
   return (
@@ -939,7 +943,9 @@ function TasksPage() {
   const model = useModel();
   const api = model.api!;
   const [tasks, setTasks] = useState<TaskInfo[] | null>(null);
+  const shown = usePageShown();
   useEffect(() => {
+    if (!shown) return;
     const load = () => api.get<TaskInfo[]>("/ScheduledTasks", { isHidden: false }).then(setTasks).catch((e) => model.fail(e));
     void load();
     const socket = getSocket();
@@ -947,7 +953,7 @@ function TasksPage() {
     const off = socket?.on("ScheduledTasksInfo", (d) => setTasks((d as TaskInfo[]).filter((t) => !t.IsHidden)));
     const t = setInterval(load, 4000);
     return () => { clearInterval(t); off?.(); socket?.send("ScheduledTasksInfoStop"); };
-  }, [api, model]);
+  }, [api, model, shown]);
   if (!tasks) return <Spinner />;
   const cats = [...new Set(tasks.map((t) => t.Category ?? "Other"))].sort();
   const toggle = (t: TaskInfo) => (t.State === "Running" ? api.del(`/ScheduledTasks/Running/${t.Id}`) : api.post(`/ScheduledTasks/Running/${t.Id}`)).catch((e) => model.fail(e));

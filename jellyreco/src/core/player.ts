@@ -207,6 +207,13 @@ export class PlayerController {
     return () => void this.listeners.delete(fn);
   };
   version = 0;
+  /** The page shows the position now (controls up, music playing): off, it redraws once a second. */
+  private timeShown = true;
+  setTimeShown(on: boolean) {
+    if (on === this.timeShown) return;
+    this.timeShown = on;
+    if (on) this.emit();
+  }
   private emit() {
     this.version++;
     for (const fn of this.listeners) fn();
@@ -530,11 +537,14 @@ export class PlayerController {
       case "time-pos": {
         const pos = num(value) + this.transcodeOffset;
         this.state = { ...this.state, position: pos };
+        const segment = this.state.activeSegment;
         this.onTime(pos);
-        // mpv reports the position every video frame; the controls redraw at most 10 times a second.
-        const now = performance.now();
-        if (now - this.lastTimeEmit >= 100) { this.lastTimeEmit = now; this.emit(); }
-        else if (!this.timeEmitTimer) this.timeEmitTimer = setTimeout(() => { this.timeEmitTimer = undefined; this.lastTimeEmit = performance.now(); this.emit(); }, 100);
+        if (segment !== this.state.activeSegment) this.emit(); // the skip button, at once
+        // mpv reports the position every video frame; the controls redraw at most 10 times a second,
+        // music's bar 4 times, and with no position on screen it's only kept up to date.
+        const now = performance.now(), every = this.timeShown ? (this.state.isAudio ? 250 : 100) : 1000;
+        if (now - this.lastTimeEmit >= every) { this.lastTimeEmit = now; this.emit(); }
+        else if (this.timeShown && !this.timeEmitTimer) this.timeEmitTimer = setTimeout(() => { this.timeEmitTimer = undefined; this.lastTimeEmit = performance.now(); this.emit(); }, every);
         break;
       }
       case "duration": if (value !== null) this.patch({ duration: num(value) + this.transcodeOffset }); break;

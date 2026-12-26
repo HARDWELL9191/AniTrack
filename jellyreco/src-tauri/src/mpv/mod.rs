@@ -60,6 +60,26 @@ struct Instance {
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
+/// Linux: the system's trusted certificates. mpv checks HTTPS certificates, and the FFmpeg in the
+/// AppImage looks for them where its build machine kept them, not where this distribution does
+/// (Debian/Ubuntu/Arch, Fedora/Bazzite, openSUSE, Alpine; SSL_CERT_FILE wins, as in OpenSSL).
+#[cfg(target_os = "linux")]
+pub fn certificates() -> Option<String> {
+    let known = [
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/var/lib/ca-certificates/ca-bundle.pem",
+        "/etc/ssl/cert.pem",
+    ];
+    std::env::var("SSL_CERT_FILE")
+        .ok()
+        .into_iter()
+        .chain(known.map(String::from))
+        .find(|p| std::fs::metadata(p).is_ok_and(|m| m.len() > 0))
+}
+
 pub struct Engine {
     dll: PathBuf,
     /// Linux: the app's own subtitle fonts.
@@ -161,6 +181,10 @@ impl Engine {
         {
             set_opt("vo", "libmpv")?;
             set_opt("force-window", "no")?;
+            match certificates() {
+                Some(file) => set_opt("tls-ca-file", &file)?,
+                None => warnings.push("No system certificates found: HTTPS servers can't be checked.".into()),
+            }
             // The subtitle fonts the app chooses from (settings.ts), also used where a styled
             // subtitle's own font is missing: without them the renderer mixes system fonts, with
             // digits and "!" smaller than the letters.

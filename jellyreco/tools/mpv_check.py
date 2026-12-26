@@ -19,6 +19,10 @@ REQUIRED = [
 REQUIRED_DEMUXERS = ["matroska", "mov", "mpegts", "avi", "flv", "ogg", "asf", "mpeg", "dash", "hls"]
 
 manifest = json.load(open(os.path.join(MEDIA, "manifest.json"), encoding="utf-8"))
+# A clip over HTTPS too: mpv checks the server's certificate, so this fails when the build doesn't
+# find the system's trusted certificates (nothing on an https:// server would play).
+if os.environ.get("HTTPS_CLIP"):
+    manifest["made"].append({"file": os.environ["HTTPS_CLIP"], "name": "over HTTPS", "audio": 1, "subs": 0})
 files = [m["file"] for m in manifest["made"]]
 run = subprocess.run([EXE, DLL, REPORT, *files], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
 if run.returncode != 0:

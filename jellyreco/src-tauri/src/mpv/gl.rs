@@ -127,19 +127,15 @@ fn attach_here(api: Arc<Api>, handle: ffi::Handle) -> Result<(), String> {
     if rc < 0 || ctx.is_null() {
         return Err(format!("mpv's renderer didn't start: {}", api.error(rc)));
     }
+    // A frame that was still waiting when the last video closed mustn't hold back this one's.
+    PENDING.store(false, std::sync::atomic::Ordering::Release);
     // SAFETY: the callback only schedules a redraw on the main thread.
     unsafe { set_update(ctx, Some(on_update), std::ptr::null_mut()) };
     RENDER.with(|r| *r.borrow_mut() = Some((api, ctx as usize)));
     // New frames are drawn on the display's own refresh (GTK's frame clock), so video keeps moving
     // at the screen's rate without waiting for something else in the window to redraw (that made
     // playback look stuck until you paused and played again), and high refresh rates are kept.
-    let id = area.add_tick_callback(|area, _| {
-        if PENDING.swap(false, std::sync::atomic::Ordering::AcqRel) {
-            area.queue_render();
-        }
-        glib::ControlFlow::Continue
-    });
-    TICK.with(|t| *t.borrow_mut() = Some(id));
+    // (`next_frame` below: a tick callback that's there only while a frame is waiting.)
     if debug() {
         eprintln!("[video] renderer attached (display param {kind}, {}x{})", area.allocated_width(), area.allocated_height());
     }
@@ -172,10 +168,33 @@ pub fn detach() {
 }
 
 /// mpv has a new frame (called on one of mpv's threads): redraw on the main thread.
-/// The GL area's tick callback picks it up on the next display refresh (one redraw per refresh at
-/// most, however often mpv calls).
 unsafe extern "C" fn on_update(_: *mut c_void) {
-    PENDING.store(true, std::sync::atomic::Ordering::Release);
+    if !PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        glib::MainContext::default().invoke_with_priority(glib::Priority::HIGH, next_frame);
+    }
+}
+
+/// Draws the waiting frame on the display's next refresh: one redraw per refresh at most, however
+/// often mpv calls, and none while nothing moves. (The tick callback used to stay for as long as a
+/// video was open, which kept GTK's frame clock running at the screen's full rate, 144 times a second
+/// for a 24 fps film, and just the same while paused.)
+fn next_frame() {
+    let Some(area) = AREA.with(|a| a.borrow().clone()) else { return };
+    if RENDER.with(|r| r.borrow().is_none()) {
+        PENDING.store(false, std::sync::atomic::Ordering::Release); // opening or closing: drawn there
+        return;
+    }
+    if TICK.with(|t| t.borrow().is_some()) {
+        return;
+    }
+    let id = area.add_tick_callback(|area, _| {
+        TICK.with(|t| t.borrow_mut().take());
+        if PENDING.swap(false, std::sync::atomic::Ordering::AcqRel) {
+            area.queue_render();
+        }
+        glib::ControlFlow::Break
+    });
+    TICK.with(|t| *t.borrow_mut() = Some(id));
 }
 
 const GL_COLOR_BUFFER_BIT: u32 = 0x4000;

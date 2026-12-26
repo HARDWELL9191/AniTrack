@@ -26,6 +26,13 @@ export function usePlayer(): PlayerState {
   return p?.state ?? ({ active: false, isAudio: false } as PlayerState);
 }
 
+/** Only whether something plays, and whether it's music: re-renders when that changes, not with the position. */
+export function usePlayerOpen(): { active: boolean; isAudio: boolean } {
+  const p = useModel().player;
+  const open = useSyncExternalStore(p ? p.subscribe : EMPTY_SUB, () => (p?.state.active ? (p.state.isAudio ? "audio" : "video") : ""));
+  return { active: open !== "", isAudio: open === "audio" };
+}
+
 const SEGMENT_LABEL: Record<string, string> = { Intro: "Skip intro", Outro: "Skip credits", Recap: "Skip recap", Preview: "Skip preview", Commercial: "Skip ad", Unknown: "Skip" };
 
 type Panel = null | "audio" | "subs" | "episodes" | "chapters" | "queue" | "settings" | "speed" | "help";
@@ -84,6 +91,10 @@ export function PlayerOverlay() {
     // mouse move, and after a short nudge there's no further move to undo it.
     return () => { set(false); for (const ms of [120, 400]) setTimeout(() => { if (!hiddenPointer.current) set(false); }, ms); };
   }, [bare]);
+
+  // No position on screen: nothing to redraw ten times a second (the video itself isn't drawn by the page).
+  const timeShown = !bare || stats;
+  useEffect(() => { p.setTimeShown(timeShown); return () => p.setTimeShown(true); }, [p, timeShown]);
 
   const show = (icon: string, text?: string) => setFlash({ icon, text, key: Date.now() });
 

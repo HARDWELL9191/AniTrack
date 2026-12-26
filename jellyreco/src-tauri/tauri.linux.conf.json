@@ -3,6 +3,13 @@
   "bundle": {
     "resources": {
       "resources/fonts/": "fonts/"
+    },
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/JellyReco.appdata.xml": "linux/JellyReco.appdata.xml"
+        }
+      }
     }
   }
 }
