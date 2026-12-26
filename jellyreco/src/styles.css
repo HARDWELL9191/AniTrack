@@ -289,10 +289,9 @@ img { display: block; }
 .pick-actions { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 10px; width: 100%; max-width: 720px; margin-top: 6px; }
 .pick-actions.two { grid-template-columns: repeat(2, minmax(150px, 1fr)); max-width: 560px; }
 .pick-actions .span-2 { grid-column: span 2; }
-/* How far bubbles sit from the cover's edge. */
-:root { --bubble-in: 6px; }
-.pick-cover, .detail-cover, .tmdb-cover { --bubble-in: 10px; }
-.card-cover:has(.card-progress) .card-match { bottom: 16px; }
+/* How far bubbles sit from the cover's edge, the same on every cover. */
+:root { --bubble-in: 10px; }
+.card-cover:has(.card-progress) .card-match { bottom: 20px; }
 .tmdb-cover { position: relative; align-self: start; filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.35)); }
 /* One size for the big cover: For You's pick, a title's page and the details of one you don't have. */
 :root { --big-cover: 240px; }
