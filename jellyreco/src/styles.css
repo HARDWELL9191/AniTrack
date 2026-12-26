@@ -86,6 +86,10 @@ img { display: block; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgba(127, 127, 140, 0.35); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+/* A menu's bar stays inside its round corners. */
+.menu::-webkit-scrollbar { width: 12px; }
+.menu::-webkit-scrollbar-thumb { border-width: 3px; }
+.menu::-webkit-scrollbar-track { margin: 14px 0; }
 
 /* Shell */
 .boot { height: 100%; display: grid; place-items: center; }
@@ -384,7 +388,8 @@ input[type="checkbox"]:not(.switch) { width: 18px; height: 18px; accent-color: v
 .welcome-card { width: min(460px, 100%); padding: 34px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
 .welcome-card .field { text-align: left; }
 .welcome-card .footnote { text-align: left; }
-.welcome-logo { width: 112px; height: 112px; padding: 14px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.welcome-logo img { width: 76px; height: 76px; }
+.welcome-logo { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .welcome-card h1 { font-size: 32px; font-weight: 800; }
 .username { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 
@@ -1048,7 +1053,7 @@ input[type="range"]:not(.lg-slider) { accent-color: var(--accent); }
 
 /* MARK: Dashboard menu and typed settings forms (both platforms) */
 .dash-layout { grid-template-columns: 228px minmax(0, 1fr); }
-.dash-nav { gap: 14px; max-height: calc(100vh - 150px); overflow-y: auto; padding-right: 4px; scrollbar-width: thin; }
+.dash-nav { gap: 14px; max-height: calc(100vh - 150px); overflow-y: auto; padding-right: 14px; margin-right: -14px; }
 .nav-group { display: flex; flex-direction: column; gap: 1px; }
 .nav-group-title { font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 0 12px 4px; }
 .dash-nav .nav-item { min-height: 34px; font-size: 13.5px; }
@@ -1110,7 +1115,7 @@ html.platform-linux .mono { font-family: "JetBrains Mono", "Cascadia Mono", "Dej
 .select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-chevron { flex: none; color: var(--muted); transition: transform 0.18s ease; }
 .select-button.open .select-chevron { transform: rotate(180deg); }
-.select-menu { position: fixed; z-index: 400; max-width: min(520px, calc(100vw - 16px)); overflow-y: auto; scrollbar-width: thin;
+.select-menu { position: fixed; z-index: 400; max-width: min(520px, calc(100vw - 16px)); overflow-y: auto;
   background: color-mix(in srgb, var(--bg-2) 93%, transparent); backdrop-filter: var(--lg-blur-big); -webkit-backdrop-filter: var(--lg-blur-big);
   box-shadow: var(--lg-rim), var(--lg-shadow-big); border: 0; animation: pop 0.12s ease-out; }
 .select-menu .menu-item { min-height: 36px; padding: 7px 12px 7px 8px; white-space: nowrap; }
@@ -1133,6 +1138,9 @@ html.platform-linux .mono { font-family: "JetBrains Mono", "Cascadia Mono", "Dej
    buttons) keeps the real blur. */
 .panel:not(.welcome-card) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .card-status, .card-more, .bubble { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(20, 20, 26, 0.62); }
+/* The play button's glass only while it's shown: a hidden one's blur is still a layer of its own, and in a
+   library of 400 covers they took nearly all the time of every scrolled frame. */
+.card-cover:not(:hover, :focus-visible) .card-play { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* Shelves and grids off screen aren't laid out or painted until they come near. */
 .shelf { content-visibility: auto; contain-intrinsic-size: auto 340px; }
 .card { contain: layout style; }
@@ -1312,7 +1320,7 @@ html.platform-linux.video-mode .player :is(button, [role="button"], .pd-button, 
   .settings-page { height: 100%; padding-bottom: 0; }
   .settings-page .settings-layout { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .settings-page .settings-nav { position: static; }
-  .settings-page .settings-body { height: 100%; max-width: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  .settings-page .settings-body { height: 100%; max-width: none; overflow-y: auto; overscroll-behavior: contain;
     padding: 4px 14px 48px 4px; margin: -4px -14px 0 -4px; }
   .settings-page .settings-body > * { max-width: 860px; flex-shrink: 0; }
 }

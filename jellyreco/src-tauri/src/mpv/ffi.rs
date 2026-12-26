@@ -102,6 +102,8 @@ pub const RENDER_PARAM_X11_DISPLAY: c_int = 8;
 pub const RENDER_PARAM_WL_DISPLAY: c_int = 9;
 /// 0: mpv_render_context_render returns right away instead of waiting for the frame's display time.
 pub const RENDER_PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
+/// 1: takes the frame without drawing it.
+pub const RENDER_PARAM_SKIP_RENDERING: c_int = 13;
 type FnRenderCreate = unsafe extern "C" fn(*mut RenderContext, Handle, *mut RenderParam) -> c_int;
 type FnRenderSetUpdate = unsafe extern "C" fn(RenderContext, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void);
 type FnRenderUpdate = unsafe extern "C" fn(RenderContext) -> u64;

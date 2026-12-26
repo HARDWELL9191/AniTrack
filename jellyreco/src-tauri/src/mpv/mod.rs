@@ -23,6 +23,8 @@ fn c_numeric_locale() {
 }
 #[cfg(target_os = "linux")]
 pub mod gl;
+#[cfg(target_os = "linux")]
+mod wl;
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -193,7 +195,7 @@ impl Engine {
                     warnings.push(e);
                 }
             }
-            // Frames are drawn on GTK's main thread without waiting for their display time (gl.rs),
+            // In the GL area, frames are drawn on GTK's main thread without waiting for their display time (gl.rs),
             // so mpv shouldn't render them ahead of time either (mpv's advice for that setup).
             let _ = set_opt("video-timing-offset", "0");
             // Zero-copy hardware decoding where the GL context allows it, else hardware decoding with a copy.
@@ -208,9 +210,16 @@ impl Engine {
             return Err(format!("mpv didn't start: {}", api.error(rc)));
         }
         #[cfg(target_os = "linux")]
-        if let Err(e) = gl::attach(api.clone(), handle) {
-            unsafe { (api.terminate_destroy)(handle) };
-            return Err(e);
+        match gl::attach(api.clone(), handle) {
+            // On a surface and thread of its own (wl.rs) mpv can prepare each frame ahead of its time.
+            Ok(true) => unsafe {
+                (api.set_property_string)(handle, c"video-timing-offset".as_ptr(), c"0.05".as_ptr());
+            },
+            Ok(false) => {}
+            Err(e) => {
+                unsafe { (api.terminate_destroy)(handle) };
+                return Err(e);
+            }
         }
         let level = ffi::cstring(if std::env::var_os("JELLYRECO_DEBUG_VIDEO").is_some() { "v" } else { "warn" });
         unsafe { (api.request_log_messages)(handle, level.as_ptr()) };

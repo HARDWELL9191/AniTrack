@@ -43,7 +43,7 @@ export function WelcomePage() {
   return (
     <div className="welcome">
       <div className="welcome-card panel">
-        <img className="welcome-logo" src={model.settings.appIcon === "light" ? lightIcon : darkIcon} alt="" />
+        <span className="welcome-logo"><img src={model.settings.appIcon === "light" ? lightIcon : darkIcon} alt="" /></span>
         <h1>JellyReco</h1>
         {step.kind === "servers" && <Servers onAdd={() => setStep({ kind: "address" })} onOpen={(s) => openServer(s.url)} busy={busy} />}
         {step.kind === "address" && <Address onConnect={openServer} busy={busy} back={model.servers.length ? () => setStep({ kind: "servers" }) : undefined} />}

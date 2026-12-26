@@ -131,7 +131,7 @@ function useItemMenu(item: Item, context?: "resume" | "playlist" | "queue" | "co
   return (e: RMouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    ui.showMenu({ x: e.clientX, y: e.clientY, item, context, playlistId });
+    ui.showMenu({ ...menuSpot(e), item, context, playlistId });
   };
 }
 
@@ -387,13 +387,55 @@ export function Chip({ text, tone, onClick }: { text: string; tone?: "accent" | 
 
 export type DropItem<T> = { value: T; label: string; detail?: string; icon?: string; selected?: boolean; danger?: boolean; disabled?: boolean } | { section: string } | "divider";
 
-/** A glass dropdown button with a menu. */
+/** The page (or dialog) this is on, as far as it's visible: without its own scroll bar. */
+function pageBox(el: HTMLElement) {
+  const page = el.closest<HTMLElement>(".modal-body, .scroll");
+  if (!page) return undefined;
+  const r = page.getBoundingClientRect();
+  return { left: r.left, right: r.left + page.clientLeft + page.clientWidth, top: r.top, bottom: r.bottom };
+}
+
+/** For a menu that always opens under its button: how much room there is, after the page glides up as far
+ *  as the menu needs (a page that's at its end gets the space it lacks until the menu closes). */
+export function roomBelow(button: HTMLElement, height: number, gap = 8): number {
+  const page = button.closest<HTMLElement>(".modal-body, .scroll"), box = pageBox(button), b = button.getBoundingClientRect();
+  const bottom = Math.min(window.innerHeight, box?.bottom ?? window.innerHeight) - gap;
+  const now = bottom - b.bottom - 6;
+  if (!page || !box || now >= height || page.dataset.menuRoom) return Math.max(120, page?.dataset.menuRoom ? Math.max(now, Number(page.dataset.menuRoom)) : now);
+  const move = Math.min(height - now, Math.max(0, b.top - box.top - gap)), left = page.scrollHeight - page.clientHeight - page.scrollTop;
+  if (move > left) {
+    const spacer = document.createElement("div");
+    spacer.className = "menu-room"; page.append(spacer);
+    // (A short page has empty space below it first.)
+    const last = page.getBoundingClientRect().top + page.clientHeight - spacer.getBoundingClientRect().top;
+    spacer.style.height = `${Math.ceil(Math.max(0, last) + move - left)}px`;
+  }
+  page.dataset.menuRoom = String(now + move);
+  page.scrollBy({ top: move, behavior: "smooth" });
+  return now + move;
+}
+/** The menu is closed: the space the page got for it goes again. */
+export function closeRoom() {
+  const page = document.querySelector<HTMLElement>("[data-menu-room]");
+  if (!page) return;
+  delete page.dataset.menuRoom;
+  const spacer = page.querySelector<HTMLElement>(":scope > .menu-room");
+  if (!spacer) return;
+  const end = page.scrollHeight - spacer.offsetHeight - page.clientHeight;
+  if (page.scrollTop > end) page.scrollTo({ top: end, behavior: "smooth" });
+  setTimeout(() => spacer.remove(), 450);
+}
+
+/** Where an item's menu opens: under the button that was clicked, at the pointer for a right-click. */
+export const menuSpot = (e: RMouseEvent): { x: number; y: number; button?: HTMLElement } =>
+  ({ x: e.clientX, y: e.clientY, button: e.type === "click" ? (e.currentTarget as HTMLElement) : undefined });
+
 /** Moves an open menu so all of it is visible: inside the window and the page it's on (which cuts off
  *  what sticks out), above its button when there's more room there, and scrolling if it's too long
  *  either way. Sizes come from the layout, so the opening animation doesn't change them. */
-export function keepInside(menu: HTMLElement, button: HTMLElement, gap = 8) {
+export function keepInside(menu: HTMLElement, button: HTMLElement, below_ = false, gap = 8) {
   menu.style.translate = ""; menu.style.maxHeight = ""; menu.style.top = ""; menu.style.bottom = ""; menu.style.maxWidth = "";
-  const b = button.getBoundingClientRect(), page = button.closest(".modal-body, .scroll")?.getBoundingClientRect();
+  const b = button.getBoundingClientRect(), page = pageBox(button);
   const box = {
     left: Math.max(0, page?.left ?? 0) + gap, right: Math.min(window.innerWidth, page?.right ?? window.innerWidth) - gap,
     top: Math.max(0, page?.top ?? 0) + gap, bottom: Math.min(window.innerHeight, page?.bottom ?? window.innerHeight) - gap,
@@ -401,8 +443,8 @@ export function keepInside(menu: HTMLElement, button: HTMLElement, gap = 8) {
   const parent = (menu.offsetParent as HTMLElement | null)?.getBoundingClientRect();
   if (!parent) return;
   menu.style.maxWidth = `${box.right - box.left}px`;
-  const height = menu.offsetHeight, below = box.bottom - b.bottom - 6, above = b.top - box.top - 6;
-  const up = menu.classList.contains("up") ? !(above < height && below > above) : below < height && above > below;
+  const height = menu.offsetHeight, below = below_ ? roomBelow(button, height, gap) : box.bottom - b.bottom - 6, above = b.top - box.top - 6;
+  const up = below_ ? false : menu.classList.contains("up") ? !(above < height && below > above) : below < height && above > below;
   menu.style.top = up ? "auto" : `${b.bottom - parent.top + 6}px`;
   menu.style.bottom = up ? `${parent.bottom - b.top + 6}px` : "auto";
   const room = Math.max(120, up ? above : below);
@@ -412,8 +454,9 @@ export function keepInside(menu: HTMLElement, button: HTMLElement, gap = 8) {
   if (dx) menu.style.translate = `${Math.round(dx)}px 0`;
 }
 
-export function Dropdown<T>({ label, icon, items, onPick, align = "right", compact, up, title, className }: {
-  label: ReactNode; icon?: string; compact?: boolean; up?: boolean; title?: string; className?: string;
+/** A glass dropdown button with a menu (`below`: always under its button). */
+export function Dropdown<T>({ label, icon, items, onPick, align = "right", compact, up, below, title, className }: {
+  label: ReactNode; icon?: string; compact?: boolean; up?: boolean; below?: boolean; title?: string; className?: string;
   items: DropItem<T>[]; onPick: (v: T) => void; align?: "left" | "right";
 }) {
   const [open, setOpen] = useState(false);
@@ -421,11 +464,11 @@ export function Dropdown<T>({ label, icon, items, onPick, align = "right", compa
   const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!open) return;
-    const place = () => { if (menu.current && ref.current) keepInside(menu.current, ref.current); };
+    const place = () => { if (menu.current && ref.current) keepInside(menu.current, ref.current, below); };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open, items.length]);
+    return () => { window.removeEventListener("resize", place); if (below) closeRoom(); };
+  }, [open, items.length, below]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };

@@ -9,8 +9,7 @@ import { AccountStorage } from "../core/storage";
 import type { Item, MediaStream } from "../core/types";
 import { isSpecialsSeason, specialsLast, startEpisode, ticksToSeconds } from "../core/types";
 import {
-  AgeBubble, backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, MatchBubble, Shelf, Spinner, useLoad,
-} from "./components";
+  AgeBubble, backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, MatchBubble, Shelf, Spinner, useLoad, menuSpot } from "./components";
 import { MatchBadge, ScoreBadge } from "./lists";
 import { audioBadge, clock, dateOnly, endsAt, episodeCode, itemSubtitle, languageName, playedPercent, runtime, streamLabel, videoBadges } from "./fmt";
 import { Icon } from "./icons";
@@ -151,7 +150,7 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
                 <Icon name="bookmark" size={18} />
               </button>
             )}
-            <Dropdown label="" compact icon="more" title="More" align="left" items={itemMenuItems(model, item)} onPick={(fn) => fn()} />
+            <Dropdown label="" compact below icon="more" title="More" align="left" items={itemMenuItems(model, item)} onPick={(fn) => fn()} />
           </div>
           {playable && !isFolderish && full && (sources.length > 1 || audios.length > 1 || subs.length > 0) && (
             <div className="track-pickers">
@@ -346,7 +345,7 @@ function SeasonEpisodes({ seriesId, seasonId, currentId, compact }: { seriesId: 
             <strong>{e.Name}</strong>
             {!compact && <p className="clamp-3">{e.Overview}</p>}
           </button>
-          <button className="row-more" onClick={(ev) => ui.showMenu({ x: ev.clientX, y: ev.clientY, item: e })} aria-label="More"><Icon name="more" size={18} /></button>
+          <button className="row-more" onClick={(ev) => ui.showMenu({ ...menuSpot(ev), item: e })} aria-label="More"><Icon name="more" size={18} /></button>
         </div>
       ))}
     </div>

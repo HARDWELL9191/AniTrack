@@ -15,7 +15,7 @@ import { AccountStorage, setNotForMe } from "../core/storage";
 import { type ExternalTitle, isAniList, isAnime, isMovie, metaLine, resized, titleId } from "../core/titles";
 import { Tmdb } from "../core/tmdb";
 import type { Item } from "../core/types";
-import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, SearchField, Shelf, useLoad } from "./components";
+import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, SearchField, Shelf, useLoad, menuSpot } from "./components";
 import { AniCategoriesModal, aniCategoryItems, ScoreBadge } from "./lists";
 import { ForYouSearch, searchScope, useDebounced } from "./foryousearch";
 import { ageBucket } from "../core/age";
@@ -470,7 +470,7 @@ export function TitleCard({ t, match, score, showYear = true, onClick, width = 1
   const menu = actions?.length ? (e: RMouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    ui.showMenu({ x: e.clientX, y: e.clientY, item: { Id: titleId(t), Name: t.title, Type: isMovie(t) ? "Movie" : "Series" }, actions });
+    ui.showMenu({ ...menuSpot(e), item: { Id: titleId(t), Name: t.title, Type: isMovie(t) ? "Movie" : "Series" }, actions });
   } : undefined;
   return (
     <div className={`card ${highlighted ? "highlighted" : ""}`} style={{ width, ["--ar" as string]: "2 / 3" }} onContextMenu={menu}>

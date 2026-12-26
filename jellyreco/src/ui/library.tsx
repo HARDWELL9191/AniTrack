@@ -138,7 +138,7 @@ export function LibraryPage({ view, back, refreshKey }: { view: Item; back?: () 
     <div className="page">
       <PageHeader title={view.Name} back={back}>
         <RefreshButton run={() => { model.dataChanged(); return model.reco.ensure(true).catch(() => {}); }} />
-        {model.isAdmin && <Dropdown label="" compact icon="ellipsis" title="Manage library" items={libraryAdminItems(model, view)} onPick={(f) => f()} />}
+        {model.isAdmin && <Dropdown label="" compact below icon="ellipsis" title="Manage library" items={libraryAdminItems(model, view)} onPick={(f) => f()} />}
         {tabs.length > 1 && (
           <div className="tabbar">
             {tabs.map((t) => <button key={t.id} className={t.id === active.id ? "on" : ""} onClick={() => choose(t.id)}>{t.label}</button>)}

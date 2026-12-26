@@ -286,6 +286,21 @@ fn tune_webkit(w: &tauri::WebviewWindow) {
             if !keep_60 {
                 display::page_at_display_rate(&wv.inner());
             }
+            use gtk::prelude::*;
+            let view = wv.inner();
+            display::pace::measure(&view);
+            if std::env::var_os("JELLYRECO_BLANK_COPY").is_none() {
+                display::pace::nothing_under(&view); // (the variable: as before, to compare)
+            }
+            // (Wayland doesn't say so when a window moves to another monitor: looked up when the pointer comes in.)
+            view.connect_map(display::pace::follow);
+            view.connect_enter_notify_event(|v, _| {
+                display::pace::follow(v);
+                gtk::glib::Propagation::Proceed
+            });
+            if view.is_mapped() {
+                display::pace::follow(&view);
+            }
         }
     });
 }
