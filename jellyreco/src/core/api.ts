@@ -243,6 +243,17 @@ export class Jellyfin {
   suggestions(q: Query = {}) { return this.get<ItemsResult>("/Items/Suggestions", { userId: this.userId, ...q }); }
   instantMix(id: string, limit = 100) { return this.get<ItemsResult>(`/Items/${id}/InstantMix`, { userId: this.userId, limit, fields: LIST_FIELDS }); }
   lyrics(id: string) { return this.get<Lyrics>(`/Audio/${id}/Lyrics`); }
+  /** After a change: Jellyfin answers before it's done and says "not found" (or the old text) until it is.
+   *  Waits up to 6 s for these lyrics (null: none). */
+  async lyricsBecome(id: string, wanted: Lyrics | null) {
+    const text = (l: Lyrics | null) => (l?.Lyrics ?? []).map((x) => x.Text ?? "").join("\n");
+    for (let i = 0; i < 20; i++) {
+      const now = await this.lyrics(id).catch(() => null);
+      if (text(now) === text(wanted)) return true;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    return false;
+  }
 
   // MARK: User data
 

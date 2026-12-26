@@ -238,10 +238,11 @@ await tries("subtitles: upload", async () => {
   return false;
 });
 if (song) await tries("lyrics: upload, read, delete", async () => {
-  await api.request("POST", `/Audio/${song.Id}/Lyrics`, { query: { fileName: "a.lrc" }, body: "[00:01.00]La la\n[00:03.00]La", contentType: "text/plain" });
+  const saved = await api.request<any>("POST", `/Audio/${song.Id}/Lyrics`, { query: { fileName: "a.lrc" }, body: "[00:01.00]La la\n[00:03.00]La", contentType: "text/plain" });
+  const there = await api.lyricsBecome(song.Id, saved);
   const l = await api.lyrics(song.Id);
   await api.del(`/Audio/${song.Id}/Lyrics`);
-  return l.Lyrics?.[0]?.Text === "La la";
+  return there && l.Lyrics?.[0]?.Text === "La la" && await api.lyricsBecome(song.Id, null);
 });
 await tries("images: order of backdrops", async () => {
   const png = (c: string) => execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `color=${c}:s=320x180`, "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"]).toString("base64");
