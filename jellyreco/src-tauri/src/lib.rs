@@ -4,6 +4,8 @@
 pub mod ai;
 pub mod mpv;
 mod applog;
+#[doc(hidden)]
+pub mod display;
 #[cfg(target_os = "linux")]
 mod desktop;
 mod keep_awake;
@@ -202,6 +204,8 @@ async fn anilist_login(app: tauri::AppHandle, client_id: String) -> Result<Strin
         })
         .build()
         .map_err(|e| format!("Couldn't open AniList's login page: {e}"))?;
+    #[cfg(target_os = "linux")]
+    tune_webkit(&window);
     let on_close = answer.clone();
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::Destroyed = event {
@@ -250,40 +254,22 @@ fn linux_environment() {
     }
 }
 
-/// Linux: WebKitGTK caps page updates near 60 per second ("Prefer Page Rendering Updates near
-/// 60fps", on by default), so on a 120/144/165 Hz screen scrolling and animations run at 60. This
-/// turns that off, so the page follows the display's refresh rate. Through WebKitGTK's feature API
-/// (2.42+), looked up at run time so an older WebKitGTK just keeps its default.
+/// Linux: the page is drawn on the GPU and follows the display's refresh rate (JELLYRECO_WEBKIT_60HZ keeps
+/// WebKitGTK's own near-60 limit). WebKitGTK's API is looked up at run time, so an older one keeps its defaults.
 #[cfg(target_os = "linux")]
 fn tune_webkit(w: &tauri::WebviewWindow) {
-    use std::ffi::{c_char, c_int, c_void, CStr};
+    use std::ffi::{c_int, c_void};
     let keep_60 = std::env::var_os("JELLYRECO_WEBKIT_60HZ").is_some();
     let _ = w.with_webview(move |wv| {
         use gtk::glib::object::ObjectType;
         let view = wv.inner().as_ptr() as *mut c_void;
         type GetSettings = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
-        type AllFeatures = unsafe extern "C" fn() -> *mut c_void;
-        type ListLen = unsafe extern "C" fn(*mut c_void) -> usize;
-        type ListGet = unsafe extern "C" fn(*mut c_void, usize) -> *mut c_void;
-        type Ident = unsafe extern "C" fn(*mut c_void) -> *const c_char;
-        type SetEnabled = unsafe extern "C" fn(*mut c_void, *mut c_void, c_int);
-        type Unref = unsafe extern "C" fn(*mut c_void);
         type SetPolicy = unsafe extern "C" fn(*mut c_void, c_int);
         type GetPolicy = unsafe extern "C" fn(*mut c_void) -> c_int;
         // SAFETY: WebKitGTK's documented C API, on the main thread, with the app's own WebView.
         unsafe {
             let this = libloading::os::unix::Library::this();
-            let (Ok(get_settings), Ok(all), Ok(len), Ok(get), Ok(ident), Ok(set), Ok(unref)) = (
-                this.get::<GetSettings>(b"webkit_web_view_get_settings\0"),
-                this.get::<AllFeatures>(b"webkit_settings_get_all_features\0"),
-                this.get::<ListLen>(b"webkit_feature_list_get_length\0"),
-                this.get::<ListGet>(b"webkit_feature_list_get\0"),
-                this.get::<Ident>(b"webkit_feature_get_identifier\0"),
-                this.get::<SetEnabled>(b"webkit_settings_set_feature_enabled\0"),
-                this.get::<Unref>(b"webkit_feature_list_unref\0"),
-            ) else {
-                return;
-            };
+            let Ok(get_settings) = this.get::<GetSettings>(b"webkit_web_view_get_settings\0") else { return };
             let settings = get_settings(view);
             // The page is drawn and composited on the GPU (WEBKIT_HARDWARE_ACCELERATION_POLICY_ALWAYS),
             // unless the person turned it off with WebKit's own environment variable.
@@ -296,24 +282,9 @@ fn tune_webkit(w: &tauri::WebviewWindow) {
                     eprintln!("[webkit] hardware acceleration policy: {}", ["on demand", "always", "never"].get(get_policy(settings) as usize).unwrap_or(&"?"));
                 }
             }
-            if keep_60 {
-                return;
+            if !keep_60 {
+                display::page_at_display_rate(&wv.inner());
             }
-            let list = all();
-            if settings.is_null() || list.is_null() {
-                return;
-            }
-            for i in 0..len(list) {
-                let f = get(list, i);
-                let id = ident(f);
-                if !id.is_null() && CStr::from_ptr(id).to_bytes() == b"PreferPageRenderingUpdatesNear60FPS" {
-                    set(settings, f, 0);
-                    if std::env::var_os("JELLYRECO_DEBUG_VIDEO").is_some() {
-                        eprintln!("[webkit] page updates follow the display's refresh rate");
-                    }
-                }
-            }
-            unref(list);
         }
     });
 }
@@ -439,7 +410,12 @@ fn delete_subtitle(app: tauri::AppHandle, path: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
-    linux_environment();
+    {
+        linux_environment();
+        display::vblank::install();
+    }
+    #[cfg(windows)]
+    display::follow_fastest_monitor();
     let mut builder = tauri::Builder::default();
 
     // A second launch focuses the running window.
@@ -509,6 +485,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(windows)]
+            if let (tauri::WindowEvent::Moved(_), "main") = (event, window.label()) {
+                display::window_moved(window);
+            }
             // Closing the window stops mpv first, so audio never outlives the window.
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 if let Some(state) = window.app_handle().try_state::<AppState>() {

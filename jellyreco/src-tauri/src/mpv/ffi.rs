@@ -63,6 +63,7 @@ type FnInitialize = unsafe extern "C" fn(Handle) -> c_int;
 type FnTerminate = unsafe extern "C" fn(Handle);
 type FnSetOptionString = unsafe extern "C" fn(Handle, *const c_char, *const c_char) -> c_int;
 type FnCommand = unsafe extern "C" fn(Handle, *mut *const c_char) -> c_int;
+type FnSetPropertyAsync = unsafe extern "C" fn(Handle, u64, *const c_char, c_int, *mut c_void) -> c_int;
 type FnSetPropertyString = unsafe extern "C" fn(Handle, *const c_char, *const c_char) -> c_int;
 type FnGetPropertyString = unsafe extern "C" fn(Handle, *const c_char) -> *mut c_char;
 type FnObserveProperty = unsafe extern "C" fn(Handle, u64, *const c_char, c_int) -> c_int;
@@ -117,6 +118,7 @@ pub struct Api {
     pub set_option_string: FnSetOptionString,
     pub command: FnCommand,
     pub set_property_string: FnSetPropertyString,
+    pub set_property_async: FnSetPropertyAsync,
     pub get_property_string: FnGetPropertyString,
     pub observe_property: FnObserveProperty,
     pub wait_event: FnWaitEvent,
@@ -154,6 +156,7 @@ impl Api {
                 set_option_string: sym!("mpv_set_option_string"),
                 command: sym!("mpv_command"),
                 set_property_string: sym!("mpv_set_property_string"),
+                set_property_async: sym!("mpv_set_property_async"),
                 get_property_string: sym!("mpv_get_property_string"),
                 observe_property: sym!("mpv_observe_property"),
                 wait_event: sym!("mpv_wait_event"),

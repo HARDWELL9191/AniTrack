@@ -112,6 +112,11 @@ export function judders(displayFps: number, videoFps: number): boolean {
   return Math.abs(ratio - Math.round(ratio)) > 0.02;
 }
 
+/** Milliseconds between two redraws of the position: 1/2400 of the length, at most 1/10 s. */
+export function barInterval(duration: number): number {
+  return duration > 0 ? Math.min(100, Math.max(4, duration / 2.4)) : 100;
+}
+
 export function smoothMotionOn(mode: Settings["smoothMotion"], displayFps: number, videoFps: number): boolean {
   return mode === "on" || (mode === "auto" && judders(displayFps, videoFps));
 }
@@ -540,9 +545,10 @@ export class PlayerController {
         const segment = this.state.activeSegment;
         this.onTime(pos);
         if (segment !== this.state.activeSegment) this.emit(); // the skip button, at once
-        // mpv reports the position every video frame; the controls redraw at most 10 times a second,
-        // music's bar 4 times, and with no position on screen it's only kept up to date.
-        const now = performance.now(), every = this.timeShown ? (this.state.isAudio ? 250 : 100) : 1000;
+        // mpv reports the position every video frame. The controls redraw as often as the bar can visibly
+        // move (half a pixel at a time on a wide bar: 10 times a second for a film, more for a short
+        // song), and with no position on screen it's only kept up to date.
+        const now = performance.now(), every = this.timeShown ? barInterval(this.state.duration) : 1000;
         if (now - this.lastTimeEmit >= every) { this.lastTimeEmit = now; this.emit(); }
         else if (this.timeShown && !this.timeEmitTimer) this.timeEmitTimer = setTimeout(() => { this.timeEmitTimer = undefined; this.lastTimeEmit = performance.now(); this.emit(); }, every);
         break;
