@@ -8,10 +8,12 @@ import { LIST_FIELDS } from "../core/api";
 import { getSocket } from "../core/socket";
 import type { Item, ItemsResult, MediaStream, RemoteImage, RemoteSearchResult, RemoteSubtitle, SessionInfo, SyncPlayGroup } from "../core/types";
 import { bitrate, bytes, dateOnly, languageName, streamLabel } from "./fmt";
-import { cardImage, Cover, Dropdown, Empty, Field, Modal, Segmented, Spinner, Toggle, useAction, useLoad } from "./components";
-import { type Media, ageExplanation, displayTitle, coverURL } from "../core/anilist";
+import { cardImage, Cover, Dropdown, Empty, Field, MatchBubble, Modal, Segmented, Spinner, Toggle, useAction, useLoad } from "./components";
+import { type Media, displayTitle, coverURL } from "../core/anilist";
 import { type ExternalTitle, isAniList, isMovie, metaLine, resized, siteName, titleId, tmdbWebUrl } from "../core/titles";
-import { TitleCard, titleAction, WhyText } from "./foryou";
+import { ExternalAgeBubble, SimilarCard, titleAction, useTitleBubbles, WhyText } from "./foryou";
+import { MatchBadge, ScoreBadge } from "./lists";
+import { EditMetadata } from "./metadata";
 import { Icon } from "./icons";
 import { type Sheet, ui, useModel, useUI } from "./state";
 
@@ -89,25 +91,29 @@ function TmdbSheet({ item, close }: { item: ExternalTitle; close: () => void }) 
     return c ? model.discovery.moreLike(c, item) : [];
   }, [titleId(item)]);
   const t = d?.title ?? item;
+  const { match, score } = useTitleBubbles(item);
   const st = model.storage;
   const ani = model.anilist;
   const onList = anilist ? ani.isPlanned(t.sourceId) : !!st?.hasTitle(t);
   const out = anilist ? ani.dismissed.has(t.sourceId) : !!st?.notForMe.some((x) => titleId(x) === titleId(t));
   const seen = anilist ? ani.entry(t.sourceId)?.status === "COMPLETED" : !!st?.seenElsewhere.some((x) => titleId(x) === titleId(t));
   const openUrl = async (url: string) => { const { openUrl: o } = await import("@tauri-apps/plugin-opener"); await o(url); };
-  const age = anilist ? ageExplanation(ani.ages.get(t.sourceId)) : null;
-  const meta = [metaLine(t), t.episodes && !isMovie(t) && !anilist ? `${t.episodes} episodes` : null, t.status, t.score ? `★ ${t.score.toFixed(1)}${anilist ? " AniList" : ""}` : null, age].filter(Boolean).join(" · ");
+  const meta = [metaLine(t), t.episodes && !isMovie(t) && !anilist ? `${t.episodes} episodes` : null, t.status].filter(Boolean).join(" · ");
   return (
     <Modal title={t.title} onClose={close} width={900}>
       <div className="tmdb-sheet">
         {t.backdropURL && <div className="tmdb-banner" style={{ backgroundImage: `url("${resized(t.backdropURL, "w1280")}")` }} />}
         <div className="tmdb-top">
-          <Cover url={resized(t.posterURL, "w500")} width={200} height={300} radius={16} icon="film" />
+          <div className="tmdb-cover">
+          <Cover url={resized(t.posterURL, "w500")} width={200} height={300} radius={16} icon={isMovie(t) ? "film" : "tv"} />
+          <div className="card-badges"><ExternalAgeBubble t={t} />{match != null && <MatchBubble value={match} />}</div>
+          </div>
           <div className="tmdb-text">
-            <span className="chip chip-muted"><Icon name="cloudDown" size={12} /> {anilist ? "Not on your server or your AniList list" : "Not on your server"}</span>
+            <span className="chip chip-muted"><Icon name="cloudDown" size={12} /> {anilist && !ani.entry(t.sourceId) ? "Not on your server or your AniList list" : "Not on your server"}</span>
             <h2>{t.title}{t.year ? <span className="muted"> ({t.year})</span> : null}</h2>
             {d?.tagline && <p className="tagline">{d.tagline}</p>}
             <div className="muted small">{meta}</div>
+            <div className="row-badges title-badges"><ScoreBadge score={score} /><MatchBadge value={match} /><ExternalAgeBubble t={t} /></div>
             {t.genres.length > 0 && <div className="chips-wrap">{t.genres.map((x) => <span key={x} className="chip chip-accent">{x}</span>)}</div>}
             <p>{t.overview}</p>
             {d?.networks.length ? <p className="muted small">{d.networks.join(", ")}</p> : null}
@@ -133,7 +139,7 @@ function TmdbSheet({ item, close }: { item: ExternalTitle; close: () => void }) 
         )}
         {!!more?.length && (
           <section><h3>More like this <span className="muted small">({anilist ? "not on your server or your AniList list" : "not on your server"})</span></h3>
-            <div className="cast-row">{more.map((m) => <TitleCard key={titleId(m)} t={m} width={130} />)}</div>
+            <div className="cast-row">{more.map((m) => <SimilarCard key={titleId(m)} t={m} width={130} />)}</div>
           </section>
         )}
       </div>
@@ -266,58 +272,6 @@ function Kv({ k, v, wide }: { k: string; v?: string | null; wide?: boolean }) {
 }
 
 // MARK: Metadata editor
-
-const EDITABLE: { key: keyof Item; label: string; type?: "number" | "date" | "text" | "list" | "area" }[] = [
-  { key: "Name", label: "Title" }, { key: "OriginalTitle", label: "Original title" }, { key: "SortName", label: "Sort title" },
-  { key: "Overview", label: "Overview", type: "area" }, { key: "Taglines", label: "Tagline", type: "list" },
-  { key: "ProductionYear", label: "Year", type: "number" }, { key: "PremiereDate", label: "Release date", type: "date" }, { key: "EndDate", label: "End date", type: "date" },
-  { key: "CommunityRating", label: "Community rating", type: "number" }, { key: "CriticRating", label: "Critic rating", type: "number" },
-  { key: "OfficialRating", label: "Parental rating" }, { key: "CustomRating", label: "Custom rating" },
-  { key: "IndexNumber", label: "Number", type: "number" }, { key: "ParentIndexNumber", label: "Season number", type: "number" },
-  { key: "Genres", label: "Genres", type: "list" }, { key: "Tags", label: "Tags", type: "list" }, { key: "ProductionLocations", label: "Countries", type: "list" },
-];
-
-function EditMetadata({ item, close }: { item: Item; close: () => void }) {
-  const model = useModel();
-  const { data } = useLoad(() => model.api!.itemFull(item.Id), [item.Id]);
-  const { data: editor } = useLoad(() => model.api!.metadataEditorInfo(item.Id), [item.Id]);
-  const [draft, setDraft] = useState<Item | null>(null);
-  useEffect(() => { if (data) setDraft(structuredClone(data)); }, [data]);
-  const { busy, run } = useAction();
-  if (!draft) return <Modal title="Edit metadata" onClose={close}><Spinner /></Modal>;
-  const ratings = (editor?.ParentalRatingOptions as { Name: string }[] | undefined) ?? [];
-  const set = (k: keyof Item, v: unknown) => setDraft({ ...draft, [k]: v } as Item);
-  const save = () => run(async () => {
-    await model.api!.updateItem(item.Id, draft);
-    model.dataChanged();
-    close();
-  }, "Saved");
-  return (
-    <Modal title={`Edit ${item.Name}`} onClose={close} width={720} actions={<button className="glass-button prominent" disabled={busy} onClick={() => void save()}>Save</button>}>
-      <div className="form grid-2">
-        {EDITABLE.filter((f) => f.key in draft || ["Name", "Overview", "Genres", "Tags", "OfficialRating", "PremiereDate", "ProductionYear"].includes(f.key as string)).map((f) => {
-          const v = draft[f.key] as unknown;
-          if (f.key === "OfficialRating" && ratings.length) return (
-            <Field key={f.key} label={f.label}><Select value={(v as string) ?? ""} onChange={(e) => set(f.key, e.target.value || null)}><option value="">None</option>{ratings.map((r) => <option key={r.Name} value={r.Name}>{r.Name}</option>)}</Select></Field>
-          );
-          if (f.type === "area") return <Field key={f.key} label={f.label}><textarea rows={6} value={(v as string) ?? ""} onChange={(e) => set(f.key, e.target.value)} /></Field>;
-          if (f.type === "list") return <Field key={f.key} label={f.label} hint="Separate with commas"><input value={((v as string[]) ?? []).join(", ")} onChange={(e) => set(f.key, e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} /></Field>;
-          if (f.type === "date") return <Field key={f.key} label={f.label}><input type="date" value={v ? String(v).slice(0, 10) : ""} onChange={(e) => set(f.key, e.target.value ? new Date(e.target.value).toISOString() : null)} /></Field>;
-          if (f.type === "number") return <Field key={f.key} label={f.label}><input type="number" step="any" value={(v as number) ?? ""} onChange={(e) => set(f.key, e.target.value === "" ? null : Number(e.target.value))} /></Field>;
-          return <Field key={f.key} label={f.label}><input value={(v as string) ?? ""} onChange={(e) => set(f.key, e.target.value)} /></Field>;
-        })}
-        <Field label="Provider ids">
-          <div className="provider-ids">
-            {Object.entries(draft.ProviderIds ?? {}).map(([k, v]) => (
-              <label key={k}><span>{k}</span><input value={v ?? ""} onChange={(e) => set("ProviderIds", { ...draft.ProviderIds, [k]: e.target.value })} /></label>
-            ))}
-          </div>
-        </Field>
-        <Toggle label="Lock this item's metadata" detail="Refreshes won't change it" checked={!!draft.LockData} onChange={(v) => set("LockData", v)} />
-      </div>
-    </Modal>
-  );
-}
 
 // MARK: Images
 

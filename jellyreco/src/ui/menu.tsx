@@ -1,7 +1,7 @@
 // The item menu: right-click on any card or row, or the "⋯" button. One menu for everything
 // jellyfin-web spreads over several places (play options, your status, organizing, admin tools).
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { AppModel } from "../core/model";
 import type { Item } from "../core/types";
 import { dismiss, toggleMyList, undismiss } from "./foryou";
@@ -141,13 +141,14 @@ export function ItemMenu() {
     window.addEventListener("blur", () => ui.showMenu(null), { once: true });
     return () => { clearTimeout(t); window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc, true); };
   }, [m]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Keep it on screen.
     const el = ref.current;
     if (!el || !m) return;
-    const r = el.getBoundingClientRect();
-    if (r.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - r.height - 8)}px`;
-    if (r.right > window.innerWidth - 8) el.style.left = `${Math.max(8, window.innerWidth - r.width - 8)}px`;
+    // (Sizes from the layout: the opening animation shows it smaller at first.)
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = `${Math.max(8, Math.min(m.x, window.innerWidth - w - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(m.y, window.innerHeight - h - 8))}px`;
   });
   if (!m) return null;
   const items: DropItem<Action>[] = m.actions ? m.actions.map((a) => ({ value: a.run, label: a.label, icon: a.icon, danger: a.danger })) : itemMenuItems(model, m.item, m.context, m.playlistId);

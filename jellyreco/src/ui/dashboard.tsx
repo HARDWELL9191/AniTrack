@@ -3,6 +3,7 @@
 // have the same sections, options and conditions as jellyfin-web, with switches, dropdowns and
 // pickers instead of typing values in (see serverpages.tsx).
 
+import { limitLabel } from "../core/age";
 import { LibraryOptionsEditor, type LibraryOptions } from "./libraryadmin";
 import { Select } from "./select";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -464,15 +465,14 @@ function UserPage({ id }: { id: string }) {
     if (on) list.add(itemId); else list.delete(itemId);
     P(k, [...list]);
   };
-  // jellyfin-web groups ratings with the same score ("PG-13/TV-14") and picks the highest the user may see.
+  // One entry per score, like jellyfin-web, but as an age instead of every country's rating names.
   const grouped: { label: string; score: number; sub: number | null }[] = [];
   for (const r of ratings ?? []) {
     const score = r.RatingScore?.score ?? r.Value;
     if (score === null || score === undefined) continue;
     const sub = r.RatingScore?.subScore ?? null;
     const last = grouped[grouped.length - 1];
-    if (last && last.score === score && last.sub === sub) last.label += `/${r.Name}`;
-    else grouped.push({ label: r.Name, score, sub });
+    if (!(last && last.score === score && last.sub === sub)) grouped.push({ label: limitLabel(r.Name, score, sub), score, sub });
   }
   const maxSub = policy.MaxParentalSubRating ?? null;
   let ratingIdx = grouped.findIndex((g) => g.score === policy.MaxParentalRating && g.sub === maxSub);

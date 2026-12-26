@@ -65,6 +65,11 @@ export function Select({ value, onChange, children, disabled, className, style, 
   };
 
   useLayoutEffect(() => { if (open) place(); }, [open]);
+  // An option can be wider than the button: moved left until all of it is in the window.
+  useLayoutEffect(() => {
+    const el = menu.current;
+    if (el && pos) el.style.left = `${Math.max(8, Math.min(pos.left, window.innerWidth - el.offsetWidth - 8))}px`;
+  }, [open, pos]);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) hide(false); };

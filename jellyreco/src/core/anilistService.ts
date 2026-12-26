@@ -129,6 +129,9 @@ export class AniListService {
   }
   showCount(status: ListStatus) { return this.shows([status]).length; }
   /** Match % against your AniList list, for any anime. */
+  private titleMedia = new Map<number, Media>();
+  /** The AniList show behind a title (its match needs the full entry); saved titles are fetched once. */
+  mediaOf(id: number): Media | undefined { return this.entry(id)?.media ?? this.titleMedia.get(id); }
   match(m: Media) { return this.matcher.match(this.entries, m); }
 
   private setEntries(list: ListEntry[]) {
@@ -283,6 +286,8 @@ export class AniListService {
 
   /** An AniList show shaped like a For You title (cached per language). */
   title(m: Media): ExternalTitle {
+    if (this.titleMedia.size > 3000) this.titleMedia.clear();
+    this.titleMedia.set(m.id, m);
     const key = `${this.language}:${m.id}`;
     let t = this.titleCache.get(key);
     if (!t) { if (this.titleCache.size > 3000) this.titleCache.clear(); t = anilistTitle(m, this.language); this.titleCache.set(key, t); }
@@ -557,7 +562,7 @@ export class AniListService {
   // MARK: Your server's anime: taste, and what you finished
 
   /** AniList entries by id: from your list, from this PC, else from AniList. Throws when AniList can't be read. */
-  private async mediaFor(ids: number[], fresh = false): Promise<Map<number, Media>> {
+  async mediaFor(ids: number[], fresh = false): Promise<Map<number, Media>> {
     if (!this.mediaCache) this.mediaCache = new Map((load<Media[]>("anilist-server-media") ?? []).map((m) => [m.id, m]));
     const out = new Map<number, Media>();
     const missing: number[] = [];

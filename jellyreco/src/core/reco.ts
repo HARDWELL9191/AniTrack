@@ -177,7 +177,7 @@ export class Reco {
   /** Another account or server: forget everything. */
   reset() {
     this.snapshot = new Map(); this.byId = new Map(); this.itemLibrary = new Map(); this.owned = [];
-    this.weights = new Map(); this.kinds = new Map(); this.profile = new TasteProfile(); this.loadedAt = 0; this.error = null;
+    this.weights = new Map(); this.kinds = new Map(); this.matches.clear(); this.profile = new TasteProfile(); this.loadedAt = 0; this.error = null;
   }
 
   /** Reads the libraries (once per 10 minutes unless forced) and rebuilds your taste. */
@@ -293,6 +293,7 @@ export class Reco {
     if (each) for (const i of have) { w.set(i.Id, each); kinds.set(i.Id, "server"); p.add(i, each); }
     p.finalize();
     this.profile = p;
+    this.matches.clear();
     this.weights = w;
     this.kinds = kinds;
     // Calibrate "very high match" on your well-liked titles (each vs. the rest of your history).
@@ -319,9 +320,22 @@ export class Reco {
     if (!(this.profile.norm > 0)) return null;
     const target = (item.Type === "Episode" || item.Type === "Season") && item.SeriesId ? this.byId.get(item.SeriesId) : this.byId.get(item.Id) ?? item;
     if (!target || (target.Type !== "Movie" && target.Type !== "Series")) return null;
+    // Every cover asks: worked out once per title until your taste changes. (Titles that aren't in the
+    // library snapshot, like a search result with more details than its row, aren't kept.)
+    const known = this.byId.has(target.Id);
+    const kept = known ? this.matches.get(target.Id) : undefined;
+    if (kept !== undefined) return kept;
     const raw = this.profile.similarityExcluding(target, this.weights.get(target.Id) ?? 0);
     const z = Math.max(-1, Math.min(1, (raw - this.tagScale.lo) / (this.tagScale.hi - this.tagScale.lo)));
-    return z >= 0 ? Math.round(50 + 49 * Math.min(z, 1)) : Math.round(50 + 30 * z);
+    const m = z >= 0 ? Math.round(50 + 49 * Math.min(z, 1)) : Math.round(50 + 30 * z);
+    if (known) this.matches.set(target.Id, m);
+    return m;
+  }
+  private matches = new Map<string, number>();
+
+  /** A title's age rating; episodes and seasons without their own have their show's. */
+  rating(item: Item): string | null | undefined {
+    return item.OfficialRating ?? (item.SeriesId ? this.byId.get(item.SeriesId)?.OfficialRating : undefined);
   }
 
   /**

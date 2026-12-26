@@ -2,6 +2,7 @@
 // filters and A–Z, plus the pages for a person, genre, studio, "see all" lists and the TV guide.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ageGroups } from "../core/age";
 import { LIST_FIELDS, type Query } from "../core/api";
 import type { Item, ItemsResult } from "../core/types";
 import { ticksToSeconds } from "../core/types";
@@ -252,7 +253,10 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
           <Dropdown label={activeCount ? `Filters (${activeCount})` : "Filters"} icon="filter" items={filterItems} onPick={pickFilter} />
           {!!f?.Genres?.length && <Dropdown label={v.genres.length ? `Genres (${v.genres.length})` : "Genres"} icon="tag" items={f.Genres.map((g) => ({ value: g.Name, label: g.Name, selected: v.genres.includes(g.Name) }))} onPick={(g) => setV({ genres: toggle(v.genres, g) })} />}
           {!!f?.Years?.length && <Dropdown label={v.years.length ? `Years (${v.years.length})` : "Years"} icon="calendar" items={[...f.Years].sort((a, b) => b - a).map((y) => ({ value: y, label: String(y), selected: v.years.includes(y) }))} onPick={(y) => setV({ years: toggle(v.years, y) })} />}
-          {!!f?.OfficialRatings?.length && <Dropdown label="Rating" icon="shield" items={f.OfficialRatings.map((r) => ({ value: r, label: r, selected: v.ratings.includes(r) }))} onPick={(r) => setV({ ratings: toggle(v.ratings, r) })} />}
+          {!!f?.OfficialRatings?.length && <Dropdown label="Rating" icon="shield" items={ageGroups(f.OfficialRatings).map(([label, raw]) => ({ value: label, label, selected: raw.every((r) => v.ratings.includes(r)) }))} onPick={(label) => {
+            const raw = ageGroups(f.OfficialRatings!).find(([l]) => l === label)![1];
+            setV({ ratings: raw.every((r) => v.ratings.includes(r)) ? v.ratings.filter((r) => !raw.includes(r)) : [...new Set([...v.ratings, ...raw])] });
+          }} />}
           {!!f?.Tags?.length && <Dropdown label="Tags" icon="hash" items={f.Tags.slice(0, 300).map((t) => ({ value: t, label: t, selected: v.tags.includes(t) }))} onPick={(t) => setV({ tags: toggle(v.tags, t) })} />}
           <Segmented value={v.layout} options={[{ value: "grid", label: "", icon: "grid" }, { value: "list", label: "", icon: "list" }]} onChange={(layout) => setV({ layout })} />
         </div>

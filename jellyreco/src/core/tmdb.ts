@@ -184,6 +184,8 @@ export class Tmdb {
     if (typeof json.number_of_episodes === "number") d.episodes = json.number_of_episodes;
     if (typeof json.runtime === "number") d.runtime = json.runtime;
     if (typeof json.status === "string") d.status = json.status;
+    if (!d.overview && typeof json.overview === "string") d.overview = json.overview;
+    if (!d.posterURL && typeof json.poster_path === "string") d.posterURL = `${IMAGE_BASE}w500${json.poster_path}`;
     if (Array.isArray(json.genres)) d.genres = (json.genres as { name: string }[]).map((g) => g.name).filter(Boolean);
     // The age bubble (as on the iPhone): the certification for this device's country, else the US / UK.
     const cert = pickCertification(json, tv, deviceRegion());

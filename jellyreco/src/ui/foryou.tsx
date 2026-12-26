@@ -12,10 +12,10 @@ import { type ExternalPick, kindOf, pseudoItem } from "../core/discovery";
 import type { AppModel } from "../core/model";
 import { ALL, currentSourceId, sourcesOf } from "../core/reco";
 import { AccountStorage, setNotForMe } from "../core/storage";
-import { type ExternalTitle, isAniList, isAnime, isMovie, metaLine, resized, siteName, titleId } from "../core/titles";
+import { type ExternalTitle, isAniList, isAnime, isMovie, metaLine, resized, titleId } from "../core/titles";
 import { Tmdb } from "../core/tmdb";
 import type { Item } from "../core/types";
-import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, SearchField, Shelf } from "./components";
+import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, SearchField, Shelf, useLoad } from "./components";
 import { AniCategoriesModal, aniCategoryItems, ScoreBadge } from "./lists";
 import { ForYouSearch, searchScope, useDebounced } from "./foryousearch";
 import { ageBucket } from "../core/age";
@@ -147,6 +147,32 @@ export function outsideMatch(model: AppModel, t: ExternalTitle): number | null {
   return model.reco.ready ? model.reco.match({ ...pseudoItem(t), Id: id, Type: isMovie(t) ? "Movie" : "Series" }) : null;
 }
 
+/** Rating, match and age of a title you don't have: the bubbles its details and "More like this" show,
+ *  the same ones as in the lists. TMDB's rows come without runtime, age and keywords: looked up once. */
+export function useTitleBubbles(t: ExternalTitle) {
+  const model = useModel();
+  const ani = model.anilist, anilist = isAniList(t);
+  const { data } = useLoad(async () => {
+    if (!anilist) return { full: model.tmdb.configured ? await model.tmdb.details(t).catch(() => t) : t };
+    return { media: ani.mediaOf(t.sourceId) ?? (await ani.mediaFor([t.sourceId]).catch(() => null))?.get(t.sourceId) };
+  }, [titleId(t)]);
+  const match = anilist ? (data?.media ? ani.match(data.media) : null) : data?.full ? outsideMatch(model, data.full) : null;
+  const score = anilist && data?.media?.averageScore ? data.media.averageScore : (data?.full ?? t).score ? Math.round((data?.full ?? t).score! * 10) : null;
+  return { match, score };
+}
+
+/** A "More like this" cover: age, match and rating like every other cover. */
+export function SimilarCard({ t, width }: { t: ExternalTitle; width: number }) {
+  const { match, score } = useTitleBubbles(t);
+  return <TitleCard t={t} width={width} match={match ?? undefined} score={score} />;
+}
+
+/** A My List title you don't have yet, with its match like every other cover. */
+export function PlannedCard(props: { t: ExternalTitle; width: number; notOnServer?: boolean; actions?: MenuAction[] }) {
+  const { match } = useTitleBubbles(props.t);
+  return <TitleCard {...props} match={match ?? undefined} />;
+}
+
 // MARK: The page
 
 export function ForYouPage({ refreshKey }: { refreshKey: number }) {
@@ -200,7 +226,6 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
     setIndex(0); setHandled(0);
   };
   const kind = kindOf(source);
-  const noun = ({ animeShows: "anime", animeMovies: "anime movie", movies: "movie", shows: "TV show" } as Record<string, string>)[kind] ?? "title";
   const what = ({ animeShows: "anime", animeMovies: "anime movies", movies: "movies", shows: "shows" } as Record<string, string>)[kind] ?? "shows and movies";
   const sourceIcon = (s: typeof source) => (!s || s.id === ALL ? "grid" : /anime/i.test(s.name) ? "sparkles" : s.collectionType === "movies" ? "film" : s.collectionType === "tvshows" ? "tv" : "layers");
   const libraryItems = sources.map((s) => ({ value: s.id, label: s.name, selected: s.id === sourceId, icon: sourceIcon(s) }));
@@ -265,11 +290,11 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
     const pick = picks[safe];
     content = (
       <>
-        <PickCard key={titleId(pick.title)} pick={pick} position={safe + 1 + handled} total={picks.length + handled} noun={noun}
+        <PickCard key={titleId(pick.title)} pick={pick} position={safe + 1 + handled} total={picks.length + handled} 
           onNext={() => { const next = safe + 1 >= picks.length ? 0 : safe + 1; setIndex(next); nearEnd(next); }} onHandled={() => { setHandled((h) => h + 1); nearEnd(safe); }} />
         {picks.length > 1 && (
           <Shelf title="More picks">
-            {picks.map((p, i) => <TitleCard key={titleId(p.title)} t={p.title} match={p.match} highlighted={i === safe} onClick={() => { setIndex(i); nearEnd(i); }} />)}
+            {picks.map((p, i) => <TitleCard key={titleId(p.title)} t={p.title} match={p.match} score={p.title.score ? Math.round(p.title.score * 10) : null} showYear={false} highlighted={i === safe} onClick={() => { setIndex(i); nearEnd(i); }} />)}
             {(building || (anime && ani.loadingMore.has(feedKey(anime, category)))) && <div className="shelf-spinner"><span className="spinner" /></div>}
           </Shelf>
         )}
@@ -439,7 +464,7 @@ function TmdbAgeBubble({ t }: { t: ExternalTitle }) {
 }
 
 /** A poster for a title you don't have (opens its details). */
-export function TitleCard({ t, match, onClick, width = 140, highlighted, notOnServer, actions }: { t: ExternalTitle; match?: number; onClick?: () => void; width?: number; highlighted?: boolean; notOnServer?: boolean; actions?: MenuAction[] }) {
+export function TitleCard({ t, match, score, showYear = true, onClick, width = 140, highlighted, notOnServer, actions }: { t: ExternalTitle; match?: number; score?: number | null; showYear?: boolean; onClick?: () => void; width?: number; highlighted?: boolean; notOnServer?: boolean; actions?: MenuAction[] }) {
   const open = onClick ?? (() => ui.openSheet({ kind: "tmdb", item: t }));
   // Right-click (or the … button) opens the card's own actions, as long-press does on the iPhone.
   const menu = actions?.length ? (e: RMouseEvent) => {
@@ -460,35 +485,38 @@ export function TitleCard({ t, match, onClick, width = 140, highlighted, notOnSe
       </button>
       {/* The name opens its details (the cover may pick it instead, as in More picks). */}
       <button className="card-title card-title-link" onClick={() => ui.openSheet({ kind: "tmdb", item: t })} title={t.title}>{t.title}</button>
-      {t.year && <div className="card-sub card-sub-link" onClick={() => ui.openSheet({ kind: "tmdb", item: t })}>{t.year}</div>}
+      {showYear && t.year && <div className="card-sub card-sub-link" onClick={() => ui.openSheet({ kind: "tmdb", item: t })}>{t.year}</div>}
+      {score ? <ScoreBadge score={score} /> : null}
     </div>
   );
 }
 
-function PickCard({ pick, position, total, noun, onNext, onHandled }: { pick: ExternalPick; position: number; total: number; noun: string; onNext: () => void; onHandled: () => void }) {
+/** The same card as an anime pick (AniPickCard), for movies and shows. */
+function PickCard({ pick, position, total, onNext, onHandled }: { pick: ExternalPick; position: number; total: number; onNext: () => void; onHandled: () => void }) {
   const model = useModel();
   const t = pick.title;
   const back = resized(t.backdropURL, "w1280");
   const onList = isAniList(t) ? model.anilist.isPlanned(t.sourceId) : !!model.storage?.hasTitle(t);
   const details = () => ui.openSheet({ kind: "tmdb", item: t });
-  const meta = [metaLine(t), t.score ? `★ ${t.score.toFixed(1)} ${siteName(t)}${t.voteCount ? ` (${t.voteCount.toLocaleString()})` : ""}` : null].filter(Boolean).join(" · ");
   return (
     <article className="pick panel" style={back ? { backgroundImage: `linear-gradient(90deg, var(--pick-fade) 35%, transparent), url("${back}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
       <div className="pick-cover" onClick={details}>
-        <Cover url={resized(t.posterURL, "w500")} width={230} height={345} radius={18} icon="film" />
+        <Cover url={resized(t.posterURL, "w500")} width={230} height={345} radius={18} icon={isMovie(t) ? "film" : "tv"} />
+        <div className="card-badges"><ExternalAgeBubble t={t} /><MatchBubble value={pick.match} /></div>
       </div>
       <div className="pick-body">
         <div className="pick-info">
-          <div className="muted small">Pick {position} of {total} · {noun === "anime" ? "an anime" : `a ${noun}`} you don't have</div>
+          <div className="muted small">Pick {position} of {total}</div>
           <h2>{t.title}</h2>
           <div className="pick-match">{pick.match}% match</div>
-          <div className="muted small">{meta}</div>
-          {pick.because.length > 0 && <div className="because"><Icon name="heart" size={16} /> Because you watched <strong>{pick.because.join(", ")}</strong></div>}
+          <div className="muted small">{metaLine(t)}</div>
+          <ScoreBadge score={t.score ? Math.round(t.score * 10) : null} />
+          {pick.because.length > 0 && <div className="because"><Icon name="heart" size={16} /> <span>Because you watched <strong>{pick.because.join(", ")}</strong></span></div>}
           {pick.highlights.length > 0 && <div className="chips-wrap">{pick.highlights.map((h) => <Chip key={h} text={h} />)}</div>}
           {t.overview && <p className="pick-synopsis clamp-6">{t.overview}</p>}
         </div>
         <button className="glass-button" onClick={() => ui.openSheet({ kind: "why", item: { Id: titleId(t), Name: t.title, Type: isMovie(t) ? "Movie" : "Series" }, because: pick.because, highlights: pick.highlights })}><Icon name="sparkles" size={16} /> Why would I like this?</button>
-        <div className="pick-actions">
+        <div className="pick-actions two">
           <button className="glass-button prominent" onClick={() => { if (!onList) onHandled(); void titleAction(model, t, "myList"); }}><Icon name="bookmark" size={16} /> {onList ? "On My List" : "Add to My List"}</button>
           <button className="glass-button" onClick={details}><Icon name="info" size={16} /> Details</button>
           <button className="glass-button danger" onClick={() => { onHandled(); void titleAction(model, t, "notForMe"); }}><Icon name="thumbsDown" size={16} /> Not for me</button>
@@ -556,7 +584,7 @@ function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { 
     <article className="pick panel" style={style}>
       <div className="pick-cover" onClick={details}>
         <Cover url={coverURL(m) ?? undefined} width={230} height={345} radius={18} icon="tv" />
-        <div className="card-badges"><AniListAgeBubble id={m.id} /></div>
+        <div className="card-badges"><AniListAgeBubble id={m.id} /><MatchBubble value={ani.match(m) ?? rec.match} /></div>
       </div>
       <div className="pick-body">
         <div className="pick-info">
