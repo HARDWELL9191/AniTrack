@@ -364,15 +364,21 @@ struct AnimeListsView: View {
         }
     }
 
+    /// (In steps with their types written out: as one chain, the compiler gave up on it on slow machines.)
     private var notForMeRows: [Media] {
-        anilist.notForMeTitles
-            .filter { server.keeps(onServer: index.item(for: $0) != nil) && (category?.matches($0) ?? true)
-                && matchesText([$0.title.english, $0.title.romaji, $0.title.native]) }
-            .map { ($0, notForMeKey($0)) }
-            .sorted { a, b in
-                a.1 != b.1 ? a.1 > b.1 : a.0.displayTitle(language).localizedCompare(b.0.displayTitle(language)) == .orderedAscending
-            }
-            .map(\.0)
+        let shown: [Media] = anilist.notForMeTitles.filter { (m: Media) -> Bool in
+            guard server.keeps(onServer: index.item(for: m) != nil) else { return false }
+            if let category, !category.matches(m) { return false }
+            return matchesText([m.title.english, m.title.romaji, m.title.native])
+        }
+        let keyed: [(media: Media, key: Int, name: String)] = shown.map { (m: Media) -> (media: Media, key: Int, name: String) in
+            (media: m, key: notForMeKey(m), name: m.displayTitle(language))
+        }
+        let sorted = keyed.sorted { a, b -> Bool in
+            if a.key != b.key { return a.key > b.key }
+            return a.name.localizedCompare(b.name) == .orderedAscending
+        }
+        return sorted.map { $0.media }
     }
 
     /// What the chosen sorting means for a show that has no list entry (dates and your score: by title).
@@ -417,7 +423,7 @@ struct AnimeListsView: View {
         }
     }
 
-    /// (Its own piece: as one expression with the rest of the page, the compiler gave up on slow machines.)
+    /// (Its own piece, to keep the page quick to compile.)
     @ViewBuilder private var showSection: some View {
         if byRating {
             GlassSegments(options: ratedOptions, selection: $ratedFilter)
