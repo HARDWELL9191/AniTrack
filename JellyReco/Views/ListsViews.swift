@@ -133,6 +133,7 @@ struct ListRow<Badges: View>: View {
     let subtitle: String
     var placeholder = "film"
     var notOnServer = false
+    var showsChevron = true
     @ViewBuilder let badges: () -> Badges
 
     var body: some View {
@@ -157,9 +158,11 @@ struct ListRow<Badges: View>: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Not on your server yet")
             }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
@@ -178,6 +181,13 @@ struct ListRowPressStyle: ButtonStyle {
                 }
             }
     }
+}
+
+/// Completed anime with or without a score of yours.
+enum RatedFilter: Int, CaseIterable, Identifiable {
+    case all, rated, unrated
+    var id: Int { rawValue }
+    var label: String { switch self { case .all: "All"; case .rated: "Rated"; case .unrated: "Not rated" } }
 }
 
 /// Age labels ordered from 18+ down to PG; titles without one last.
@@ -236,6 +246,8 @@ struct AnimeListsView: View {
     @State private var sort: Sort = .updated
     @State private var text = ""
     @State private var server: ServerFilter = .all
+    @State private var ratedFilter: RatedFilter = .all
+    @State private var showRateFinished = false
     @State private var category: AnimeCategory?
     @State private var showAllCategories = false
     @State private var index = ServerTitleIndex()
@@ -282,9 +294,24 @@ struct AnimeListsView: View {
         anilist.showCount(of: s) + (s == .PLANNING ? serverAnime.count : 0)
     }
 
+    private var byRating: Bool { status == .COMPLETED && !showingNotForMe }
+
+    private func ratingFits(_ row: AniListService.ShowRow, _ f: RatedFilter) -> Bool {
+        !byRating || f == .all || anilist.hasMyScore(row.entry.media) == (f == .rated)
+    }
+
+    /// How many Completed shows each of All / Rated / Not rated lists (with the other filters).
+    private func ratedCount(_ f: RatedFilter) -> Int {
+        anilist.shows(in: [status]).filter { row in
+            ratingFits(row, f) && server.keeps(onServer: index.item(for: row.entry.media) != nil)
+                && (category?.matches(row.entry.media) ?? true)
+                && ([row.entry.media.title] + row.foldedTitles).contains { matchesText([$0.english, $0.romaji, $0.native]) }
+        }.count
+    }
+
     private var rows: [Row] {
         var shows = anilist.shows(in: [status]).filter { row in
-            server.keeps(onServer: index.item(for: row.entry.media) != nil)
+            ratingFits(row, ratedFilter) && server.keeps(onServer: index.item(for: row.entry.media) != nil)
                 && (category?.matches(row.entry.media) ?? true)
                 && ([row.entry.media.title] + row.foldedTitles).contains { matchesText([$0.english, $0.romaji, $0.native]) }
         }
@@ -307,7 +334,7 @@ struct AnimeListsView: View {
             }.count
         }
         let shows = anilist.shows(in: [status]).filter { row in
-            f.keeps(onServer: index.item(for: row.entry.media) != nil)
+            ratingFits(row, ratedFilter) && f.keeps(onServer: index.item(for: row.entry.media) != nil)
                 && (category?.matches(row.entry.media) ?? true)
                 && ([row.entry.media.title] + row.foldedTitles).contains { matchesText([$0.english, $0.romaji, $0.native]) }
         }.count
@@ -359,6 +386,15 @@ struct AnimeListsView: View {
             } else if showingNotForMe {
                 notForMeSection
             } else {
+                if byRating {
+                    Picker("Rating", selection: $ratedFilter) {
+                        ForEach(RatedFilter.allCases) { Text("\($0.label) (\(ratedCount($0)))").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
                 let shown = rows
                 if shown.isEmpty {
                     Text(anilist.isLoadingList || !anilist.listLoadedOnce ? "Loading…"
@@ -378,7 +414,15 @@ struct AnimeListsView: View {
         .navigationTitle("Anime lists")
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter this list")
         .refreshable { await anilist.refreshList() }
+        .sheet(isPresented: $showRateFinished) { RateFinishedSheet() }
         .toolbar {
+            if !anilist.toRate.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showRateFinished = true } label: { Label("Rate finished (\(anilist.toRate.count))", systemImage: "star") }
+                        .labelStyle(.iconOnly)
+                        .badge(anilist.toRate.count)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Sort", selection: $sort) {
@@ -499,19 +543,28 @@ struct AnimeListsView: View {
         return ten == ten.rounded() ? String(Int(ten)) : String(format: "%.1f", ten)
     }
 
-    private func animeRow(_ media: Media, subtitle: String) -> some View {
+    private func animeRow(_ media: Media, subtitle: String, onRate: (() -> Void)? = nil) -> some View {
         let owned = index.item(for: media)
-        return Button {
+        return HStack(spacing: 10) {
+        Button {
             if let owned, let open = openDetails { open(owned) } else { detail = anilist.title(for: media) }
         } label: {
             ListRow(imageURL: media.thumbURL.flatMap(URL.init(string:)), title: media.displayTitle(language),
-                    subtitle: subtitle, placeholder: "tv", notOnServer: owned == nil) {
+                    subtitle: subtitle, placeholder: "tv", notOnServer: owned == nil, showsChevron: onRate == nil) {
                 ListScoreBadge(score: media.averageScore)
                 ListMatchBadge(value: anilist.matcher.match(for: media))
                 AniListAgeBubble(id: media.id)
             }
         }
         .buttonStyle(ListRowPressStyle())
+            // Beside the row's own button, so a tap on Rate is always Rate.
+            if let onRate {
+                Button(action: onRate) { Label("Rate", systemImage: "star").font(.footnote.weight(.semibold)) }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .accessibilityLabel("Rate \(media.displayTitle(language))")
+            }
+        }
         .contextMenu {
             if let owned, let open = openDetails {
                 Button("Open on your server", systemImage: "play.rectangle") { open(owned) }
@@ -523,7 +576,8 @@ struct AnimeListsView: View {
     @Environment(\.openDetails) private var openDetails
 
     private func showRow(_ r: AniListService.ShowRow) -> some View {
-        animeRow(r.entry.media, subtitle: subtitle(r.entry, extraSeasons: r.extraSeasons))
+        animeRow(r.entry.media, subtitle: subtitle(r.entry, extraSeasons: r.extraSeasons),
+                 onRate: byRating && !anilist.hasMyScore(r.entry.media) ? { anilist.ratePrompt = r.entry.media } : nil)
             // AniReco: swipe left removes the show (every season), swipe right marks it completed.
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) {

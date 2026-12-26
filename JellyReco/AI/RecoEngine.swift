@@ -33,6 +33,9 @@ final class RecoEngine {
     @ObservationIgnored private var byId: [String: BaseItem] = [:]
     @ObservationIgnored private var profile = TasteProfile()
     @ObservationIgnored private var weights: [String: Double] = [:]
+    /// Why a title is part of your taste: you watched / favourited it, planned it, or just have it.
+    enum TasteKind { case liked, planned, server }
+    @ObservationIgnored private var kinds: [String: TasteKind] = [:]
     @ObservationIgnored private var tagScale: (lo: Double, hi: Double) = (0, 1)
     @ObservationIgnored private var fan: [String: Double] = [:]
     @ObservationIgnored private var semantic: [String: Float] = [:]
@@ -78,6 +81,7 @@ final class RecoEngine {
         byId = [:]
         profile = TasteProfile()
         weights = [:]
+        kinds = [:]
         fan = [:]
         semantic = [:]
         matchMemo = [:]
@@ -368,11 +372,16 @@ final class RecoEngine {
 
     /// How strongly your history says "liked" (positive) or "not for me" (negative); nil = no signal.
     private func signal(for item: BaseItem) -> Double? {
+        // On My List = liked enough to plan it (like AniReco's Planning).
+        watchSignal(for: item, planned: myListIds.contains(item.id) ? 0.5 : nil)
+    }
+
+    /// What watching, favourites and thumbs say; `planned` when they say nothing.
+    private func watchSignal(for item: BaseItem, planned: Double? = nil) -> Double? {
         guard let model else { return nil }
         if model.isNotForMe(item) { return -1.0 }
         let ud = model.userData(for: item) ?? UserItemData()
-        // On My List = liked enough to plan it (like AniReco's Planning).
-        var w: Double? = myListIds.contains(item.id) ? 0.5 : nil
+        var w = planned
         let daysSince = ud.lastPlayedDate.map { Date().timeIntervalSince($0) / 86_400 } ?? 0
 
         if ud.played == true {
@@ -416,16 +425,32 @@ final class RecoEngine {
         var p = TasteProfile()
         var w: [String: Double] = [:]
         var likedVectors: [(vector: [String: Double], weight: Double)] = []
+        var why: [String: TasteKind] = [:]
+        var have: [BaseItem] = []
+        var likedTotal = 0.0
         for item in byId.values {
-            guard let s = signal(for: item) else { continue }
+            guard let s = signal(for: item) else { have.append(item); continue }
             w[item.id] = s
+            why[item.id] = watchSignal(for: item) == nil ? .planned : .liked
+            if s > 0 { likedTotal += s }
             let v = TasteProfile.vector(for: item)   // once per title (also used for the calibration below)
             p.add(vector: v, weight: s)
             if s > 0.5 { likedVectors.append((v, s)) }
         }
+        // Titles you have but haven't watched: together never more than half of what you liked, so a big
+        // library doesn't drown out what you actually watched.
+        if model?.learnFromLibrary == true, !have.isEmpty, likedTotal > 0 {
+            let each = min(0.3, 0.5 * likedTotal / Double(have.count))
+            for item in have {
+                w[item.id] = each
+                why[item.id] = .server
+                p.add(vector: TasteProfile.vector(for: item), weight: each)
+            }
+        }
         p.finalize()
         profile = p
         weights = w
+        kinds = why
         // Calibrate "very high match" on your well-liked titles (each vs. the rest of your history).
         let liked = likedVectors.map { p.similarity(toVector: $0.vector, excludingWeight: $0.weight) }.sorted()
         let all = byId.values.prefix(2000).map { p.similarity(to: $0, excludingWeight: w[$0.id] ?? 0) }.sorted()
@@ -678,11 +703,11 @@ final class RecoEngine {
 
     /// Your history as (title, weight) — positive liked, negative disliked. Titles in the given
     /// library count 1.5×, so "Anime" picks lean on your anime history.
-    func history(boosting sourceId: String) -> [(item: BaseItem, weight: Double)] {
+    func history(boosting sourceId: String) -> [(item: BaseItem, weight: Double, kind: TasteKind)] {
         weights.compactMap { id, w in
             guard let item = byId[id] else { return nil }
             let boost = sourceId == RecoSource.all || itemLibrary[id] == sourceId ? 1.5 : 1.0
-            return (item, w * boost)
+            return (item, w * boost, kinds[id] ?? .liked)
         }
     }
 

@@ -41,16 +41,10 @@ final class AniListMatchEngine {
     private func rebuildIfNeeded() {
         guard dirty else { return }
         dirty = false
-        let scored = entries.map(\.scoreValue).filter { $0 > 0 }
-        let mean = scored.isEmpty ? 70 : scored.reduce(0, +) / Double(scored.count)
-        let variance = scored.isEmpty ? 0 : scored.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(scored.count)
-        let spread = sqrt(variance)
-
         var newProfile = Recommender.TasteProfile()
-        var newWeights: [Int: Double] = [:]
+        let newWeights = Recommender.listWeights(entries)
         for e in entries {
-            let w = Recommender.weight(for: e, mean: mean, spread: spread)
-            newWeights[e.mediaId] = w
+            let w = newWeights[e.mediaId] ?? 0
             if w != 0 { newProfile.add(e.media, weight: w) }
         }
         newProfile.finalize()

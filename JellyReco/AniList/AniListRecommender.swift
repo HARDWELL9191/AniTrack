@@ -48,6 +48,36 @@ enum Recommender {
         /// False in Low Power Mode or when the phone is hot; not part of the fingerprint, so
         /// saved picks stay valid and the AI pass simply resumes later.
         var aiAllowedNow: Bool = true
+        /// Anime on your Jellyfin server that your AniList says nothing about yet.
+        var server: [ServerTaste] = []
+    }
+
+    /// An anime on your server as part of your taste: what you did with it there.
+    struct ServerTaste {
+        let media: Media
+        let weight: Double
+        /// You watched (or favourited) it; false: you just have it.
+        let liked: Bool
+    }
+
+    /// How much each entry of your list says about your taste. A show you plan counts once: its other
+    /// planned seasons add nothing, nor does a planned season of a show you already watched.
+    static func listWeights(_ entries: [ListEntry], server: [ServerTaste] = []) -> [Int: Double] {
+        let scored = entries.map(\.scoreValue).filter { $0 > 0 }
+        let mean = scored.isEmpty ? 70 : scored.reduce(0, +) / Double(scored.count)
+        let variance = scored.isEmpty ? 0 : scored.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(scored.count)
+        let spread = sqrt(variance)
+        var weights: [Int: Double] = [:]
+        for e in entries { weights[e.mediaId] = weight(for: e, mean: mean, spread: spread) }
+        let planned = Set(entries.filter { $0.status == .PLANNING && $0.scoreValue == 0 }.map(\.mediaId))
+        for show in ShowGroups.group(entries.map(\.media)) {
+            let open = show.filter { planned.contains($0.id) }
+            for m in open.count == show.count ? Array(open.dropFirst()) : open { weights[m.id] = 0 }
+        }
+        // Watched on the server while only planned on AniList: what you did counts.
+        let listed = Set(entries.map(\.mediaId))
+        for s in server where !listed.contains(s.media.id) || (s.liked && planned.contains(s.media.id)) { weights[s.media.id] = s.weight }
+        return weights
     }
 
     /// Uses FNV-1a (not Swift's Hasher, which is randomly seeded per launch) so it survives restarts.
@@ -56,6 +86,7 @@ enum Recommender {
         for e in entries.sorted(by: { $0.id < $1.id }) {
             text += "\(e.id):\(e.status.rawValue):\(Int(e.scoreValue));"
         }
+        for s in options.server.sorted(by: { $0.media.id < $1.media.id }) { text += "s\(s.media.id):\(s.liked ? String(format: "%.1f", s.weight) : "have");" }
         text += "|\(options.hideChinese)|\(options.includeUnreleased)|\(options.useOnDeviceAI)|\(options.category?.id ?? "any")|\(options.movies)|"
         var hash: UInt64 = 0xcbf29ce484222325
         for byte in text.utf8 {
@@ -216,60 +247,81 @@ enum Recommender {
                     options: Options,
                     round: Int = 1,
                     exclude: Set<Int> = []) async throws -> (picks: [Recommendation], usedAI: Bool, fanSignal: [Int: Double]) {
-        let scored = entries.map(\.scoreValue).filter { $0 > 0 }
-        let mean = scored.isEmpty ? 70 : scored.reduce(0, +) / Double(scored.count)
-        let variance = scored.isEmpty ? 0 : scored.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(scored.count)
-        let spread = sqrt(variance)
-
         var profile = TasteProfile()
-        var weights: [Int: Double] = [:]
-        for entry in entries {
-            let w = weight(for: entry, mean: mean, spread: spread)
-            weights[entry.mediaId] = w
-            if w != 0 { profile.add(entry.media, weight: w) }
+        let weights = listWeights(entries, server: options.server)
+        let listed = Set(entries.map(\.mediaId))
+        let known = entries.map(\.media) + options.server.map(\.media).filter { !listed.contains($0.id) }
+        for media in known {
+            let w = weights[media.id] ?? 0
+            if w != 0 { profile.add(media, weight: w) }
         }
         profile.finalize()
 
         let onList = Dictionary(entries.map { ($0.mediaId, $0) }, uniquingKeysWith: { a, _ in a })
 
-        // Seeds: your strongest likes (Planning included), newest first among equals.
-        let seeds = entries
-            .filter { (weights[$0.mediaId] ?? 0) > 0.3 }
-            .sorted {
-                let a = weights[$0.mediaId] ?? 0, b = weights[$1.mediaId] ?? 0
-                return a == b ? ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) : a > b
+        // Seeds: your strongest likes lead, newest first among equals. What you plan and what you have on
+        // your server always get places of their own (the likes alone would fill them all), others every round.
+        let watchedHere = Set(options.server.filter(\.liked).map(\.media.id))
+        func when(_ m: Media) -> Int { onList[m.id]?.updatedAt ?? 0 }
+        func isPlan(_ m: Media) -> Bool {
+            guard let e = onList[m.id] else { return false }
+            return e.status == .PLANNING && e.scoreValue == 0 && !watchedHere.contains(m.id)
+        }
+        func isOwnedOnly(_ m: Media) -> Bool { onList[m.id] == nil && !watchedHere.contains(m.id) }
+        let positive = known.filter { (weights[$0.id] ?? 0) > 0 }
+        let likes = positive.filter { !isPlan($0) && !isOwnedOnly($0) && (weights[$0.id] ?? 0) > 0.3 }.sorted {
+            let a = weights[$0.id] ?? 0, b = weights[$1.id] ?? 0
+            return a == b ? when($0) > when($1) : a > b
+        }
+        let plans = positive.filter(isPlan).sorted { when($0) > when($1) }
+        let have = positive.filter(isOwnedOnly)
+        typealias Seed = (media: Media, page: Int)
+        var taken = Set(likes.prefix(22).map(\.id))
+        /// `count` of a list for this round, going around it, with the page of recommendations to read.
+        func turn(_ list: [Media], _ count: Int) -> [Seed] {
+            var out: [Seed] = []
+            for i in 0..<min(count, list.count) {
+                let at = (round - 1) * count + i
+                let media = list[at % list.count]
+                if taken.insert(media.id).inserted { out.append((media, at / list.count + 1)) }
             }
-            .prefix(30)
+            return out
+        }
+        let seeds = (likes.prefix(22).map { (media: $0, page: round) } + turn(plans, 10) + turn(have, 6))
+            .enumerated().sorted { $0.element.page != $1.element.page ? $0.element.page < $1.element.page : $0.offset < $1.offset }.map(\.element)
+        let seedOf = Dictionary(seeds.map { ($0.media.id, $0.media) }, uniquingKeysWith: { a, _ in a })
 
         var collab: [Int: Double] = [:]
         var reasons: [Int: [String]] = [:]
         var candidates: [Int: Media] = [:]
 
         // 1) Fan recommendations from your top shows (deeper pages on later rounds).
-        let seedList = Array(seeds)
+        let seedList = seeds
         var start = 0
         let batchSize = 6
         var firstBatch = true
         while start < seedList.count {
-            let batch = Array(seedList[start..<min(start + batchSize, seedList.count)])
-            start += batchSize
-            let ids = batch.map(\.mediaId)
+            let page = seedList[start].page
+            let batch = seedList[start..<min(start + batchSize, seedList.count)].filter { $0.page == page }
+            start += batch.count
+            let ids = batch.map(\.media.id)
             do {
                 let data = try await client.run(Queries.seedRecommendations,
                                                 variables: ["ids": ids, "perPage": ids.count,
-                                                            "recsPage": round, "recsPerMedia": 8],
+                                                            "recsPage": page, "recsPerMedia": 8],
                                                 as: SeedPageData.self)
                 for seedMedia in data.page.media {
-                    guard let seed = onList[seedMedia.id] else { continue }
+                    guard let seed = seedOf[seedMedia.id] else { continue }
                     let seedWeight = weights[seedMedia.id] ?? 0.5
-                    let seedTitle = seed.media.displayTitle(options.titleLanguage)
+                    // "Because you liked …" only names what you liked.
+                    let seedTitle = isPlan(seed) || isOwnedOnly(seed) ? nil : seed.displayTitle(options.titleLanguage)
                     for node in seedMedia.recommendations?.nodes ?? [] {
                         guard let rec = node.mediaRecommendation, rec.id != seedMedia.id else { continue }
                         let rating = Double(max(node.rating ?? 0, 0))
                         guard rating > 0 else { continue }
                         collab[rec.id, default: 0] += seedWeight * log(1 + rating)
                         candidates[rec.id] = rec
-                        if !(reasons[rec.id] ?? []).contains(seedTitle) {
+                        if let seedTitle, !(reasons[rec.id] ?? []).contains(seedTitle) {
                             reasons[rec.id, default: []].append(seedTitle)
                         }
                     }
@@ -376,11 +428,11 @@ enum Recommender {
             (media: item.media, score: item.score)
         }
         if options.useOnDeviceAI && options.aiAllowedNow && !shortList.isEmpty {
-            let anchors = entries
-                .filter { abs(weights[$0.mediaId] ?? 0) >= 0.4 }
-                .sorted { abs(weights[$0.mediaId] ?? 0) > abs(weights[$1.mediaId] ?? 0) }
-                .prefix(40)
-                .map(\.media)
+            // Mostly your strongest likes and dislikes, with places kept for what you plan and have.
+            let strong = known
+                .filter { abs(weights[$0.id] ?? 0) >= 0.4 && !isPlan($0) && !isOwnedOnly($0) }
+                .sorted { abs(weights[$0.id] ?? 0) > abs(weights[$1.id] ?? 0) }
+            let anchors = Array(strong.prefix(40)) + Array(plans.prefix(15)) + Array(have.prefix(10))
             let toEmbed = (Array(anchors) + shortList.map(\.media)).map(\.embeddingInput)
             let byKey = await Task.detached(priority: .utility) {
                 await SemanticEngine.shared.vectors(for: toEmbed)

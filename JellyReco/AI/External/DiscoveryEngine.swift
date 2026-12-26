@@ -262,7 +262,9 @@ final class DiscoveryEngine {
         let kind = kind(of: sourceId)
         // Everything you watched teaches; this library's history counts 1.5×.
         let history = model.reco.history(boosting: sourceId)
-        guard !history.isEmpty else {
+        // Titles on My List that aren't on the server yet are planned too.
+        let plannedTitles = model.myList.compactMap(\.external).filter { !$0.isAniList }
+        guard !history.isEmpty || !plannedTitles.isEmpty else {
             fail("Finish or favourite a few titles on your server first: For You learns from them.")
             return
         }
@@ -270,6 +272,7 @@ final class DiscoveryEngine {
         // Profile from your history (genres, tags, studios), boosted for this library.
         var profile = TasteProfile()
         for h in history { profile.add(h.item, weight: h.weight) }
+        for t in plannedTitles { profile.add(Self.pseudoItem(t), weight: 0.5) }
         profile.finalize()
 
         // 1) Seeds on TMDB: your strongest likes of the right kind.
@@ -280,8 +283,7 @@ final class DiscoveryEngine {
             default: return nil
             }
         }()
-        let seeds = history
-            .filter { $0.weight > 0.6 }
+        let fits = history
             .filter { wantsTV == nil || ($0.item.kind == .series) == wantsTV! }
             .filter { item in
                 switch kind {
@@ -290,27 +292,38 @@ final class DiscoveryEngine {
                 }
             }
             .sorted { $0.weight > $1.weight }
-            .prefix(18)
+        struct Seed: Sendable { let name: String; let tv: Bool; let weight: Double; let liked: Bool; let item: BaseItem?; let tmdbId: Int? }
+        let newest = fits.filter { $0.weight > 0 }.sorted { ($0.item.dateCreated ?? .distantPast) > ($1.item.dateCreated ?? .distantPast) }
+        // What you liked leads; what you planned and what you have (newest first) always get a few places.
+        let places = Array(fits.filter { $0.kind == .liked && $0.weight > 0.6 }.prefix(18))
+            + Array(newest.filter { $0.kind == .planned }.prefix(5)) + Array(newest.filter { $0.kind == .server }.prefix(5))
+        var seeds = places.map { Seed(name: $0.item.displayName, tv: $0.item.kind == .series, weight: $0.weight, liked: $0.kind == .liked, item: $0.item, tmdbId: nil) }
+        seeds += plannedTitles.filter { wantsTV == nil || $0.isMovie != wantsTV! }.prefix(5)
+            .map { Seed(name: $0.title, tv: !$0.isMovie, weight: 0.5, liked: false, item: nil, tmdbId: $0.sourceId) }
         var votes: [String: Double] = [:]
         var reasons: [String: [String]] = [:]
         var candidates: [String: ExternalTitle] = [:]
-        step("Finding \(seeds.count) of your favourites on TMDB…")
+        step("Finding \(seeds.count) of your titles on TMDB…")
 
-        await withTaskGroup(of: (BaseItem, Double, [ExternalTitle]).self) { group in
+        await withTaskGroup(of: (Seed, [ExternalTitle]).self) { group in
             for seed in seeds {
                 group.addTask { [weak self] in
-                    guard let self, let tmdbId = await self.tmdbId(for: seed.item, client: tmdb) else { return (seed.item, seed.weight, []) }
-                    let tv = seed.item.kind == .series
+                    guard let self else { return (seed, []) }
+                    var known = seed.tmdbId
+                    if known == nil, let item = seed.item { known = await self.tmdbId(for: item, client: tmdb) }
+                    guard let tmdbId = known else { return (seed, []) }
+                    let tv = seed.tv
                     let page1 = (try? await tmdb.recommendations(tmdbId: tmdbId, tv: tv)) ?? []
                     let page2 = seed.weight > 1.2 ? ((try? await tmdb.recommendations(tmdbId: tmdbId, tv: tv, page: 2)) ?? []) : []
-                    return (seed.item, seed.weight, page1 + page2)
+                    return (seed, page1 + page2)
                 }
             }
-            for await (seed, weight, recs) in group {
+            for await (seed, recs) in group {
                 for (rank, rec) in recs.enumerated() {
-                    votes[rec.id, default: 0] += weight * (1 - Double(rank) / 45)
+                    votes[rec.id, default: 0] += seed.weight * (1 - Double(rank) / 45)
                     candidates[rec.id] = candidates[rec.id] ?? rec
-                    if !(reasons[rec.id] ?? []).contains(seed.displayName) { reasons[rec.id, default: []].append(seed.displayName) }
+                    // "Because you watched …" only names what you watched.
+                    if seed.liked, !(reasons[rec.id] ?? []).contains(seed.name) { reasons[rec.id, default: []].append(seed.name) }
                 }
             }
         }
