@@ -551,9 +551,9 @@ struct ExternalPosterCard: View {
                 .frame(width: width, height: width * 1.5)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
-                    if let match { MatchBubble(value: match).padding(5) }
+                    if let match { MatchBubble(value: match).padding(CoverInset.poster) }
                 }
-                .overlay(alignment: .topLeading) { ExternalAgeBubble(title: title).padding(5) }
+                .overlay(alignment: .topLeading) { ExternalAgeBubble(title: title).padding(CoverInset.poster) }
                 .overlay {
                     if highlighted {
                         RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.pink, lineWidth: 2)
@@ -594,7 +594,7 @@ struct ExternalPickCard: View {
                                 ExternalAgeBubble(title: t)
                                 MatchBubble(value: pick.match)
                             }
-                            .padding(6)
+                            .padding(CoverInset.big)
                         }
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                 }
@@ -775,7 +775,7 @@ struct ExternalDetailSheet: View {
                                         ExternalAgeBubble(title: title)
                                         if let match { MatchBubble(value: match) }
                                     }
-                                    .padding(5)
+                                    .padding(CoverInset.big)
                                 }
                                 .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
                             VStack(alignment: .leading, spacing: 4) {
