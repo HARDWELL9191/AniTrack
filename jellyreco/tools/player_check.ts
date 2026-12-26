@@ -1,0 +1,180 @@
+// The app's own player (src/core/player.ts) against a real Jellyfin server and a real mpv: resuming,
+// seeking, sound tracks and subtitles, played as stored and converted by the server, what the server
+// remembers, the next episode, "Are you still watching?", music volume, theme songs and the settings
+// for converted video.
+// The test film gets brighter from start to end, so a picture shows which second it really is.
+// npx vite build --ssr tools/player_check.ts --outDir <dir> && node <dir>/player_check.js <server> <user> <password>
+import { execFileSync, spawn } from "node:child_process";
+import { connect, type Socket } from "node:net";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Jellyfin } from "../src/core/api";
+import { type Engine, type EngineEvent, setEngine } from "../src/core/engine";
+import { PlayerController } from "../src/core/player";
+import { DEFAULT_SETTINGS, type Settings } from "../src/core/settings";
+import type { Item } from "../src/core/types";
+
+const [server, user, password] = process.argv.slice(2);
+const dir = mkdtempSync(join(tmpdir(), "player-check-"));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+const check = (ok: boolean, what: string) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) { failed++; console.log(`::error::player check: ${what}`); } };
+
+class RealMpv implements Engine {
+  private sock!: Socket; private id = 0; private wait = new Map<number, (r: any) => void>(); private fns = new Set<(e: EngineEvent) => void>();
+  opened: string[] = [];
+  sets: Record<string, string> = {};
+  async info() { return { available: true, detail: "" }; }
+  async start(options: Record<string, string>, observe: string[]) {
+    const path = join(dir, "mpv.sock");
+    const skip = ["wid", "vo", "ao", "gpu-api", "gpu-context", "hwdec"];
+    const known = new Set(execFileSync("mpv", ["--no-config", "--list-options"], { encoding: "utf8", maxBuffer: 1e8 }).split("\n").map((l) => l.trim().split(/\s/)[0].replace(/^--/, "")));
+    const args = Object.entries(options).filter(([k]) => !skip.includes(k) && known.has(k)).map(([k, v]) => `--${k}=${v}`);
+    spawn("mpv", ["--no-config", ...args, "--idle=yes", "--vo=null", "--ao=null", "--no-terminal", `--input-ipc-server=${path}`], { stdio: "inherit" });
+    for (let i = 0; i < 50; i++) { await sleep(100); if (await new Promise<boolean>((ok) => { this.sock = connect(path, () => ok(true)); this.sock.on("error", () => ok(false)); })) break; }
+    let buf = "";
+    this.sock.on("data", (d) => { buf += d; let n; while ((n = buf.indexOf("\n")) >= 0) { this.line(JSON.parse(buf.slice(0, n))); buf = buf.slice(n + 1); } });
+    for (const [i, o] of observe.entries()) await this.send(["observe_property_string", i + 1, o]);
+  }
+  private line(m: any) {
+    if (m.request_id) { this.wait.get(m.request_id)?.(m); this.wait.delete(m.request_id); return; }
+    const e: any = m.event === "property-change" ? { type: "property", name: m.name, value: m.data ?? null } : { type: m.event, reason: m.reason, error: m.file_error };
+    for (const f of this.fns) f(e);
+  }
+  private send(command: unknown[]): Promise<any> { const id = ++this.id; return new Promise((r) => { this.wait.set(id, r); this.sock.write(JSON.stringify({ command, request_id: id }) + "\n"); }); }
+  async command(args: string[]) { if (args[0] === "loadfile") this.opened.push(args[1]); const r = await this.send(args); if (r.error !== "success") throw new Error(`${args.join(" ")}: ${r.error}`); }
+  async set(n: string, v: string) { this.sets[n] = v; const r = await this.send(["set_property_string", n, v]); if (r.error !== "success") throw new Error(`${n}=${v}: ${r.error}`); }
+  async get(n: string) { return (await this.send(["get_property_string", n])).data ?? null; }
+  async setVisible() {}
+  async destroy() { this.sock.end(); }
+  onEvent(f: (e: EngineEvent) => void) { this.fns.add(f); return () => void this.fns.delete(f); }
+  /** The second of the film the picture on screen belongs to (from its brightness). */
+  async second(length: number) {
+    const f = join(dir, `${++this.id}.png`);
+    await this.command(["screenshot-to-file", f, "video"]);
+    const raw = execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", "scale=1:1:flags=area,format=gray", "-f", "rawvideo", "-"]);
+    return ((raw[0] / 255) * length);
+  }
+}
+
+const mpv = new RealMpv();
+setEngine(mpv);
+let settings: Settings = { ...structuredClone(DEFAULT_SETTINGS), skipDatabase: false };
+const api = new Jellyfin(server, "player-check", "CI");
+const signedIn = await api.authenticate(user, password);
+api.token = signedIn.AccessToken ?? null; api.userId = signedIn.User?.Id ?? null;
+const p = new PlayerController(() => api, () => settings);
+p.onError = (m) => console.log("     note:", m);
+const until = async (what: string, ok: () => boolean, seconds = 60) => { for (let i = 0; i < seconds * 10; i++) { if (ok()) return true; await sleep(100); } check(false, `timed out: ${what} (at ${p.state.position}, ${p.state.playMethod}, error ${JSON.stringify(p.state.error)})`); return false; };
+const playing = () => until("playing", () => !p.state.loading && p.state.tracks.length > 0 && p.state.position > 0);
+const near = (a: number, b: number, by: number) => Math.abs(a - b) <= by;
+const find = async (q: Record<string, unknown>) => (await api.items({ recursive: true, sortBy: ["SortName"], ...q } as never)).Items;
+const film = (await find({ includeItemTypes: ["Movie"] }))[0], L = 300;
+const savedAt = async (i: Item) => ((await api.itemFull(i.Id)).UserData?.PlaybackPositionTicks ?? 0) / 1e7;
+const label = (list: { label: string; selected: boolean }[]) => list.find((x) => x.selected)?.label ?? "none";
+
+async function watch(name: string, set: Partial<Settings>, method: string) {
+  console.log(`\n${name}`);
+  settings = { ...settings, ...set };
+  mpv.opened.length = 0;
+  await p.playItem(film, { startSeconds: 100 });
+  if (!(await playing())) return;
+  await sleep(1500);
+  check(p.state.playMethod === method, `${p.state.playMethod} (expected ${method})`);
+  let s = await mpv.second(L);
+  check(near(p.state.position, 101, 5), `starts at 100 s: the clock says ${p.state.position.toFixed(1)}`);
+  check(near(s, p.state.position, 6), `and the picture is from second ${s.toFixed(1)}`);
+  check(near(p.state.duration, L, 2), `length ${p.state.duration.toFixed(1)}`);
+  check(p.state.audioOptions.length === 2, `both sound tracks offered: ${p.state.audioOptions.map((a) => a.label).join(" | ")}`);
+  check(p.state.subOptions.length === 3, `subtitles offered: ${p.state.subOptions.map((a) => a.label).join(" | ")}`);
+  const loads = mpv.opened.length;
+  await p.seek(250); await sleep(6000); s = await mpv.second(L);
+  check(near(p.state.position, 254, 8) && near(s, p.state.position, 6), `seek forward to 250: clock ${p.state.position.toFixed(1)}, picture ${s.toFixed(1)}`);
+  await p.seek(30); await sleep(6000); s = await mpv.second(L);
+  check(near(p.state.position, 34, 8) && near(s, p.state.position, 6), `seek back to 30: clock ${p.state.position.toFixed(1)}, picture ${s.toFixed(1)}`);
+  check(mpv.opened.length === loads, "seeking doesn't start the stream again");
+  const other = p.state.audioOptions.find((a) => !a.selected);
+  if (other) {
+    await p.selectAudio(other); await sleep(5000); await playing();
+    check(label(p.state.audioOptions) === other.label, `sound switched to ${label(p.state.audioOptions)}`);
+    check(near(p.state.position, 40, 12), `and it goes on at ${p.state.position.toFixed(1)}`);
+  }
+  const sub = p.state.subOptions.find((o) => o.jfIndex !== -1 && !o.selected);
+  if (sub) {
+    await p.selectSub(sub); await sleep(5000); await playing();
+    check(label(p.state.subOptions) === sub.label, `subtitles switched to ${label(p.state.subOptions)}`);
+    const text = await mpv.get("sub-text");
+    if (!sub.burned) check(!!text && new RegExp(`${Math.floor(p.state.position / 10) * 10}`).test(text), `the right line shows: "${text}" at ${p.state.position.toFixed(1)}`);
+  }
+  await p.seek(180); await sleep(5000);
+  const at = p.state.position;
+  await p.close(); await sleep(1500);
+  const kept = await savedAt(film);
+  check(near(kept, at, 5), `the server remembers ${kept.toFixed(1)} (stopped at ${at.toFixed(1)})`);
+  await p.playItem(await api.itemFull(film.Id), { resume: true });
+  if (await playing()) {
+    await sleep(1500); s = await mpv.second(L);
+    check(near(p.state.position, kept, 6) && near(s, p.state.position, 6), `continues at ${p.state.position.toFixed(1)}, picture ${s.toFixed(1)}`);
+  }
+  await p.close(); await sleep(500);
+}
+
+const none: Partial<Settings> = { maxBitrateLocal: 0, maxBitrateRemote: 0, maxVideoWidth: 0, limitResolution: false, transcodeFmp4: false, shortSegments: false, transcodeVideoCodec: "", burnInWhenTranscoding: false };
+const cap = (n: number): Partial<Settings> => ({ ...none, maxBitrateLocal: n, maxBitrateRemote: n });
+await watch("As stored", none, "DirectPlay");
+await watch("Limit above the file: still as stored", cap(20_000_000), "DirectPlay");
+await watch("Limit below the file: converted", cap(1_000_000), "Transcode");
+await watch("Converted, fMP4 and 1-second segments", { ...cap(1_000_000), transcodeFmp4: true, shortSegments: true }, "Transcode");
+await watch("Converted because of its size", { ...none, maxVideoWidth: 320, limitResolution: true }, "Transcode");
+await watch("Larger than the limit, but not to be converted", { ...none, maxVideoWidth: 320 }, "DirectPlay");
+await watch("Converted, subtitles burned in", { ...cap(1_000_000), burnInWhenTranscoding: true }, "Transcode");
+
+console.log("\nA show");
+settings = { ...settings, ...none, stillWatching: "short" };
+const show = (await find({ includeItemTypes: ["Series"] }))[0], eps = await find({ includeItemTypes: ["Episode"] });
+// The theme song, on the show's page and then its episode's.
+settings = { ...settings, enableThemeSongs: true };
+mpv.opened.length = 0;
+await p.playThemeOf(show.Id); await sleep(2500);
+check(mpv.opened.length === 1 && !p.state.active, `theme song plays (${mpv.opened.length} opened), without the player showing`);
+await p.playThemeOf(eps[0].Id); await sleep(1500);
+check(mpv.opened.length === 1, "and goes on on the episode's page");
+await p.playItem(eps[0], { startSeconds: 0 }); await playing();
+check(p.state.active && p.state.item?.Id === eps[0].Id && (await mpv.get("panscan"))?.startsWith("0") === true, "starting the episode takes over");
+await p.seek(p.state.duration - 2);
+check(await until("episode 2", () => p.state.item?.Id === eps[1].Id && p.state.position > 0, 30), "the next episode follows");
+// Two episodes and an hour without touching anything.
+(p as any).sessionStart = (p as any).lastInput = Date.now() - 2 * 3600_000;
+await p.seek(p.state.duration - 2);
+check(await until("the question", () => p.state.stillWatching, 30) && p.state.item?.Id === eps[1].Id, "\"Are you still watching?\" comes instead of episode 3");
+await p.keepWatching();
+check(await until("episode 3", () => p.state.item?.Id === eps[2].Id && p.state.position > 0, 30) && !p.state.stillWatching, "\"Keep watching\" plays episode 3");
+await p.close();
+
+console.log("\nCinema mode");
+const realIntros = api.intros.bind(api);
+api.intros = async () => ({ Items: [eps[0]], TotalRecordCount: 1, StartIndex: 0 }) as never;   // (the test server has no intro plugin)
+await p.playItem(film, {}); await playing();
+check(p.state.item?.Id === eps[0].Id, "the intro plays first");
+await p.next(); await sleep(500); await playing();
+check(p.state.item?.Id === film.Id && p.state.position < 20, "then the film, from its start");
+await p.close();
+await p.playItem(film, { startSeconds: 100 }); await playing();
+check(p.state.item?.Id === film.Id, "none when continuing in the middle");
+await p.close();
+api.intros = realIntros;
+
+console.log("\nMusic");
+const song = (await find({ includeItemTypes: ["Audio"] }))[0];
+if (song) {
+  await p.playItem(song, {}); await playing();
+  check(p.state.isAudio && p.state.playMethod === "DirectPlay", "a song plays as stored");
+  const full = await api.itemFull(song.Id), gain = Number(mpv.sets["volume-gain"]);
+  console.log(`     server's gain ${full.NormalizationGain ?? "none"}, player's ${gain}`);
+  check(full.NormalizationGain == null || near(gain, Math.min(12, full.NormalizationGain), 0.1), "its volume follows the server's measurement");
+  await p.close();
+} else check(false, "no song on the test server");
+await mpv.command(["quit"]).catch(() => {});
+console.log(failed ? `\n${failed} FAILED` : "\nall fine");
+process.exit(failed ? 1 : 0);

@@ -79,11 +79,15 @@ function greeting() {
 
 function Section({ section, refreshKey }: { section: HomeSection; refreshKey: number }) {
   switch (section) {
-    case "resume": return <ResumeShelf refreshKey={refreshKey} />;
+    case "resume": return <ResumeShelf key="video" refreshKey={refreshKey} media="Video" />;
     case "nextUp": return <NextUpShelf refreshKey={refreshKey} />;
     case "forYouRow": return <ForYouShelf />;
     case "watchLater": return <MyListShelf refreshKey={refreshKey} />;
+    case "resumeAudio": return <ResumeShelf key="audio" refreshKey={refreshKey} media="Audio" />;
+    case "resumeBook": return <ResumeShelf key="book" refreshKey={refreshKey} media="Book" />;
+    case "recordings": return <ActiveRecordingsShelf refreshKey={refreshKey} />;
     case "libraries": return <MyMedia />;
+    case "librariesSmall": return <MyMediaSmall />;
     case "latest": return <LatestShelves refreshKey={refreshKey} />;
     case "favorites": return <FavoritesShelf refreshKey={refreshKey} />;
     case "liveTv": return <OnNowShelf refreshKey={refreshKey} />;
@@ -91,40 +95,52 @@ function Section({ section, refreshKey }: { section: HomeSection; refreshKey: nu
   }
 }
 
-function ResumeShelf({ refreshKey }: { refreshKey: number }) {
+function ResumeShelf({ refreshKey, media }: { refreshKey: number; media: "Video" | "Audio" | "Book" }) {
   const model = useModel();
-  const { data } = useLoad(async () => {
-    const [video, audio] = await Promise.all([
-      model.api!.resume({ mediaTypes: ["Video"], limit: 24, enableImageTypes: ["Primary", "Backdrop", "Thumb"] }),
-      model.api!.resume({ mediaTypes: ["Audio"], limit: 12 }).catch(() => null),
-    ]);
-    return { video: video.Items, audio: audio?.Items ?? [] };
-  }, [refreshKey]);
-  if (!data) return null;
+  const { data } = useLoad(() => model.api!.resume({ mediaTypes: [media], limit: media === "Video" ? 24 : 12, enableImageTypes: ["Primary", "Backdrop", "Thumb"] }), [refreshKey]);
+  if (!data?.Items.length) return null;
+  return media === "Video" ? (
+    <Shelf title="Continue watching" icon="play">
+      {data.Items.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={300} context="resume" showArt={!model.settings.episodeImages} onClick={() => void model.player?.playItem(i, { resume: true })} />)}
+    </Shelf>
+  ) : (
+    <Shelf title={media === "Audio" ? "Continue listening" : "Continue reading"} icon={media === "Audio" ? "music" : "book"}>
+      {data.Items.map((i) => <ItemCard key={i.Id} item={i} context="resume" />)}
+    </Shelf>
+  );
+}
+
+/** What Live TV is recording right now. */
+function ActiveRecordingsShelf({ refreshKey }: { refreshKey: number }) {
+  const model = useModel();
+  const hasLive = model.views.some((v) => v.CollectionType === "livetv");
+  const { data } = useLoad(async () => (hasLive ? (await model.api!.get<{ Items: Item[] }>("/LiveTv/Recordings", { userId: model.api!.userId, isInProgress: true, limit: 12, fields: LIST_FIELDS, enableImageTypes: ["Primary", "Thumb", "Backdrop"] }).catch(() => ({ Items: [] }))).Items : []), [refreshKey, hasLive]);
+  if (!data?.length) return null;
+  return <Shelf title="Active recordings" icon="live">{data.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={280} />)}</Shelf>;
+}
+
+/** The libraries as plain buttons. */
+function MyMediaSmall() {
+  const model = useModel();
+  if (!model.views.length) return null;
   return (
-    <>
-      {data.video.length > 0 && (
-        <Shelf title="Continue watching" icon="play">
-          {data.video.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={300} context="resume" onClick={() => void model.player?.playItem(i, { resume: true })} />)}
-        </Shelf>
-      )}
-      {data.audio.length > 0 && (
-        <Shelf title="Continue listening" icon="music">
-          {data.audio.map((i) => <ItemCard key={i.Id} item={i} context="resume" />)}
-        </Shelf>
-      )}
-    </>
+    <Shelf title="My media" icon="folder">
+      {model.views.map((v) => (
+        <button key={v.Id} className="glass-button" onClick={() => { ui.popToRoot("library"); model.tab = "library"; model.libraryId = v.Id; model.notify(); }}
+          onContextMenu={(e) => { e.preventDefault(); ui.showMenu({ x: e.clientX, y: e.clientY, item: v }); }}><Icon name={viewIcon(v.CollectionType)} size={16} /> {v.Name}</button>
+      ))}
+    </Shelf>
   );
 }
 
 function NextUpShelf({ refreshKey }: { refreshKey: number }) {
   const model = useModel();
   const navigate = useNavigate();
-  const { data } = useLoad(() => model.api!.nextUp({ limit: 24, enableImageTypes: ["Primary", "Backdrop", "Thumb"], enableRewatching: false, enableResumable: false }), [refreshKey]);
+  const { data } = useLoad(() => model.api!.nextUpWith(model.settings, { limit: 24 }), [refreshKey, model.settings.nextUpMaxDays, model.settings.nextUpRewatching]);
   if (!data?.Items.length) return null;
   return (
     <Shelf title="Next up" icon="tv" action={{ label: "See all", run: () => navigate({ kind: "browse", title: "Next up", query: { nextUp: true } }) }}>
-      {data.Items.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={300} />)}
+      {data.Items.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={300} showArt={!model.settings.episodeImages} />)}
     </Shelf>
   );
 }

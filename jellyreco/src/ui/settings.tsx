@@ -8,7 +8,7 @@ import { type AiAvailable, getEmbedder, type EngineStatus } from "../core/ai";
 import { APP_VERSION } from "../core/api";
 import { getEngine } from "../core/engine";
 import { availableUpdate, checkForUpdate, installUpdate, updatesSupported } from "../core/updater";
-import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, SUBTITLE_COLORS, subtitleFont, subtitleFontChoice, subtitleFontChoices, type AiHardware, type SubtitleASSMode, type SubtitleBackground, type SubtitleColor, type HomeSection, type SegmentAction, type Settings } from "../core/settings";
+import { ALL_HOME_SECTIONS, BITRATES, DEFAULT_SETTINGS, DEFAULT_SUB_STYLE, SUBTITLE_COLORS, subtitleFont, subtitleFontChoice, subtitleFontChoices, type AiHardware, type SubtitleASSMode, type SubtitleBackground, type SubtitleColor, type HomeSection, type SegmentAction, STILL_WATCHING, type Settings, type StillWatching } from "../core/settings";
 import type { Culture, UserConfiguration } from "../core/types";
 import { Range, Cover, Field, Group, PageHeader, Segmented, Toggle, useAction, useLoad } from "./components";
 import darkIcon from "../assets/app-icon-dark.png";
@@ -16,6 +16,7 @@ import lightIcon from "../assets/app-icon-light.png";
 import { Icon } from "./icons";
 import { ui, useModel } from "./state";
 import { AniListLogin } from "./foryou";
+import { tabsFor } from "./library";
 
 type Section = "account" | "display" | "home" | "playback" | "player" | "subtitles" | "forYou" | "devices" | "about";
 const SECTIONS: { id: Section; label: string; icon: string }[] = [
@@ -156,6 +157,12 @@ function DisplaySettings() {
         <div className="slider-head"><span>Poster size</span><span className="muted tabular">{s.libraryCardSize}px</span></div>
         <Range min={120} max={260} step={4} value={s.libraryCardSize} onChange={(e) => set("libraryCardSize", Number(e.target.value))} />
       </div>
+      <Toggle label="Theme songs" detail="Play a title's theme song while its page is open, when the server has one" checked={s.enableThemeSongs} onChange={(v) => set("enableThemeSongs", v)} />
+      <Toggle label="Theme videos" detail="Play a title's theme video behind its page, when the server has one" checked={s.enableThemeVideos} onChange={(v) => set("enableThemeVideos", v)} />
+      <div className="slider-row">
+        <div className="slider-head"><span>Photo slideshow: each picture for</span><span className="muted tabular">{s.slideshowSeconds}s</span></div>
+        <Range min={2} max={30} value={s.slideshowSeconds} onChange={(e) => set("slideshowSeconds", Number(e.target.value))} />
+      </div>
     </Group>
   );
 }
@@ -180,6 +187,8 @@ function HomeSettings() {
     [a[i], a[j]] = [a[j], a[i]];
     set("homeSections", a);
   };
+  const { data: grouping } = useLoad(() => api.get<{ Name?: string; Id?: string }[]>("/UserViews/GroupingOptions", { userId: model.user!.Id }).catch(() => []), []);
+  const landable = model.views.map((view) => ({ view, tabs: tabsFor(view.CollectionType) })).filter((x) => x.tabs.length > 1);
   const toggle = (id: HomeSection) => set("homeSections", sections.includes(id) ? sections.filter((x) => x !== id) : [...sections, id]);
   const ordered = config?.OrderedViews?.length ? [...model.views].sort((a, b) => (config.OrderedViews!.indexOf(a.Id) + 1 || 999) - (config.OrderedViews!.indexOf(b.Id) + 1 || 999)) : model.views;
   const moveView = (i: number, d: number) => {
@@ -206,7 +215,15 @@ function HomeSettings() {
             </div>
           );
         })}
-        <Toggle label="Hide watched items in Latest" checked={model.settings.hideWatchedInLatest} onChange={(v) => set("hideWatchedInLatest", v)} />
+        <Toggle label="Hide watched items in Latest" checked={model.settings.hideWatchedInLatest} onChange={(v) => { set("hideWatchedInLatest", v); saveConfig({ HidePlayedInLatest: v }); }} />
+      </Group>
+      <Group title="Next up">
+        <div className="slider-row">
+          <div className="slider-head"><span>Drop shows you haven't watched for</span><span className="muted tabular">{model.settings.nextUpMaxDays ? `${model.settings.nextUpMaxDays} days` : "Never"}</span></div>
+          <Range min={0} max={730} step={5} value={model.settings.nextUpMaxDays} onChange={(e) => set("nextUpMaxDays", Number(e.target.value))} />
+        </div>
+        <Toggle label="Include shows you're watching again" detail="Next up also continues shows you've finished and started over" checked={model.settings.nextUpRewatching} onChange={(v) => set("nextUpRewatching", v)} />
+        <Toggle label="Episode pictures" detail="In Next up and Continue watching. Off: the show's picture instead" checked={model.settings.episodeImages} onChange={(v) => set("episodeImages", v)} />
       </Group>
       {config && (
         <Group title="Libraries (saved in your Jellyfin account)">
@@ -221,9 +238,29 @@ function HomeSettings() {
               </span>
             </div>
           ))}
-          <Toggle label="Group shared folders" detail="Show folders shared between libraries as one" checked={!!config.GroupedFolders?.length} onChange={() => {}} disabled />
           <Toggle label="Show a Collections library" checked={config.DisplayCollectionsView} onChange={(v) => saveConfig({ DisplayCollectionsView: v })} />
           <Toggle label="Show missing episodes" detail="Episodes you don't have, inside seasons" checked={config.DisplayMissingEpisodes} onChange={(v) => saveConfig({ DisplayMissingEpisodes: v })} />
+        </Group>
+      )}
+      {config && !!grouping?.length && (
+        <Group title="Grouping (saved in your Jellyfin account)">
+          <p className="muted small">Libraries that are on are shown together as one, by kind: all your movie libraries as Movies, all your show libraries as TV Shows.</p>
+          {grouping.map((g) => (
+            <Toggle key={g.Id} label={g.Name ?? ""} checked={(config.GroupedFolders ?? []).includes(g.Id!)}
+              onChange={(v) => saveConfig({ GroupedFolders: v ? [...(config.GroupedFolders ?? []), g.Id!] : (config.GroupedFolders ?? []).filter((x) => x !== g.Id) })} />
+          ))}
+        </Group>
+      )}
+      {!!landable.length && (
+        <Group title="Libraries open on">
+          {landable.map(({ view, tabs }) => (
+            <div key={view.Id} className="toggle-row">
+              <span>{view.Name}</span>
+              <Select value={model.settings.landing[view.Id] ?? ""} onChange={(e) => { const { [view.Id]: _, ...rest } = model.settings.landing; set("landing", e.target.value ? { ...rest, [view.Id]: e.target.value } : rest); }}>
+                <option value="">Where I left off</option>{tabs.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </Select>
+            </div>
+          ))}
         </Group>
       )}
     </>
@@ -273,6 +310,10 @@ function PlaybackSettings() {
       <Group title="Next episode & skipping">
         <div className="toggle-row"><span>Up next</span><Segmented value={s.autoNext} options={[{ value: "smart", label: "At the credits" }, { value: "always", label: "At the end" }, { value: "off", label: "Off" }]} onChange={(v) => set("autoNext", v)} /></div>
         <div className="slider-row"><div className="slider-head"><span>Countdown</span><span className="muted tabular">{s.upNextSeconds}s</span></div><Range min={3} max={30} value={s.upNextSeconds} onChange={(e) => set("upNextSeconds", Number(e.target.value))} /></div>
+        <div className="toggle-row"><span className="toggle-text"><span>"Are you still watching?"</span><small className="muted">Asks before the next episode when you haven't touched anything</small></span>
+          <Select value={s.stillWatching} onChange={(e) => set("stillWatching", e.target.value as StillWatching)}>
+            {(Object.keys(STILL_WATCHING) as StillWatching[]).map((k) => <option key={k} value={k}>{STILL_WATCHING[k].label}</option>)}
+          </Select></div>
         {(["Intro", "Recap", "Outro", "Preview", "Commercial"] as const).map((t) => (
           <div key={t} className="toggle-row">
             <span>{t === "Outro" ? "Credits" : t === "Commercial" ? "Ads" : t}</span>
@@ -285,14 +326,31 @@ function PlaybackSettings() {
         <p className="muted small">Intro and credits times come from your server's media segments (e.g. the Intro Skipper plugin or chapter names). With the online intro database on, an episode or movie the server has no times for gets them from the community databases: TheIntroDB and IntroDB (as in Infuse), and for anime AniSkip for whatever those two have no times for, so intros can be skipped even when nothing is marked in your files. Only the title's TVDB / TMDB / IMDb / MyAnimeList ID, the season and episode number and the runtime are sent.</p>
       </Group>
       <Group title="Starting">
+        <Toggle label="Cinema mode" detail="Play the server's intros (trailers, pre-rolls) before a movie or episode, when it has any" checked={s.cinemaMode} onChange={(v) => set("cinemaMode", v)} />
         <div className="toggle-row"><span>Continue where you left off</span><Segmented value={s.resumeBehavior} options={[{ value: "resume", label: "Always" }, { value: "start", label: "Start over" }]} onChange={(v) => set("resumeBehavior", v)} /></div>
         <div className="toggle-row"><span>Short seek</span><Segmented value={s.seekShort} options={[5, 10, 15, 30].map((n) => ({ value: n, label: `${n}s` }))} onChange={(v) => set("seekShort", v)} /></div>
         <div className="toggle-row"><span>Long seek</span><Segmented value={s.seekLong} options={[30, 60, 90, 120].map((n) => ({ value: n, label: `${n}s` }))} onChange={(v) => set("seekLong", v)} /></div>
       </Group>
       <Group title="Quality">
-        <p className="muted small">Original plays every file as stored (direct play). A lower cap asks the server to transcode and is only for slow connections.</p>
+        <p className="muted small">Original plays every file as stored. With a limit, the server converts only the files that are above it; it is meant for slow connections.</p>
         <Field label="On your home network"><Select value={s.maxBitrateLocal} onChange={(e) => set("maxBitrateLocal", Number(e.target.value))}>{BITRATES.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}</Select></Field>
         <Field label="Over the internet"><Select value={s.maxBitrateRemote} onChange={(e) => set("maxBitrateRemote", Number(e.target.value))}>{BITRATES.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}</Select></Field>
+        <Field label="Music over the internet"><Select value={s.maxMusicBitrate} onChange={(e) => set("maxMusicBitrate", Number(e.target.value))}>
+          <option value={0}>Original (direct play)</option>{[320, 256, 192, 128, 96, 64].map((k) => <option key={k} value={k * 1000}>{k} kbps</option>)}</Select></Field>
+      </Group>
+      <Group title="When the server converts a video (this computer)">
+        <p className="muted small">JellyReco plays practically everything as it is, so these only count with a quality limit above, or on a server that has to convert.</p>
+        <Field label="Largest picture"><Select value={s.maxVideoWidth} onChange={(e) => set("maxVideoWidth", Number(e.target.value))}>
+          <option value={0}>Automatic</option><option value={-1}>This screen's size</option><option value={3840}>4K</option><option value={2560}>1440p</option><option value={1920}>1080p</option><option value={1280}>720p</option><option value={854}>480p</option><option value={640}>360p</option></Select></Field>
+        {s.maxVideoWidth !== 0 && <Toggle label="Also convert files with a larger picture" detail="Off: they play as they are" checked={s.limitResolution} onChange={(v) => set("limitResolution", v)} />}
+        <Field label="Preferred video format"><Select value={s.transcodeVideoCodec} onChange={(e) => set("transcodeVideoCodec", e.target.value as Settings["transcodeVideoCodec"])}>
+          <option value="">Automatic</option><option value="h264">H.264</option><option value="hevc">HEVC</option><option value="av1">AV1</option></Select></Field>
+        <Field label="Preferred audio format"><Select value={s.transcodeAudioCodec} onChange={(e) => set("transcodeAudioCodec", e.target.value as Settings["transcodeAudioCodec"])}>
+          <option value="">Automatic</option><option value="aac">AAC</option><option value="ac3">AC3</option><option value="eac3">EAC3</option><option value="mp3">MP3</option><option value="opus">Opus</option><option value="flac">FLAC</option></Select></Field>
+        <Toggle label="Constant audio bitrate" detail="Turns variable bitrate off, for servers whose converted sound drifts" checked={s.constantAudioBitrate} onChange={(v) => set("constantAudioBitrate", v)} />
+        <Toggle label="Send as fMP4" detail="Instead of MPEG-TS. AV1, Opus and FLAC always use it" checked={s.transcodeFmp4} onChange={(v) => set("transcodeFmp4", v)} />
+        <Toggle label="Short segments" detail="1-second pieces: starts faster, more work for the server" checked={s.shortSegments} onChange={(v) => set("shortSegments", v)} />
+        <Toggle label="Burn in subtitles" detail="The server draws subtitles into the picture while converting" checked={s.burnInWhenTranscoding} onChange={(v) => set("burnInWhenTranscoding", v)} />
       </Group>
     </>
   );
@@ -342,7 +400,9 @@ function PlayerSettings() {
       </Group>
       <Group title="Sound">
         <Toggle label="Pass surround audio to your receiver" detail="Dolby/DTS bitstream over HDMI or S/PDIF" checked={s.audioPassthrough} onChange={(v) => set("audioPassthrough", v)} />
-        <div className="toggle-row"><span>Channels</span><Segmented value={s.audioChannels} options={[{ value: "auto", label: "Automatic" }, { value: "stereo", label: "Stereo" }, { value: "5.1", label: "5.1" }, { value: "7.1", label: "7.1" }]} onChange={(v) => set("audioChannels", v)} /></div>
+        <div className="toggle-row"><span>Channels</span><Segmented value={s.audioChannels} options={[{ value: "auto", label: "Automatic" }, { value: "mono", label: "Mono" }, { value: "stereo", label: "Stereo" }, { value: "5.1", label: "5.1" }, { value: "7.1", label: "7.1" }]} onChange={(v) => set("audioChannels", v)} /></div>
+        <div className="toggle-row"><span className="toggle-text"><span>Music at an even volume</span><small className="muted">Uses the loudness the server measured for your songs</small></span>
+          <Segmented value={s.musicGain} options={[{ value: "track", label: "Per song" }, { value: "album", label: "Per album" }, { value: "off", label: "Off" }]} onChange={(v) => set("musicGain", v)} /></div>
         <Toggle label="Even out loudness" detail="Quiet dialogue louder, explosions softer" checked={s.audioNormalize} onChange={(v) => set("audioNormalize", v)} />
         <div className="slider-row"><div className="slider-head"><span>Volume boost up to</span><span className="muted tabular">{s.volumeBoostMax}%</span></div><Range min={100} max={200} step={10} value={s.volumeBoostMax} onChange={(e) => set("volumeBoostMax", Number(e.target.value))} /></div>
         <div className="toggle-row"><span>Default speed</span><Segmented value={s.defaultSpeed} options={[0.75, 1, 1.25, 1.5].map((v) => ({ value: v, label: `${v}×` }))} onChange={(v) => set("defaultSpeed", v)} /></div>
@@ -361,7 +421,7 @@ function PlayerSettings() {
           </div>
         </Field>
       </Group>
-      <button className="text-button" onClick={() => model.updateSettings({ ...pick(DEFAULT_SETTINGS, ["hwdec", "highQuality", "upscaler", "deband", "smoothMotion", "videoFlipModel", "toneMapping", "hdrPeakDetect", "videoFit", "audioPassthrough", "audioChannels", "audioNormalize", "volumeBoostMax", "defaultSpeed", "cacheSeconds"]) })}>
+      <button className="text-button" onClick={() => model.updateSettings({ ...pick(DEFAULT_SETTINGS, ["hwdec", "highQuality", "upscaler", "deband", "smoothMotion", "videoFlipModel", "toneMapping", "hdrPeakDetect", "videoFit", "audioPassthrough", "audioChannels", "musicGain", "audioNormalize", "volumeBoostMax", "defaultSpeed", "cacheSeconds"]) })}>
         <Icon name="undo" size={15} /> Reset player settings
       </button>
     </>

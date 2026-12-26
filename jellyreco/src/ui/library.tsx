@@ -16,7 +16,7 @@ import { libraryAdminItems } from "./libraryadmin";
 
 type TabDef = { id: string; label: string; query?: Query; kind?: "items" | "genres" | "studios" | "artists" | "albumArtists" | "persons" | "guide" | "recordings" | "timers" | "channels" | "suggestions" | "upcoming" | "folders"; types?: string[] };
 
-function tabsFor(collectionType?: string | null): TabDef[] {
+export function tabsFor(collectionType?: string | null): TabDef[] {
   switch (collectionType) {
     case "movies": return [
       { id: "movies", label: "Movies", types: ["Movie"] },
@@ -111,7 +111,7 @@ function useViewState(key: string): [ViewState, (p: Partial<ViewState>) => void]
 export function LibraryPage({ view, back, refreshKey }: { view: Item; back?: () => void; refreshKey: number }) {
   const model = useModel();
   const tabs = useMemo(() => tabsFor(view.CollectionType), [view.CollectionType]);
-  const [tab, setTab] = useState(() => localStorage.getItem(`tab-${view.Id}`) ?? tabs[0].id);
+  const [tab, setTab] = useState(() => model.settings.landing[view.Id] || (localStorage.getItem(`tab-${view.Id}`) ?? tabs[0].id));
   const active = tabs.find((t) => t.id === tab) ?? tabs[0];
   const choose = (id: string) => { setTab(id); try { localStorage.setItem(`tab-${view.Id}`, id); } catch { /* */ } };
   return (
@@ -337,14 +337,14 @@ function Suggestions({ view, refreshKey }: { view: Item; refreshKey: number }) {
   const isMovies = view.CollectionType === "movies";
   const { data: resume } = useLoad(() => model.api!.resume({ parentId: view.Id, limit: 20, enableImageTypes: ["Primary", "Backdrop", "Thumb"] }), [view.Id, refreshKey]);
   const { data: latest } = useLoad(() => model.api!.latest(view.Id, 24), [view.Id, refreshKey]);
-  const { data: nextUp } = useLoad(async () => (isMovies ? null : model.api!.nextUp({ parentId: view.Id, limit: 20 })), [view.Id, refreshKey]);
+  const { data: nextUp } = useLoad(async () => (isMovies ? null : model.api!.nextUpWith(model.settings, { parentId: view.Id, limit: 20 })), [view.Id, refreshKey, model.settings.nextUpMaxDays, model.settings.nextUpRewatching]);
   const { data: recs } = useLoad(async () => (isMovies ? model.api!.get<{ BaselineItemName?: string; RecommendationType?: string; Items: Item[] }[]>("/Movies/Recommendations", { userId: model.api!.userId, parentId: view.Id, categoryLimit: 6, itemLimit: 12, fields: LIST_FIELDS }) : null), [view.Id, refreshKey]);
   const recLabel = (r: { BaselineItemName?: string; RecommendationType?: string }) =>
     r.RecommendationType === "SimilarToRecentlyPlayed" ? `Because you watched ${r.BaselineItemName}` : r.RecommendationType === "SimilarToLikedItem" ? `Because you like ${r.BaselineItemName}` : r.RecommendationType === "HasDirectorFromRecentlyPlayed" ? `Directed by ${r.BaselineItemName}` : r.RecommendationType?.startsWith("HasActor") ? `Starring ${r.BaselineItemName}` : r.BaselineItemName ?? "Recommended";
   return (
     <>
-      {!!resume?.Items.length && <Shelf title="Continue watching">{resume.Items.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={280} context="resume" />)}</Shelf>}
-      {!!nextUp?.Items.length && <Shelf title="Next up">{nextUp.Items.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={280} />)}</Shelf>}
+      {!!resume?.Items.length && <Shelf title="Continue watching">{resume.Items.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={280} context="resume" showArt={!model.settings.episodeImages} />)}</Shelf>}
+      {!!nextUp?.Items.length && <Shelf title="Next up">{nextUp.Items.map((i) => <ItemCard key={i.Id} item={i} shape="landscape" width={280} showArt={!model.settings.episodeImages} />)}</Shelf>}
       {!!latest?.length && <Shelf title="Latest">{latest.map((i) => <ItemCard key={i.Id} item={i} />)}</Shelf>}
       {recs?.map((r, k) => !!r.Items.length && <Shelf key={k} title={recLabel(r)}>{r.Items.map((i) => <ItemCard key={i.Id} item={i} />)}</Shelf>)}
     </>
@@ -484,7 +484,7 @@ export function LiveGuidePage({ back }: { back: () => void }) {
 export function BrowsePage({ title, query, back }: { title: string; query: Record<string, unknown>; back: () => void }) {
   const model = useModel();
   const { data, error } = useLoad(async (): Promise<Item[]> => {
-    if (query.nextUp) return (await model.api!.nextUp({ limit: 200, enableImageTypes: ["Primary", "Backdrop", "Thumb"] })).Items;
+    if (query.nextUp) return (await model.api!.nextUpWith(model.settings, { limit: 200 })).Items;
     if (query.similarTo) {
       const r = await model.api!.similar(String(query.similarTo), 60);
       return r.Items.filter((i) => !i.UserData?.Played);
@@ -495,7 +495,7 @@ export function BrowsePage({ title, query, back }: { title: string; query: Recor
     <div className="page">
       <PageHeader title={title} back={back} />
       {error ? <ErrorNote text={error} /> : !data ? <Spinner /> : !data.length ? <Empty icon="search" title="Nothing here" /> : (
-        <Grid min={query.nextUp ? 280 : model.settings.libraryCardSize}>{data.map((i) => <ItemCard key={i.Id} item={i} width={undefined} shape={query.nextUp ? "landscape" : undefined} />)}</Grid>
+        <Grid min={query.nextUp ? 280 : model.settings.libraryCardSize}>{data.map((i) => <ItemCard key={i.Id} item={i} width={undefined} shape={query.nextUp ? "landscape" : undefined} showArt={!!query.nextUp && !model.settings.episodeImages} />)}</Grid>
       )}
     </div>
   );

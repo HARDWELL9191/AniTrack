@@ -27,10 +27,10 @@ export function usePlayer(): PlayerState {
 }
 
 /** Only whether something plays, and whether it's music: re-renders when that changes, not with the position. */
-export function usePlayerOpen(): { active: boolean; isAudio: boolean } {
+export function usePlayerOpen(): { active: boolean; isAudio: boolean; themeVideo: boolean } {
   const p = useModel().player;
-  const open = useSyncExternalStore(p ? p.subscribe : EMPTY_SUB, () => (p?.state.active ? (p.state.isAudio ? "audio" : "video") : ""));
-  return { active: open !== "", isAudio: open === "audio" };
+  const open = useSyncExternalStore(p ? p.subscribe : EMPTY_SUB, () => (p?.state.active ? (p.state.isAudio ? "audio" : "video") : p?.state.themeVideo ? "theme" : ""));
+  return { active: open === "audio" || open === "video", isAudio: open === "audio", themeVideo: open === "theme" };
 }
 
 const SEGMENT_LABEL: Record<string, string> = { Intro: "Skip intro", Outro: "Skip credits", Recap: "Skip recap", Preview: "Skip preview", Commercial: "Skip ad", Unknown: "Skip" };
@@ -65,6 +65,7 @@ export function PlayerOverlay() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const poke = () => {
+    p.touched();
     setVisible(true);
     if (hideTimer.current) clearTimeout(hideTimer.current);
     // The controls fade 2.2 s after the pointer stops (a second sooner than before).
@@ -329,7 +330,8 @@ export function PlayerOverlay() {
           {SEGMENT_LABEL[segment.Type] ?? "Skip"} <Icon name="nextFill" size={14} />
         </button>
       )}
-      {st.upNext && st.upNextCountdown !== null && <UpNext p={p} next={st.upNext} countdown={st.upNextCountdown} />}
+      {st.stillWatching && <StillWatching p={p} next={st.upNext ?? st.queue[st.index + 1] ?? null} />}
+      {st.upNext && st.upNextCountdown !== null && !st.stillWatching && <UpNext p={p} next={st.upNext} countdown={st.upNextCountdown} />}
 
       {/* Bottom: title, then one floating glass bar with the timeline and every control. */}
       <div className="player-dock">
@@ -527,6 +529,19 @@ function Volume({ st, p }: { st: PlayerState; p: PlayerController }) {
 }
 
 // MARK: Up next
+
+function StillWatching({ p, next }: { p: PlayerController; next: Item | null }) {
+  return (
+    <div className="still-watching lg" role="dialog" aria-label="Are you still watching?">
+      <strong>Are you still watching?</strong>
+      {next && <span className="muted small">Next: {next.Type === "Episode" ? `${episodeCode(next)} · ${next.Name}` : next.Name}</span>}
+      <div className="row-line">
+        <button autoFocus className="glass-button prominent" onClick={() => void p.keepWatching()}><Icon name="playFill" size={14} /> Keep watching</button>
+        <button className="glass-button" onClick={() => void p.close()}>Stop</button>
+      </div>
+    </div>
+  );
+}
 
 function UpNext({ p, next, countdown }: { p: PlayerController; next: Item; countdown: number }) {
   const model = useModel();

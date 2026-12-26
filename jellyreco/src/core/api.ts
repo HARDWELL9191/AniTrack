@@ -175,6 +175,11 @@ export class Jellyfin {
     return r.Items[0] ?? (await this.item(id));
   }
   resume(q: Query = {}) { return this.get<ItemsResult>("/UserItems/Resume", { userId: this.userId, fields: LIST_FIELDS, enableUserData: true, ...q }); }
+  /** Next up as set in Settings → Home (how long a show stays, watching again). */
+  nextUpWith(s: { nextUpMaxDays: number; nextUpRewatching: boolean }, q: Query = {}) {
+    const cutoff = s.nextUpMaxDays > 0 ? new Date(Date.now() - s.nextUpMaxDays * 86_400_000).toISOString().slice(0, 10) : undefined;
+    return this.nextUp({ enableImageTypes: ["Primary", "Backdrop", "Thumb"], enableResumable: false, enableRewatching: s.nextUpRewatching, nextUpDateCutoff: cutoff, ...q });
+  }
   nextUp(q: Query = {}) { return this.get<ItemsResult>("/Shows/NextUp", { userId: this.userId, fields: LIST_FIELDS, enableUserData: true, ...q }); }
   /**
    * Newest shows and films in a library, each show once as the whole show. Jellyfin only folds new
@@ -209,7 +214,7 @@ export class Jellyfin {
   localTrailers(id: string) { return this.get<Item[]>(`/Items/${id}/LocalTrailers`, { userId: this.userId }); }
   additionalParts(id: string) { return this.get<ItemsResult>(`/Videos/${id}/AdditionalParts`, { userId: this.userId }); }
   intros(id: string) { return this.get<ItemsResult>(`/Items/${id}/Intros`, { userId: this.userId }); }
-  themeMedia(id: string) { return this.get<{ ThemeSongsResult?: ItemsResult; ThemeVideosResult?: ItemsResult }>(`/Items/${id}/ThemeMedia`, { userId: this.userId, inheritFromParent: true }); }
+  themeMedia(id: string) { return this.get<{ ThemeSongsResult?: ItemsResult & { OwnerId?: string }; ThemeVideosResult?: ItemsResult & { OwnerId?: string } }>(`/Items/${id}/ThemeMedia`, { userId: this.userId, inheritFromParent: true, sortBy: ["Random"] }); }
   ancestors(id: string) { return this.get<Item[]>(`/Items/${id}/Ancestors`, { userId: this.userId }); }
   genres(q: Query = {}) { return this.get<ItemsResult>("/Genres", { userId: this.userId, ...q }); }
   musicGenres(q: Query = {}) { return this.get<ItemsResult>("/MusicGenres", { userId: this.userId, ...q }); }

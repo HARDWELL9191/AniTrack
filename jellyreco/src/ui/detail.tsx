@@ -16,7 +16,7 @@ import { audioBadge, clock, dateOnly, endsAt, episodeCode, itemSubtitle, languag
 import { Icon } from "./icons";
 import { ExternalLinks } from "./library";
 import { itemMenuItems } from "./menu";
-import { routeFor, ui, useModel, useNavigate } from "./state";
+import { routeFor, ui, useModel, useNavigate, usePageShown } from "./state";
 
 export function DetailPage({ id, hint, back, refreshKey }: { id: string; hint?: Item; back: () => void; refreshKey: number }) {
   const model = useModel();
@@ -31,6 +31,13 @@ export function DetailPage({ id, hint, back, refreshKey }: { id: string; hint?: 
     </div>
   );
 }
+
+/** Stops a theme a moment after its page is left, unless the next page wants one too. */
+const themeStop = {
+  timer: undefined as ReturnType<typeof setTimeout> | undefined,
+  cancel() { clearTimeout(this.timer); },
+  later(fn: () => void) { this.cancel(); this.timer = setTimeout(fn, 400); },
+};
 
 function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange: (i: Item) => void }) {
   const model = useModel();
@@ -48,6 +55,24 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
   const [audioIndex, setAudioIndex] = useState<number | undefined>();
   const [subIndex, setSubIndex] = useState<number | undefined>();
   useEffect(() => { setAudioIndex(undefined); setSubIndex(undefined); }, [source?.Id]);
+
+  // Its theme song or video, while this page is open (Settings → Display; off by default).
+  const shown = usePageShown(), { enableThemeSongs, enableThemeVideos } = model.settings;
+  useEffect(() => {
+    if (!shown || !(enableThemeSongs || enableThemeVideos) || ["Person", "TvChannel", "LiveTvChannel", "Program", "Photo", "PhotoAlbum", "Audio", "MusicAlbum", "MusicArtist", "Playlist"].includes(item.Type)) return;
+    const player = model.player;
+    themeStop.cancel();
+    void player?.playThemeOf(item.Id);
+    // Not at once: going from a show to its season keeps the same song playing.
+    return () => themeStop.later(() => void player?.stopTheme());
+  }, [item.Id, shown, enableThemeSongs, enableThemeVideos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openPhotos = async () => {
+    const own = item.Type === "Photo", parentId = own ? item.ParentId : item.Id;
+    const r = parentId ? await api.items({ parentId, includeItemTypes: ["Photo"], recursive: !own, sortBy: ["SortName"], fields: LIST_FIELDS, limit: 1000 }).catch(() => null) : null;
+    const photos = r?.Items.length ? r.Items : own ? [item] : [];
+    if (photos.length) ui.openSheet({ kind: "slideshow", photos, start: Math.max(0, photos.findIndex((p) => p.Id === item.Id)) });
+    else model.toast("There are no photos in here.");
+  };
 
   const resumeAt = ticksToSeconds(item.UserData?.PlaybackPositionTicks);
   const playable = isPlayable(item) && item.Type !== "Person";
@@ -103,6 +128,7 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
           </div>
           {video && <div className="chips-wrap">{videoBadges(video).map((b) => <Chip key={b} text={b} tone="muted" />)}{audioBadge(audios.find((a) => a.IsDefault) ?? audios[0]) && <Chip text={audioBadge(audios.find((a) => a.IsDefault) ?? audios[0])!} tone="muted" />}{subs.length > 0 && <Chip text={`${subs.length} subtitles`} tone="muted" />}</div>}
           <div className="detail-actions">
+            {(item.Type === "Photo" || item.Type === "PhotoAlbum") && <button className="glass-button prominent big" onClick={() => void openPhotos()}><Icon name="photo" size={16} /> {item.Type === "Photo" ? "View" : "Slideshow"}</button>}
             {playable && (
               <>
                 <button className="glass-button prominent big" onClick={() => void play()}>
