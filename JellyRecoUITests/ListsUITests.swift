@@ -69,6 +69,9 @@ final class ListsUITests: XCTestCase {
     /// Finished on the server: Rated / Not rated on Completed, the Rate button, and rating them all at once.
     func testFinishedAndRating() {
         let app = launch("lists-finished")
+        // Planned (the list it opens on) has no Rated / Not rated bar: only Completed does.
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Not rated ('")).firstMatch.exists, "Only Completed has the rating filter")
+        shot(app, "finished-0-planned")
         app.buttons["Lists"].firstMatch.tap()
         sleep(1)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Completed'")).firstMatch.tap()

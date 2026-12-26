@@ -42,6 +42,47 @@ extension ButtonStyle where Self == TintedGlassButtonStyle {
     static func tintedGlass(_ tint: Color) -> TintedGlassButtonStyle { TintedGlassButtonStyle(tint: tint) }
 }
 
+// MARK: - Glass segmented control
+
+/// A few choices side by side in Liquid Glass: a clear glass bar and an accent-tinted glass pill
+/// that slides to the chosen one (instead of the system's flat grey segments).
+struct GlassSegments<Value: Hashable>: View {
+    let options: [(value: Value, label: String)]
+    @Binding var selection: Value
+    @Namespace private var glass
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.value) { option in
+                let chosen = option.value == selection
+                Button {
+                    withAnimation(.snappy(duration: 0.28)) { selection = option.value }
+                } label: {
+                    Text(option.label)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .foregroundStyle(chosen ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background {
+                            if chosen {
+                                Color.clear
+                                    .glassEffect(.regular.tint(Theme.accent.opacity(0.65)), in: .capsule)
+                                    .matchedGeometryEffect(id: "pill", in: glass)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .glassEffect(.regular, in: .capsule)
+    }
+}
+
 // MARK: - Dropdowns (AniReco)
 
 extension View {

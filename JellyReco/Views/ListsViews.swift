@@ -387,10 +387,7 @@ struct AnimeListsView: View {
                 notForMeSection
             } else {
                 if byRating {
-                    Picker("Rating", selection: $ratedFilter) {
-                        ForEach(RatedFilter.allCases) { Text("\($0.label) (\(ratedCount($0)))").tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    GlassSegments(options: RatedFilter.allCases.map { ($0, "\($0.label) (\(ratedCount($0)))") }, selection: $ratedFilter)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
