@@ -126,6 +126,7 @@ struct AniListSettingsSection: View {
                 .onChange(of: s.anilistHideChinese) { _, _ in anilist.invalidatePicks() }
             Toggle("Include unreleased anime", isOn: $s.anilistIncludeUnreleased)
                 .onChange(of: s.anilistIncludeUnreleased) { _, _ in anilist.invalidatePicks() }
+            Toggle("Mark finished anime as Completed", isOn: $s.anilistMarkFinished)
             Picker("Titles in", selection: $s.anilistTitleLanguage) {
                 Text("AniList setting").tag("")
                 ForEach(TitleLanguage.allCases) { Text($0.label).tag($0.rawValue) }
@@ -133,7 +134,7 @@ struct AniListSettingsSection: View {
         } header: {
             Text("AniList (Anime libraries)")
         } footer: {
-            Text("For You on the libraries named Anime and Anime Movies runs on your AniList account, the same way as AniReco: picks are learned from your AniList list and what fans recommend, My List for anime is your AniList Planning list, Not for me is a private, hidden \"Not for me\" list on AniList (the same one AniReco uses), and Already seen marks a show Completed. Anything already on your server is never picked. Your AniList client's redirect URL must be \(AniListAuth.redirectURL).")
+            Text("For You on the libraries named Anime and Anime Movies runs on your AniList account, the same way as AniReco: picks are learned from your AniList list, the anime you watched on your server and what fans recommend, My List for anime is your AniList Planning list, Not for me is a private, hidden \"Not for me\" list on AniList (the same one AniReco uses), and Already seen marks a show Completed. With Mark finished anime as Completed on, a show goes to Completed when you've watched every season on your server (specials don't count), and you can rate it. Anything already on your server is never picked. Your AniList client's redirect URL must be \(AniListAuth.redirectURL).")
         }
         .confirmationDialog("Log out of AniList?", isPresented: $confirmLogOut, titleVisibility: .visible) {
             Button("Log out", role: .destructive) { anilist.logOut() }
@@ -148,6 +149,8 @@ struct AniListRatePrompt: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let media: Media
+    /// You just finished it on your server (it's Completed on AniList already).
+    var finished = false
     @State private var isSaving = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
@@ -162,6 +165,9 @@ struct AniListRatePrompt: View {
                     Text("How did you like it?").font(.headline)
                     Text(media.displayTitle(model.anilist.language))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    if finished {
+                        Text("You finished it, so it's Completed on AniList now.").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -186,6 +192,120 @@ struct AniListRatePrompt: View {
             Button("Skip") { dismiss() }.foregroundStyle(.secondary)
         }
         .padding(20)
+    }
+}
+
+/// Everything finished on the server that's still planned (or has no score) on AniList: rate and complete in one go.
+struct RateFinishedSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var scores: [String: Int] = [:]
+    @State private var chosen: [String: Bool] = [:]
+
+    private var anilist: AniListService { model.anilist }
+
+    /// On your lists already: included. Not on your AniList at all: only when you rate or tick it.
+    private func included(_ f: AniListService.FinishedShow) -> Bool {
+        chosen[f.key] ?? (scores[f.key] != nil || (anilist.isListed(f) && !anilist.openSeasons(f).isEmpty))
+    }
+
+    private func state(_ f: AniListService.FinishedShow) -> String {
+        if !anilist.isListed(f) { return "Not on your AniList" }
+        let open = anilist.openSeasons(f)
+        if open.isEmpty { return "Completed, not rated" }
+        return open.contains { anilist.isPlanned($0.id) } ? "Finished, still on Planning" : "Finished, not Completed yet"
+    }
+
+    var body: some View {
+        let rows = anilist.toRate
+        let picked = rows.filter(included)
+        let busy = anilist.completing
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if rows.isEmpty {
+                        ContentUnavailableView("All caught up", systemImage: "checkmark.circle.fill",
+                                               description: Text("Everything you finished is Completed and rated on AniList."))
+                    } else {
+                        Text("You watched every season of these on your server (specials don't count). Rate the ones you like; the ones you don't rate are still marked Completed.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(rows) { row($0, busy: busy != nil) }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 12)
+            }
+            .navigationTitle("Rate what you finished")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(busy == nil ? "Later" : "Close") { dismiss() } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !rows.isEmpty {
+                    VStack(spacing: 8) {
+                        Text(busy.map { "Saving \(min($0.done + 1, $0.total)) of \($0.total)… You can close this, it carries on." }
+                             ?? "\(picked.count) selected, \(picked.filter { scores[$0.key] != nil }.count) rated")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Button {
+                            let choices = picked.map { (show: $0, score: scores[$0.key]) }
+                            Task { await anilist.completeAll(choices) }
+                        } label: {
+                            Text("Mark \(picked.count) Completed").font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .disabled(busy != nil || picked.isEmpty)
+                    }
+                    .padding(.horizontal).padding(.bottom, 8)
+                }
+            }
+        }
+    }
+
+    private func row(_ f: AniListService.FinishedShow, busy: Bool) -> some View {
+        let on = included(f)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                RemoteImage(url: f.main.thumbURL.flatMap(URL.init(string:)), placeholderSymbol: "tv")
+                    .frame(width: 42, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(f.main.displayTitle(anilist.language)).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text([f.seasons.count > 1 ? "\(f.seasons.count) seasons" : nil, state(f)].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button { chosen[f.key] = !on } label: {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2)
+                        .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Include \(f.main.displayTitle(anilist.language))")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            HStack(spacing: 4) {
+                ForEach(1...10, id: \.self) { v in
+                    let picked = scores[f.key] == v
+                    Button {
+                        scores[f.key] = picked ? nil : v
+                        if !picked { chosen[f.key] = true }
+                    } label: {
+                        Text("\(v)").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(picked ? .white : (v >= 8 ? .green : (v >= 5 ? .orange : .red)))
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(picked ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(picked ? .isSelected : [])
+                }
+            }
+            .disabled(anilist.isRated(f))
+        }
+        .opacity(on ? 1 : 0.6)
+        .disabled(busy)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.background.secondary))
     }
 }
 

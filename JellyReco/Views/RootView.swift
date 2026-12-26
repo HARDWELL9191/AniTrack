@@ -5,6 +5,12 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var showRateFinished = false
+    /// Finished on the server, still open on your AniList lists.
+    private var waitingToRate: Int {
+        model.anilist.toRate.filter { model.anilist.isListed($0) && !model.anilist.openSeasons($0).isEmpty }.count
+    }
+
     var body: some View {
         @Bindable var model = model
         Group {
@@ -50,8 +56,29 @@ struct RootView: View {
         }
         // "How did you like it?" after "Already seen" on an AniList pick.
         .sheet(item: Binding(get: { model.anilist.ratePrompt }, set: { model.anilist.ratePrompt = $0 })) { media in
-            AniListRatePrompt(media: media).presentationDetents([.height(360)])
+            AniListRatePrompt(media: media, finished: model.anilist.promptAfterFinishing).presentationDetents([.height(model.anilist.promptAfterFinishing ? 400 : 360)])
+                .onDisappear { model.anilist.promptAfterFinishing = false }
         }
+        // Finished an anime: the same, once the player is closed.
+        .task(id: "\(model.anilist.finishedPrompt?.id ?? 0)|\(model.playback == nil)") {
+            guard let media = model.anilist.finishedPrompt, model.playback == nil else { return }
+            try? await Task.sleep(nanoseconds: 900_000_000)   // the player slides away first
+            guard !Task.isCancelled, model.playback == nil else { return }
+            model.anilist.finishedPrompt = nil
+            model.anilist.promptAfterFinishing = true
+            model.anilist.ratePrompt = media
+        }
+        // What you finished before that: offered once per account.
+        .task(id: "\(waitingToRate)|\(model.playback == nil)") {
+            guard waitingToRate > 0, model.playback == nil, let me = model.anilist.viewer?.id, let user = model.client?.userId else { return }
+            let key = "rate-finished-shown|\(user)|\(me)"
+            guard !UserDefaults.standard.bool(forKey: key) else { return }
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled, model.playback == nil, model.anilist.ratePrompt == nil else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            showRateFinished = true
+        }
+        .sheet(isPresented: $showRateFinished) { RateFinishedSheet() }
         // AniList login coming back through the jellyreco://auth link (when not caught by the login sheet).
         .onOpenURL { url in
             guard url.scheme == AniListAuth.callbackScheme else { return }

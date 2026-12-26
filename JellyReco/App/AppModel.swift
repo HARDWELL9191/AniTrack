@@ -81,6 +81,8 @@ final class AppModel {
     }
 
     var isAdmin: Bool { user?.policy?.isAdministrator ?? false }
+    /// Does what's on the server say something about you? Unless you chose: only for its administrator.
+    var learnFromLibrary: Bool { settings.learnFromLibrary ?? isAdmin }
     /// Read-only access for the AI engines (GET requests only).
     var reader: LibraryReader? { client.map(LibraryReader.init) }
     var serverName: String { store.currentServer?.name ?? serverInfo?.serverName ?? "Jellyfin" }
@@ -265,6 +267,7 @@ final class AppModel {
         user = nil
         libraries = []
         userDataOverrides = [:]
+        watchedCache = [:]
         storageLoaded = false
         dirty = [:]
         myList = []; externalSeen = []; externalNotForMe = []
@@ -306,6 +309,7 @@ final class AppModel {
             // A finished movie / show leaves My List. Not an episode or season: those stand for their
             // show on the list, and ticking one episode mustn't remove the whole show.
             if target, [.movie, .series, .video].contains(item.kind), isOnMyList(item) { await toggleMyList(item) }
+            if target { await watchedSomething([item.id]) }
         } catch {
             guard client === self.client else { return }
             // Back to what was shown before (an earlier change's override, not the stale item copy).
@@ -811,6 +815,80 @@ final class AppModel {
         for id in itemIds { userDataOverrides[id] = nil }
         contentVersion &+= 1
         reco.listChanged(refreshing: itemIds)   // their watched state changed on the server
+        Task { await watchedSomething(itemIds) }
+    }
+
+    // MARK: Finished on the server → AniList
+
+    /// Regular episodes watched, and whether that's all of them. Specials never count.
+    private func watched(of seriesId: String, client: JellyfinClient) async throws -> (watched: Int, all: Bool) {
+        async let eps = client.episodes(seriesId: seriesId)
+        async let seasons = client.seasons(seriesId: seriesId)
+        let specials = Set(try await seasons.filter(\.isSpecialsSeason).map(\.id))
+        let regular = try await eps.filter { !$0.isSpecialEpisode && !($0.seasonId.map(specials.contains) ?? false) && $0.locationType != "Virtual" }
+        let seen = regular.filter { $0.userData?.played == true }
+        // A file with two episodes in it counts as two.
+        let count = seen.reduce(0) { n, e in n + max(1, (e.indexNumberEnd ?? e.indexNumber ?? 0) - (e.indexNumber ?? 0) + 1) }
+        return (count, !regular.isEmpty && seen.count == regular.count)
+    }
+
+    /// After watching (or marking) something: was that the end of an anime show, or an anime movie?
+    func watchedSomething(_ itemIds: [String]) async {
+        guard let client, anilist.isLoggedIn, settings.anilistMarkFinished else { return }
+        var checked: Set<String> = []
+        for itemId in itemIds {
+            do {
+                var item = try await client.item(itemId)
+                // Not watched to the end: nothing was finished by it.
+                guard item.userData?.played == true || item.kind == .series else { continue }
+                if item.kind == .episode || item.kind == .season {
+                    guard let series = item.seriesId, checked.insert(series).inserted else { continue }
+                    item = try await client.item(series)
+                }
+                guard item.kind == .series || item.kind == .movie else { continue }
+                let movie = item.kind == .movie
+                let ids = AnimeSeries.ids(providers: item.providerIds, movie: movie)
+                guard !ids.isEmpty else { continue }
+                let seen = movie ? (watched: 1, all: true) : try await watched(of: item.id, client: client)
+                guard seen.all else { continue }
+                if !anilist.listLoadedOnce { await anilist.reloadAll() }
+                let done = try await anilist.checkFinished([.init(key: item.id, ids: ids, movie: movie, watched: seen.watched)])
+                guard client === self.client, let show = done.first else { continue }
+                try await anilist.markFinished(show)
+            } catch {
+                // Not lost: findFinishedAnime lists it the next time your list is read.
+                if client === self.client, !Self.isCancellation(error) { errorMessage = "Couldn't update your AniList: \(error.localizedDescription)" }
+            }
+        }
+    }
+
+    @ObservationIgnored private var findingFinished = false
+    @ObservationIgnored private var watchedCache: [String: (at: String, watched: Int, all: Bool)] = [:]
+
+    /// Everything finished on the server that AniList doesn't have as Completed, or that has no score.
+    func findFinishedAnime() async {
+        guard let client, !findingFinished, anilist.isLoggedIn, anilist.viewer != nil else { return }
+        findingFinished = true
+        defer { findingFinished = false }
+        if reco.libraryItems.isEmpty { await reco.ensureBuilt() }
+        var queries: [AniListService.FinishedQuery] = []
+        for item in reco.libraryItems {
+            let movie = item.kind == .movie, ud = userData(for: item), total = item.recursiveItemCount ?? 0
+            let unplayed = ud?.unplayedItemCount ?? total
+            if movie ? ud?.played != true : (total == 0 || unplayed >= total) { continue }
+            let ids = AnimeSeries.ids(providers: item.providerIds, movie: movie)
+            if ids.isEmpty || ids.allSatisfy({ id in anilist.entry(for: id).map { $0.status == .COMPLETED && $0.scoreValue > 0 } ?? false }) { continue }
+            if movie { queries.append(.init(key: item.id, ids: ids, movie: true, watched: 1)); continue }
+            let at = "\(total)/\(unplayed)"
+            if watchedCache[item.id]?.at != at {
+                guard let seen = try? await watched(of: item.id, client: client), client === self.client else { return }
+                watchedCache[item.id] = (at, seen.watched, seen.all)
+            }
+            if let seen = watchedCache[item.id], seen.all { queries.append(.init(key: item.id, ids: ids, movie: false, watched: seen.watched)) }
+        }
+        // AniList can't be read now: tried again with the next refresh.
+        guard let found = try? await anilist.checkFinished(queries), client === self.client else { return }
+        anilist.setFinished(found)
     }
 
     // MARK: Playback

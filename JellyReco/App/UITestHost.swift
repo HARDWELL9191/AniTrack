@@ -301,6 +301,19 @@ private struct ListsScreensHost: View {
             if status == "ready" {
                 switch mode {
                 case "lists-anime": NavigationStack { AnimeListsView() }
+                case "lists-finished":
+                    NavigationStack { AnimeListsView() }
+                        .sheet(item: Binding(get: { model.anilist.ratePrompt }, set: { model.anilist.ratePrompt = $0 })) { m in
+                            AniListRatePrompt(media: m, finished: model.anilist.promptAfterFinishing).presentationDetents([.height(400)])
+                        }
+                        .overlay(alignment: .bottomLeading) {
+                            Button("Finish one") {
+                                model.anilist.promptAfterFinishing = true
+                                model.anilist.ratePrompt = model.anilist.finished.first?.main
+                            }
+                            .font(.system(size: 6)).accessibilityIdentifier("finish-one")
+                        }
+                case "lists-settings": NavigationStack { Form { AniListSettingsSection() } }
                 case "lists-movies": NavigationStack { TitleListView(kind: .movies) }
                 case "lists-detail":
                     // The details sheet for an anime from your lists (its wide AniList banner must not widen the sheet).
@@ -348,6 +361,18 @@ private struct ListsScreensHost: View {
         if let data = try? JSONSerialization.data(withJSONObject: owned),
            let items = try? JSONCoding.decoder.decode([BaseItem].self, from: data) {
             model.reco.injectLibraryForTesting(items)
+        }
+        if mode == "lists-finished" {
+            // Finished on the pretend server: two still planned, one not on AniList. Some Completed ones have no score.
+            let list = entries.enumerated().map { i, e in
+                e.status == .COMPLETED && i % 3 != 2
+                    ? ListEntry(id: e.id, mediaId: e.mediaId, status: e.status, score: nil, progress: nil, updatedAt: e.updatedAt, media: e.media, createdAt: e.createdAt) : e
+            }
+            model.anilist.injectForTesting(entries: list)
+            let planned = list.filter { $0.status == .PLANNING }.prefix(2).map(\.media)
+            let extra = try? await client.run(Queries.browse, variables: ["page": 3, "perPage": 30, "sort": ["POPULARITY_DESC"], "isAdult": false], as: PageData.self)
+            let shows = planned + Array((extra?.page.media ?? []).prefix(1))
+            model.anilist.injectFinishedForTesting(shows.map { AniListService.FinishedShow(key: "\($0.id)", main: $0, seasons: [$0]) })
         }
         let movies: [(String, Int, [String])] = [("Smile", 2022, ["Horror", "Mystery"]), ("Arrival", 2016, ["Drama", "Science Fiction"]),
                                                   ("The Grand Budapest Hotel", 2014, ["Comedy", "Drama"]), ("Hereditary", 2018, ["Horror"])]

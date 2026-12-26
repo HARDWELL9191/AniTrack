@@ -262,7 +262,13 @@ final class AppSettings {
     var dismissedPicks: Set<String> { didSet { save(Array(dismissedPicks), "dismissedPicks") } }
     var includeWatchingAsLiked: Bool { didSet { save(includeWatchingAsLiked, "includeWatchingAsLiked") } }
 
+    /// What's on the server counts as your kind of thing, also unwatched. nil: only for the server's
+    /// administrator (who chose what's on it), not for the other people using it.
+    var learnFromLibrary: Bool? { didSet { if let learnFromLibrary { save(learnFromLibrary, "learnFromLibrary") } else { d.removeObject(forKey: "learnFromLibrary") } } }
+
     // For You on the Anime / Anime Movies libraries: AniList, as in AniReco.
+    /// An anime finished on the server (every season; specials don't count) is marked Completed on AniList.
+    var anilistMarkFinished: Bool { didSet { save(anilistMarkFinished, "anilistMarkFinished") } }
     /// Your AniList API client's id (its redirect URL must be jellyreco://auth).
     var anilistClientId: String { didSet { save(anilistClientId, "anilistClientId") } }
     var anilistHideChinese: Bool { didSet { save(anilistHideChinese, "anilistHideChinese") } }
@@ -284,9 +290,11 @@ final class AppSettings {
     /// Another user signs in or is switched to: the key belongs to the account, not to this phone.
     /// Only the copy here goes (each account's own is on the server and is read when it loads).
     func forgetTMDBKey() {
-        guard !tmdbKey.isEmpty else { return }
         let applying = isApplyingRemote
         isApplyingRemote = true   // not a change to save
+        // These two are about you as well: what the last user chose isn't the next one's choice.
+        learnFromLibrary = nil
+        anilistMarkFinished = true
         tmdbKey = ""
         isApplyingRemote = applying
     }
@@ -406,6 +414,8 @@ final class AppSettings {
         anilistClientId = s("anilistClientId", "")
         anilistHideChinese = b("anilistHideChinese", true)
         anilistIncludeUnreleased = b("anilistIncludeUnreleased", false)
+        learnFromLibrary = d.object(forKey: "learnFromLibrary") as? Bool
+        anilistMarkFinished = b("anilistMarkFinished", true)
         anilistTitleLanguage = s("anilistTitleLanguage", "")
         tmdbKey = Keychain.get("tmdb-key") ?? s("tmdbKey", "")
 
@@ -438,7 +448,7 @@ final class AppSettings {
         "subtitlesByDefault", "preferSignsAndSongs", "subtitleSize", "subtitleColor", "subtitleBackground",
         "subtitleBold", "subtitlePosition", "overrideASSStyles", "stereoDownmix", "transcodeFallback",
         "segmentActions", "onlineSkipDatabase", "defaultAspect", "subtitleASSMode", "subtitleOutlineSize",
-        "useOnDeviceAI", "recoSource", "includeWatchingAsLiked",
+        "useOnDeviceAI", "recoSource", "includeWatchingAsLiked", "learnFromLibrary", "anilistMarkFinished",
         "anilistClientId", "anilistHideChinese", "anilistIncludeUnreleased", "anilistTitleLanguage",
     ]
 
@@ -509,6 +519,7 @@ final class AppSettings {
         subtitleASSMode = fresh.subtitleASSMode; subtitleOutlineSize = fresh.subtitleOutlineSize
         transcodeFallback = fresh.transcodeFallback
         useOnDeviceAI = fresh.useOnDeviceAI; recoSource = fresh.recoSource; includeWatchingAsLiked = fresh.includeWatchingAsLiked
+        learnFromLibrary = fresh.learnFromLibrary; anilistMarkFinished = fresh.anilistMarkFinished
         anilistClientId = fresh.anilistClientId; anilistHideChinese = fresh.anilistHideChinese
         anilistIncludeUnreleased = fresh.anilistIncludeUnreleased; anilistTitleLanguage = fresh.anilistTitleLanguage
     }

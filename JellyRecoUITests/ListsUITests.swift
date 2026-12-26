@@ -66,6 +66,46 @@ final class ListsUITests: XCTestCase {
         print("RESULT filter button: \(label)")
     }
 
+    /// Finished on the server: Rated / Not rated on Completed, the Rate button, and rating them all at once.
+    func testFinishedAndRating() {
+        let app = launch("lists-finished")
+        app.buttons["Lists"].firstMatch.tap()
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Completed'")).firstMatch.tap()
+        sleep(3)
+        shot(app, "finished-1-completed")
+        let unrated = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Not rated ('")).firstMatch
+        XCTAssertTrue(unrated.waitForExistence(timeout: 5), "Completed has a Rated / Not rated filter")
+        print("RESULT \(unrated.label)")
+        unrated.tap()
+        sleep(2)
+        shot(app, "finished-2-not-rated")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rate ' AND NOT label BEGINSWITH 'Rate finished'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["How did you like it?"].waitForExistence(timeout: 5), "Rate opens the rating")
+        sleep(1)
+        app.buttons["Skip"].firstMatch.tap()
+        sleep(2)
+        app.buttons["finish-one"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["How did you like it?"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot(app, "finished-3-pop-up")
+        app.buttons["Skip"].firstMatch.tap()
+        sleep(2)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rate finished'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Rate what you finished"].waitForExistence(timeout: 5))
+        sleep(2)
+        app.buttons["8"].firstMatch.tap()
+        sleep(1)
+        shot(app, "finished-4-rate-all")
+        XCTAssertTrue(app.buttons["Mark 2 Completed"].exists, "The two planned ones are included, the one not on AniList isn't")
+    }
+
+    func testFinishedSetting() {
+        let app = launch("lists-settings")
+        XCTAssertTrue(app.switches["Mark finished anime as Completed"].waitForExistence(timeout: 5))
+        shot(app, "finished-5-settings")
+    }
+
     func testMovieList() {
         let app = launch("lists-movies")
         shot(app, "movie-list")

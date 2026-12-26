@@ -24,6 +24,7 @@ final class AniListService {
             entryIndex = Dictionary(entries.indices.map { (entries[$0].mediaId, $0) }, uniquingKeysWith: { a, _ in a })
             franchises = ListFranchises(entries.map(\.media))
             grouping = nil
+            ratedShows = nil
             matcher.update(entries: entries)
         }
     }
@@ -48,6 +49,18 @@ final class AniListService {
 
     /// "How did you like it?" after "Already seen" (scores sharpen picks the most).
     var ratePrompt: Media?
+    /// The prompt is there because you just finished it on your server.
+    var promptAfterFinishing = false
+    /// The same after finishing something on the server (shown once the player is closed).
+    var finishedPrompt: Media?
+    /// What you finished on the server (as far as AniList misses something about it).
+    private(set) var finished: [FinishedShow] = []
+    /// "Mark Completed" running: done / total.
+    private(set) var completing: (done: Int, total: Int)?
+    @ObservationIgnored private var serverTaste: [Recommender.ServerTaste] = []
+    @ObservationIgnored private var mediaCache: [Int: Media]?
+    @ObservationIgnored private var freshMedia: [Int: (at: Date, media: Media)] = [:]
+    @ObservationIgnored private var ratedShows: Set<Int>?
 
     /// Shows marked "Not for me" (AniList ids).
     private(set) var dismissed: Set<Int> = []
@@ -153,6 +166,7 @@ final class AniListService {
         listLoadedOnce = true
         entries = list
     }
+    func injectFinishedForTesting(_ shows: [FinishedShow]) { finished = shows }
     #endif
 
     private func clearState(keepAccount: Bool = false) {
@@ -180,6 +194,11 @@ final class AniListService {
         generationTasks = [:]; moreTasks = [:]
         loadingFeeds = []; loadingMore = []
         ratePrompt = nil
+        finishedPrompt = nil
+        finished = []
+        completing = nil
+        serverTaste = []
+        freshMedia = [:]
     }
 
     private func cacheName(_ kind: String) -> String { "reco-anilist-\(kind)-\(viewer?.id ?? 0)" }
@@ -213,6 +232,7 @@ final class AniListService {
     private func checkSeries() async {
         guard await AnimeSeries.refresh() else { return }
         grouping = nil
+        ratedShows = nil
         seriesVersion += 1
     }
 
@@ -247,6 +267,7 @@ final class AniListService {
             mergeNotForMe(remote: notForMe)
             removeKnownFromFeeds()
             model?.migrateAnimeListsToAniList()
+            Task { await model?.findFinishedAnime() }
         } catch {
             if isAuthError(error) {
                 model?.errorMessage = "Your AniList login expired. Log in again in Settings → For You."
@@ -320,6 +341,17 @@ final class AniListService {
         return entries
             .filter { wanted.contains($0.status) && !g.folded.contains($0.mediaId) }
             .map { ShowRow(entry: $0, extraSeasons: g.extra[$0.mediaId] ?? 0, foldedTitles: g.titles[$0.mediaId] ?? []) }
+    }
+
+    /// Does this show have a score of yours? One on any of its seasons counts.
+    func hasMyScore(_ media: Media) -> Bool {
+        _ = seriesVersion
+        if ratedShows == nil {
+            var ids = Set(entries.filter { $0.scoreValue > 0 }.map(\.mediaId))
+            for show in ShowGroups.group(entries.map(\.media)) where show.contains(where: { ids.contains($0.id) }) { ids.formUnion(show.map(\.id)) }
+            ratedShows = ids
+        }
+        return ratedShows?.contains(media.id) ?? false
     }
 
     func showCount(of status: ListStatus) -> Int { shows(in: [status]).count }
@@ -409,7 +441,8 @@ final class AniListService {
                                    category: category,
                                    movies: library == .movies,
                                    owned: ownedIndex(),
-                                   aiAllowedNow: SemanticEngine.shouldRunNow)
+                                   aiAllowedNow: SemanticEngine.shouldRunNow,
+                                   server: serverTaste)
     }
 
     @ObservationIgnored private var owned: (revision: Int, index: AniListOwnedIndex)?
@@ -474,13 +507,14 @@ final class AniListService {
             feedErrors[key] = feedErrors["login"] ?? "Couldn't reach AniList. Pull down to try again."
             return
         }
-        guard !entries.isEmpty else {
+        // What's on your server (never picked, but part of your taste) arrives with For You's library read.
+        if model?.reco.libraryItems.isEmpty == true { await model?.reco.ensureBuilt() }
+        try? await loadServerTaste()
+        guard !entries.isEmpty || !serverTaste.isEmpty else {
             if let listError { feedErrors[key] = listError }
             else if listLoadedOnce { feedErrors[key] = "Your AniList list is empty. Add and rate a few shows on AniList first." }
             return
         }
-        // The library snapshot (what's on your server) arrives with For You's library read.
-        if model?.reco.libraryItems.isEmpty == true { await model?.reco.ensureBuilt() }
         let options = recommendationOptions(library, category)
         let fingerprint = Recommender.fingerprint(entries: entries, options: options)
         let mustRebuild = force || forceRebuild.contains(key)
@@ -691,6 +725,186 @@ final class AniListService {
             model?.errorMessage = "Couldn't update your AniList: \(error.localizedDescription)"
             return false
         }
+    }
+
+    // MARK: Your server's anime: taste, and what you finished
+
+    /// A title finished on the server, for AniList.
+    struct FinishedQuery {
+        let key: String
+        let ids: [Int]
+        let movie: Bool
+        /// Regular episodes watched (no specials).
+        let watched: Int
+    }
+    /// A show (every season that is over) or movie you finished on the server.
+    struct FinishedShow: Identifiable {
+        let key: String
+        let main: Media
+        let seasons: [Media]
+        var id: String { key }
+    }
+
+    /// AniList entries by id: from your list, from this phone, else from AniList. Throws when AniList can't be read.
+    private func mediaFor(_ ids: [Int], fresh: Bool = false) async throws -> [Int: Media] {
+        if mediaCache == nil {
+            let saved = await DiskCache.loadInBackground([Media].self, name: "reco-anilist-server-media") ?? []
+            if mediaCache == nil { mediaCache = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
+        }
+        var out: [Int: Media] = [:]
+        var missing: [Int] = []
+        for id in Set(ids) {
+            // Whether a season is still airing has to be current: those are kept for an hour only.
+            let kept = freshMedia[id].flatMap { Date().timeIntervalSince($0.at) < 3600 ? $0.media : nil }
+            if let m = entry(for: id)?.media ?? (fresh ? kept : mediaCache?[id]) { out[id] = m } else { missing.append(id) }
+        }
+        var start = 0
+        while start < missing.count {
+            let batch = Array(missing[start..<min(start + 50, missing.count)])
+            start += 50
+            let data = try await client.run(Queries.mediaByIds, variables: ["ids": batch, "perPage": 50], as: PageData.self)
+            for m in data.page.media {
+                out[m.id] = m
+                mediaCache?[m.id] = m
+                freshMedia[m.id] = (Date(), m)
+            }
+            if start < missing.count { try await Task.sleep(nanoseconds: 700_000_000) }
+        }
+        return out
+    }
+
+    /// The anime on your server your AniList says nothing about yet, one vote per show (your AniList always wins).
+    private func loadServerTaste() async throws {
+        guard let model else { return }
+        let account = viewer?.id
+        var wanted: [(id: Int, weight: Double, liked: Bool)] = []
+        for t in model.reco.history(boosting: "none") where t.kind != .planned {
+            let ids = AnimeSeries.ids(providers: t.item.providerIds, movie: t.item.kind == .movie)
+            guard !ids.isEmpty, !ids.contains(where: { dismissed.contains($0) }) else { continue }
+            let mine = ids.compactMap { entry(for: $0) }
+            let liked = t.kind == .liked
+            if mine.contains(where: { $0.status != .PLANNING || $0.scoreValue > 0 }) || (!mine.isEmpty && !liked) { continue }
+            // Finished here = an unrated Completed on AniList.
+            wanted.append((mine.first?.mediaId ?? ids[0], liked ? max(-1, t.weight * 0.7) : min(0.3, t.weight), liked))
+        }
+        let most = wanted.sorted { abs($0.weight) != abs($1.weight) ? abs($0.weight) > abs($1.weight) : $0.id < $1.id }.prefix(400)
+        let media = try await mediaFor(most.map(\.id))
+        guard viewer?.id == account else { return }
+        var seen: Set<Int> = []
+        serverTaste = most.compactMap { x in
+            guard let m = media[x.id], seen.insert(x.id).inserted else { return nil }
+            return Recommender.ServerTaste(media: m, weight: x.weight, liked: x.liked)
+        }
+        DiskCache.saveInBackground(serverTaste.map(\.media).filter { entry(for: $0.id) == nil }, name: "reco-anilist-server-media")
+    }
+
+    private static func links(_ m: Media) -> [Int] {
+        (m.relations?.edges ?? []).compactMap { e in
+            guard e.relationType == "PREQUEL" || e.relationType == "SEQUEL", let n = e.node, n.type == nil || n.type == "ANIME" else { return nil }
+            return n.id
+        }
+    }
+
+    /// Which of these you really finished: every season that is over, going by AniList. A show with a
+    /// season you don't have isn't finished; one that's still airing doesn't matter yet. Throws when AniList can't be read.
+    func checkFinished(_ queries: [FinishedQuery]) async throws -> [FinishedShow] {
+        guard !queries.isEmpty else { return [] }
+        await checkSeries()
+        var known = try await mediaFor(queries.flatMap(\.ids), fresh: true)
+        // The seasons linked to them that the season list doesn't have yet.
+        for _ in 0..<6 {
+            let more = Set(known.values.flatMap(Self.links)).subtracting(known.keys)
+            guard !more.isEmpty else { break }
+            let found = try await mediaFor(Array(more), fresh: true)
+            if found.isEmpty { break }
+            known.merge(found) { a, _ in a }
+        }
+        let groups = ShowGroups.group(Array(known.values))
+        var out: [FinishedShow] = []
+        for q in queries where !q.ids.contains(where: { dismissed.contains($0) }) {
+            let mine = q.ids.compactMap { known[$0] }
+            var seasons: [Media]
+            if q.movie {
+                seasons = Array(mine.filter(\.isMovie).prefix(1))
+            } else {
+                guard let first = mine.first(where: \.isSeason) else { continue }
+                // Specials (Signs of Holy War) don't count. A re-cut of the show stands on its own (no
+                // prequel or sequel): not a season you'd have to watch.
+                seasons = (groups.first { $0.contains { $0.id == first.id } } ?? [first])
+                    .filter { $0.id == first.id || (!Self.links($0).isEmpty && AnimeSeries.entry($0.id)?.special != true) }
+                // A new season (airing or announced) doesn't undo or hold up the show: it's its own AniList
+                // entry, and follows once it's over and you've watched it.
+                let airing = seasons.filter { $0.status == "RELEASING" || $0.status == "HIATUS" }.reduce(0) { $0 + ($1.availableEpisodes ?? $1.episodes ?? 0) }
+                seasons.removeAll { $0.status != "FINISHED" }
+                if seasons.isEmpty { continue }
+                if seasons.contains(where: { ($0.episodes ?? 0) == 0 }) { continue }
+                // Counted over the show, since servers number seasons their own way. A few episodes may be
+                // counted differently, but never a whole season.
+                let total = seasons.reduce(0) { $0 + ($1.episodes ?? 0) }
+                let slack = min(3, total * 4 / 100, (seasons.compactMap(\.episodes).min() ?? 1) - 1)
+                if q.watched < total - max(0, slack) { continue }
+                if airing > 0, q.watched > total + airing + 3 { continue }   // more episodes than the show has: not the same show
+            }
+            if let main = seasons.first { out.append(FinishedShow(key: q.key, main: main, seasons: seasons)) }
+        }
+        return out
+    }
+
+    func setFinished(_ shows: [FinishedShow]) { if completing == nil { finished = shows } }
+
+    /// The seasons that aren't Completed on AniList yet.
+    func openSeasons(_ f: FinishedShow) -> [Media] { f.seasons.filter { entry(for: $0.id)?.status != .COMPLETED } }
+    func isRated(_ f: FinishedShow) -> Bool { f.seasons.contains { (entry(for: $0.id)?.scoreValue ?? 0) > 0 } }
+    func isListed(_ f: FinishedShow) -> Bool { f.seasons.contains { entry(for: $0.id) != nil } }
+    /// Finished on the server, but not Completed or not rated on AniList: what's on your lists first.
+    var toRate: [FinishedShow] {
+        let open = finished.filter { !openSeasons($0).isEmpty || !isRated($0) }
+        return open.filter(isListed) + open.filter { !isListed($0) }
+    }
+
+    /// You just finished this: Completed on AniList, then "How did you like it?".
+    func markFinished(_ f: FinishedShow) async throws {
+        if !finished.contains(where: { $0.key == f.key }) { finished.append(f) }
+        let open = openSeasons(f)
+        guard let first = open.first else { return }
+        let unrated = !isRated(f)   // a show you rated keeps that rating, a new season doesn't ask again
+        try await save(media: first, status: .COMPLETED, progress: first.episodes ?? 1, scoreRaw: nil)
+        if unrated { finishedPrompt = first }
+        let previous = showSyncTask
+        let account = viewer?.id
+        showSyncTask = Task {
+            await previous?.value
+            var failed = false
+            for m in open.dropFirst() {
+                try? await Task.sleep(nanoseconds: Self.writeSpacing)
+                guard viewer?.id == account, !Task.isCancelled else { return }
+                do { try await save(media: m, status: .COMPLETED, progress: m.episodes ?? 1, scoreRaw: nil) } catch { failed = true }
+            }
+            if failed { model?.errorMessage = "Couldn't update every season of \(f.main.displayTitle(language)) on AniList. It's under Rate finished in Anime lists." }
+        }
+    }
+
+    /// "Rate what you finished": Completed, with your score where you gave one (1–10).
+    func completeAll(_ choices: [(show: FinishedShow, score: Int?)]) async {
+        guard completing == nil, !choices.isEmpty else { return }
+        let account = viewer?.id
+        completing = (0, choices.count)
+        var failed: Set<String> = []
+        for (i, choice) in choices.enumerated() {
+            for m in choice.show.seasons {
+                guard viewer?.id == account else { return }
+                let e = entry(for: m.id)
+                let rate: Int? = (e?.scoreValue ?? 0) > 0 ? nil : choice.score.map { $0 * 10 }
+                let done = e?.status == .COMPLETED
+                if done && rate == nil { continue }
+                do { try await save(media: m, status: .COMPLETED, progress: done ? nil : m.episodes ?? 1, scoreRaw: rate) } catch { failed.insert(choice.show.key) }
+                try? await Task.sleep(nanoseconds: Self.writeSpacing)
+            }
+            guard viewer?.id == account else { return }
+            completing = (i + 1, choices.count)
+        }
+        completing = nil
+        if !failed.isEmpty { model?.errorMessage = "\(failed.count) couldn't be saved on AniList. They're still on the list: try again." }
     }
 
     /// Off your Planning list (and its other seasons'), as AniReco's "Remove".
