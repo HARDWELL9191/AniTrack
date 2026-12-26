@@ -330,15 +330,20 @@ struct ProgressBar: View {
     }
 }
 
-/// Age and match next to each other, top left on a cover.
-struct CoverBubbles: View {
-    @Environment(AppModel.self) private var model
-    let item: BaseItem
-    var body: some View {
-        HStack(spacing: 4) {
-            if let age = model.reco.ageLabel(for: item) { GlassLabel(text: age) }
-            if model.settings.showRatingBadges, let m = model.reco.match(for: item) { MatchBubble(value: m) }
-        }
+/// Bubbles on a big cover, where every poster has them: age top left, match bottom left.
+struct BigCoverBubbles<Age: View>: ViewModifier {
+    let match: Int?
+    @ViewBuilder let age: Age
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .topLeading) { age.padding(CoverInset.big) }
+            .overlay(alignment: .bottomLeading) { if let match { MatchBubble(value: match).padding(CoverInset.big) } }
+    }
+}
+
+extension View {
+    func bigCoverBubbles<Age: View>(match: Int?, @ViewBuilder age: () -> Age) -> some View {
+        modifier(BigCoverBubbles(match: match, age: age))
     }
 }
 

@@ -117,7 +117,9 @@ struct ItemDetailView: View {
                     RemoteImage(url: model.client?.posterURL(current, width: 360))
                         .frame(width: 120, height: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(alignment: .topLeading) { CoverBubbles(item: current).padding(CoverInset.big) }
+                        .bigCoverBubbles(match: model.settings.showRatingBadges ? model.reco.match(for: current) : nil) {
+                            if let age = model.reco.ageLabel(for: current) { GlassLabel(text: age) }
+                        }
                         .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
                 }
                 VStack(alignment: .leading, spacing: 6) {
