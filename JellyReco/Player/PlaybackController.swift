@@ -1128,6 +1128,23 @@ final class PlaybackController {
         player.pause()
     }
 
+    /// Whether the screen should stay on: while a video plays (or loads, or the next episode counts
+    /// down). Not while it's paused, "Are you still watching?" waits, it failed, or it ended with
+    /// nothing after it: mpv doesn't count an ended video as paused.
+    var keepsScreenOn: Bool {
+        if case .failed = phase { return false }
+        if upNextCountdown != nil { return true }
+        if askStillWatching { return false }
+        return Self.keepsScreenOn(paused: player.isPaused, state: player.state)
+    }
+
+    static func keepsScreenOn(paused: Bool, state: MPVPlaybackState) -> Bool {
+        switch state {
+        case .ended, .failed: false
+        default: !paused
+        }
+    }
+
     @ObservationIgnored private var videoNeedsRefresh = false
     @ObservationIgnored private var hardwareErrors: [Date] = []
     @ObservationIgnored private var decoderRecoveries = 0

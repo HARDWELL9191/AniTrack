@@ -12,8 +12,8 @@ permissions:
 
 env:
   # What people see, and the build number (AltStore offers a higher version; raise both for a release).
-  JR_VERSION: "1.1.0"
-  JR_BUILD: "93"
+  JR_VERSION: "1.1.1"
+  JR_BUILD: "94"
 
 jobs:
   build:

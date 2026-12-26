@@ -47,6 +47,8 @@ struct UITestHost: View {
                 SubtitleRenderHost(settings: model.settings)
             } else if mode == "https" {
                 OwnCertificateHost(settings: model.settings)
+            } else if mode == "videoend" {
+                VideoEndHost(settings: model.settings)
             } else if mode == "fonttest" {
                 FontFallbackHost(settings: model.settings)
             } else if ready, mode == "transcoding" {
@@ -130,6 +132,37 @@ private struct OwnCertificateHost: View {
         }
         let video = p.duration > .zero ? "ok" : log.lines.contains { $0.contains("TLS verification") } ? "refused" : "failed(\(log.lines.suffix(3).joined(separator: " | ")))"
         status = "READY requests=\(requests) pictures=\(pictures) player=\(video) \(why)"
+    }
+}
+
+/// Plays a file to its end: is the screen kept on while it plays, while paused, and after the end?
+private struct VideoEndHost: View {
+    let settings: AppSettings
+    @State private var player: MPVPlayer?
+    @State private var status = "starting"
+
+    var body: some View {
+        ZStack {
+            if let player { MPVVideoPlayer(player: player).ignoresSafeArea() }
+            Text(status).font(.footnote).padding().accessibilityIdentifier("end-state")
+        }
+        .task { await run() }
+    }
+
+    private func run() async {
+        guard let s = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLE"], let url = URL(string: s) else { status = "FAIL no sample"; return }
+        let p = MPVPlayer(configuration: PlaybackController.configuration(settings: settings, output: .sampleBuffer))
+        player = p
+        let on = { PlaybackController.keepsScreenOn(paused: p.isPaused, state: p.state) ? "on" : "off" }
+        p.load(url, playAutomatically: true, startTime: nil)
+        for _ in 0..<150 where p.state != .playing { try? await Task.sleep(for: .milliseconds(100)) }
+        let playing = on()
+        p.pause()
+        for _ in 0..<30 where !p.isPaused { try? await Task.sleep(for: .milliseconds(100)) }
+        let paused = on()
+        p.play()
+        for _ in 0..<300 where p.state != .ended { try? await Task.sleep(for: .milliseconds(100)) }
+        status = "READY playing=\(playing) paused=\(paused) ended=\(on()) state=\(p.state) mpvPaused=\(p.isPaused)"
     }
 }
 

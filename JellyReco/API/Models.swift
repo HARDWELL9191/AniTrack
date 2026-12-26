@@ -567,11 +567,6 @@ struct DisplayPreferencesDto: Codable {
 
 // MARK: - Filters
 
-struct QueryFilters: Codable {
-    var genres: [NameIdPair]?
-    var tags: [String]?
-}
-
 struct QueryFiltersLegacy: Codable {
     var genres: [String]?
     var tags: [String]?
