@@ -366,7 +366,7 @@ struct LandscapeCard: View {
                     if data?.played ?? false { GlassIcon(symbol: "checkmark", tint: Theme.accent.opacity(0.55)).padding(6) }
                 }
                 .overlay(alignment: .topLeading) {
-                    CoverBubbles(item: item).padding(6)
+                    if model.settings.showRatingBadges, let m = model.reco.match(for: item) { MatchBubble(value: m).padding(6) }
                 }
                 .zoomSource(id: item.id, in: zoom)
             Text(item.kind == .episode ? (item.seriesName ?? item.displayName) : item.displayName)
