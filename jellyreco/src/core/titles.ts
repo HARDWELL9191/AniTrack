@@ -64,7 +64,6 @@ export const entryId = (e: MyListEntry) => (e.serverId ? `server:${e.serverId}` 
 
 const SWIFT_EPOCH = Date.UTC(2001, 0, 1) / 1000;
 export const swiftNow = () => Date.now() / 1000 - SWIFT_EPOCH;
-export const fromSwiftDate = (s: number) => new Date((s + SWIFT_EPOCH) * 1000);
 
 export const IMAGE_BASE = "https://image.tmdb.org/t/p/";
 /** A TMDB image at another size (the saved URLs are w500 posters and w1280 backdrops). */

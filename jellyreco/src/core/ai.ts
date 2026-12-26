@@ -2,7 +2,7 @@
 // ONNX Runtime, on the best hardware the PC has: an NPU (Snapdragon or Intel Core Ultra), then any
 // GPU, then the CPU. This file is the TypeScript side: what to embed and the vector math.
 
-import { numericId } from "./api";
+import { } from "./api";
 import type { AiHardware } from "./settings";
 import type { Item } from "./types";
 
@@ -58,16 +58,6 @@ export function embeddingText(i: Item): string {
   return `${i.Name ?? ""}. ${genres}. ${tags}. ${overview}`;
 }
 
-/** Vectors keyed by Jellyfin id. */
-export async function vectorsFor(items: Item[]): Promise<Map<string, Float32Array>> {
-  const unique = new Map(items.map((i) => [i.Id, i]));
-  const byNum = new Map([...unique.keys()].map((id) => [numericId(id), id]));
-  const raw = await embedder.vectors([...unique.values()].map((i) => ({ id: numericId(i.Id), text: embeddingText(i) })));
-  const out = new Map<string, Float32Array>();
-  for (const [n, v] of raw) { const id = byNum.get(n); if (id) out.set(id, v); }
-  return out;
-}
-
 export function normalized(v: Float32Array): Float32Array {
   let sum = 0;
   for (const x of v) sum += x * x;
@@ -89,13 +79,4 @@ export function cosine(a: Float32Array, b: Float32Array): number {
 export function accumulate(v: Float32Array, scale: number, acc: Float32Array) {
   if (v.length !== acc.length) return;
   for (let i = 0; i < v.length; i++) acc[i] += v[i] * scale;
-}
-
-/** Cosine between a unit vector and the taste vector with that show's own share removed. */
-export function leaveOneOutCosine(raw: Float32Array, v: Float32Array, w: number): number {
-  const rv = cosine(raw, v);
-  const rr = cosine(raw, raw);
-  const normSq = rr - 2 * w * rv + w * w;
-  if (!(normSq > 1e-9)) return 0;
-  return (rv - w) / Math.sqrt(normSq);
 }

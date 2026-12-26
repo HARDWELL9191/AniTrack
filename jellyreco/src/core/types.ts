@@ -641,7 +641,6 @@ export interface RemoteSearchResult {
 
 export interface Culture { DisplayName: string; Name: string; ThreeLetterISOLanguageName?: string | null; TwoLetterISOLanguageName?: string | null }
 export interface Country { DisplayName: string; Name: string; TwoLetterISORegionName?: string | null }
-export interface ParentalRating { Name: string; Value?: number | null }
 
 export interface SyncPlayGroup { GroupId: string; GroupName: string; State: string; Participants: string[]; LastUpdatedAt: string }
 
