@@ -759,13 +759,13 @@ struct ExternalDetailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ZStack(alignment: .bottomLeading) {
-                        // The image fills a screen-wide, 235 pt box drawn over it: sized by its own
+                        // The image fills a screen-wide, 270 pt box drawn over it: sized by its own
                         // aspect, an AniList banner (about 5:1) made the box, and so the whole
                         // sheet, ~1000 pt wide (cut off on both sides).
-                        Color.clear.frame(height: 235).frame(maxWidth: .infinity)
+                        Color.clear.frame(height: 270).frame(maxWidth: .infinity)
                             .overlay { RemoteImage(url: title.backdropURL ?? title.posterURL) }
                             .clipped()
-                            .overlay(LinearGradient(colors: [.clear, Color(.systemBackground)], startPoint: .center, endPoint: .bottom))
+                            .overlay(LinearGradient(colors: [.clear, .clear, Color(.systemBackground)], startPoint: .top, endPoint: .bottom))
                         HStack(alignment: .bottom, spacing: 14) {
                             RemoteImage(url: title.posterURL)
                                 .frame(width: 120, height: 180)
@@ -777,7 +777,7 @@ struct ExternalDetailSheet: View {
                                     }
                                     .padding(5)
                                 }
-                                .shadow(radius: 8)
+                                .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
                             VStack(alignment: .leading, spacing: 4) {
                                 SelectableText(text: title.title, style: .title3, weight: .bold, lineLimit: 3)
                                 if let o = title.originalTitle, o != title.title { SelectableText(text: o, style: .caption1, color: .secondaryLabel) }
@@ -791,9 +791,7 @@ struct ExternalDetailSheet: View {
                             }
                         }
                         .padding(.horizontal)
-                        .offset(y: 40)
                     }
-                    .padding(.bottom, 40)
 
                     Label(title.isAniList && model.anilist.entry(for: title.sourceId) == nil ? "Not on your server or your AniList list" : "Not on your server",
                           systemImage: "icloud.and.arrow.down")

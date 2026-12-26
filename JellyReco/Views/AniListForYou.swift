@@ -160,7 +160,7 @@ struct AniListPickCard: View {
             HStack(alignment: .top, spacing: 14) {
                 Button(action: onDetails) {
                     RemoteImage(url: rec.media.coverURL.flatMap(URL.init(string:)), placeholderSymbol: "tv")
-                        .frame(width: 120, height: 174)
+                        .frame(width: 120, height: 180)
                         .background((Color(aniHex: rec.media.coverImage?.color) ?? .gray).opacity(0.25))
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(alignment: .topLeading) {
