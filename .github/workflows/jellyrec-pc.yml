@@ -320,6 +320,9 @@ jobs:
           echo "APPDIR=$RUNNER_TEMP/squashfs-root" >> "$GITHUB_ENV"
           ls "$RUNNER_TEMP/squashfs-root/usr/lib" | grep -E "libmpv|libav|libplacebo|libass|libsw" || { echo "::error::libmpv isn't in the AppImage"; exit 1; }
           find "$RUNNER_TEMP/squashfs-root" -path "*ai/*" -maxdepth 4 | head -20
+          # The subtitle fonts (Linux has none of Windows' fonts): without them digits and "!" come out smaller.
+          [ -n "$(find "$RUNNER_TEMP/squashfs-root" -path '*/fonts/Inter-Bold.ttf' -size +100k)" ] || { echo "::error::The subtitle fonts aren't in the AppImage"; exit 1; }
+
           # Graphics libraries must come from the system (its GPU driver), not the AppImage: a bundled
           # libGL / libEGL / libgbm / Mesa would make WebKit and mpv fall back to software rendering.
           # (libvulkan.so.1 is only Vulkan's loader, which finds the system's own driver: fine to bundle.)
