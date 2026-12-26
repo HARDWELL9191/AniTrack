@@ -2,7 +2,6 @@
 // ONNX Runtime, on the best hardware the PC has: an NPU (Snapdragon or Intel Core Ultra), then any
 // GPU, then the CPU. This file is the TypeScript side: what to embed and the vector math.
 
-import { } from "./api";
 import type { AiHardware } from "./settings";
 import type { Item } from "./types";
 
