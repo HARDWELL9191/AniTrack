@@ -106,16 +106,16 @@ struct AniListMediaCard: View {
                     .background((Color(aniHex: media.coverImage?.color) ?? .gray).opacity(0.25))
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(alignment: .bottomLeading) {
-                        if let value = anilist.matcher.match(for: media) { MatchBubble(value: value).padding(5) }
+                        if let value = anilist.matcher.match(for: media) { MatchBubble(value: value).padding(CoverInset.poster) }
                     }
-                    .overlay(alignment: .topLeading) { AniListAgeBubble(id: media.id).padding(5) }
+                    .overlay(alignment: .topLeading) { AniListAgeBubble(id: media.id).padding(CoverInset.poster) }
                 if let entry = anilist.entry(for: media.id) {
                     Image(systemName: entry.status.symbol)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 26, height: 26)
                         .glassEffect(.regular, in: .circle)
-                        .padding(5)
+                        .padding(CoverInset.poster)
                 }
             }
             Text(media.displayTitle(anilist.language))
@@ -168,7 +168,7 @@ struct AniListPickCard: View {
                                 AniListAgeBubble(id: rec.media.id)
                                 MatchBubble(value: anilist.matcher.match(for: rec.media) ?? rec.match)
                             }
-                            .padding(6)
+                            .padding(CoverInset.big)
                         }
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                 }

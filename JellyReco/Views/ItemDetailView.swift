@@ -117,7 +117,7 @@ struct ItemDetailView: View {
                     RemoteImage(url: model.client?.posterURL(current, width: 360))
                         .frame(width: 120, height: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(alignment: .topLeading) { CoverBubbles(item: current).padding(5) }
+                        .overlay(alignment: .topLeading) { CoverBubbles(item: current).padding(CoverInset.big) }
                         .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
                 }
                 VStack(alignment: .leading, spacing: 6) {
