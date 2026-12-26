@@ -42,7 +42,7 @@ export interface AniListHost {
 
 /** A title finished on the server, for AniList. */
 export interface FinishedQuery { key: string; ids: number[]; movie: boolean; /** Regular episodes watched (no specials). */ watched: number }
-/** A show (every aired season) or movie you finished on the server. */
+/** A show (every season that is over) or movie you finished on the server. */
 export interface FinishedShow { key: string; main: Media; seasons: Media[] }
 
 const WRITE_SPACING = 2100; // AniList is strict about request rates: writes go ~2 s apart
@@ -597,8 +597,8 @@ export class AniListService {
     save("anilist-server-media", this.serverTaste.filter((x) => !this.entry(x.media.id)).map((x) => ({ ...x.media, description: (x.media.description ?? "").slice(0, 600) })));
   }
 
-  /** Which of these you really finished: every season that has aired, going by AniList. A show with a season
-   *  airing now, or with a season you don't have, isn't finished. Throws when AniList can't be read. */
+  /** Which of these you really finished: every season that is over, going by AniList. A show with a
+   *  season you don't have isn't finished; one that's still airing doesn't matter yet. Throws when AniList can't be read. */
   async checkFinished(queries: FinishedQuery[]): Promise<FinishedShow[]> {
     await this.checkSeries();
     const known = await this.mediaFor(queries.flatMap((q) => q.ids), true);
@@ -625,14 +625,18 @@ export class AniListService {
         if (!first) continue;
         // Specials (Signs of Holy War) don't count. A re-cut of the show stands on its own (no prequel or sequel): not a season you'd have to watch.
         seasons = (groups.find((g) => g.some((m) => m.id === first.id)) ?? [first]).filter((m) => m.id === first.id || (linked(m) && !seriesOf(m.id)?.special));
-        if (seasons.some((m) => m.status === "RELEASING" || m.status === "HIATUS")) continue;
-        seasons = seasons.filter((m) => m.status !== "NOT_YET_RELEASED" && m.status !== "CANCELLED");
+        // A new season (airing or announced) doesn't undo or hold up the show: it's its own AniList entry,
+        // and follows once it's over and you've watched it.
+        const airing = seasons.filter((m) => m.status === "RELEASING" || m.status === "HIATUS").reduce((n, m) => n + (availableEpisodes(m) ?? m.episodes ?? 0), 0);
+        seasons = seasons.filter((m) => m.status === "FINISHED");
+        if (!seasons.length) continue;
         if (seasons.some((m) => !m.episodes)) continue;
         // Counted over the show, since servers number seasons their own way. A few episodes may be
         // counted differently, but never a whole season.
         const total = seasons.reduce((n, m) => n + (m.episodes ?? 0), 0);
         const slack = Math.min(3, Math.floor(total * 0.04), Math.min(...seasons.map((m) => m.episodes ?? 0)) - 1);
         if (q.watched < total - Math.max(0, slack)) continue;
+        if (airing && q.watched > total + airing + 3) continue; // more episodes than the show has: not the same show
       }
       if (seasons.length) out.push({ key: q.key, main: seasons[0], seasons });
     }
@@ -654,7 +658,7 @@ export class AniListService {
     if (!this.finished.some((x) => x.key === f.key)) this.finished = [...this.finished, f];
     const [first, ...rest] = this.openSeasons(f);
     if (!first) return;
-    const unrated = !(this.entry(first.id)?.score ?? 0);
+    const unrated = !this.isRated(f); // a show you rated keeps that rating, a new season doesn't ask again
     await this.saveEntry(first, "COMPLETED", first.episodes ?? 1);
     this.host.toast(`${this.titleOf(f.main)}: Completed on AniList`, "success");
     if (unrated) this.finishedPrompt = first;
