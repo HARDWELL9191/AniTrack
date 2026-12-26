@@ -162,6 +162,20 @@ final class ListsUITests: XCTestCase {
         shot(app, "search-3-more-like-this")
     }
 
+    /// A show's page: age and match bubbles on the cover and next to the score, never TV-14.
+    func testServerItemPage() {
+        let app = launch("lists-item")
+        shot(app, "server-page")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'TV-14' OR label CONTAINS 'TV-MA' OR label CONTAINS 'PG-13'")).firstMatch.exists, "A raw age rating is shown")
+        XCTAssertTrue(app.staticTexts["13+"].firstMatch.exists || app.staticTexts["17+"].firstMatch.exists)
+    }
+
+    func testCovers() {
+        let app = launch("lists-covers")
+        shot(app, "covers")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+%'")).firstMatch.exists, "No match on the covers")
+    }
+
     func testMovieList() {
         let app = launch("lists-movies")
         shot(app, "movie-list")

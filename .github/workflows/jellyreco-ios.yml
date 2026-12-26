@@ -272,8 +272,8 @@ jobs:
       - name: Download MPVUI's libmpv (same decoders as the app)
         run: |
           set -euo pipefail
-          curl -fsSL -o libmpv.zip https://github.com/LePips/MPVUI/releases/download/0.8.0/Libmpv.xcframework.zip
-          echo "1bea49b0fa6eef9c475872272d88fd6bf7884d6df5ecfa654cf921c2a2714e7b  libmpv.zip" | shasum -a 256 -c -
+          curl -fsSL -o libmpv.zip https://github.com/LePips/MPVUI/releases/download/0.13.0/Libmpv.xcframework.zip
+          echo "998d35d4c3987f9dc0425ff51595d1962f628144220e69b13535dca5cf69d88d  libmpv.zip" | shasum -a 256 -c -
           unzip -q libmpv.zip -d libmpv
           find libmpv -maxdepth 3 -name "macos*" -o -maxdepth 3 -name "*.framework" | head
 
