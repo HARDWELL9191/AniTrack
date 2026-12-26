@@ -170,7 +170,7 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
   const percent = playedPercent(item);
   const blur = model.settings.blurUnwatched && item.Type === "Episode" && !item.UserData?.Played;
   return (
-    <div className="card" style={{ width: w, ["--ar" as string]: aspectFor(s) }} onContextMenu={onMenu}>
+    <div className={`card ${s === "landscape" ? "wide" : ""}`} style={{ width: w, ["--ar" as string]: aspectFor(s) }} onContextMenu={onMenu}>
       <button className="card-cover" onClick={onClick ?? (() => navigate(routeFor(item)))} title={itemTitle(item)} aria-label={itemTitle(item)}>
         <Cover url={cardImage(api, item, s, w)} width={w} height={h} radius={s === "square" && (item.Type === "Person" || item.Type === "MusicArtist") ? w / 2 : 12} icon={typeIcon[item.Type]} style={blur ? { filter: "blur(10px)" } : undefined} />
         <WatchedBadge item={item} />
