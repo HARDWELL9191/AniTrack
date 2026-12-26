@@ -9,4 +9,4 @@
 • Age ratings are always PG, 13+, 17+ or 18+.
 • Animations run at your iPhone's full refresh rate (up to 120 Hz).
 • The screen can turn off while a video is paused.
-• Newer video player, and safer connections to servers that use HTTPS.
+• Newer video player, safer connections to servers that use HTTPS, and a certificate problem is now explained.
