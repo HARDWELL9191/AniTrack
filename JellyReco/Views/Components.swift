@@ -124,10 +124,10 @@ struct RemoteImage: View {
 
 // MARK: - Glass bubbles (same look as AniReco)
 
-/// How far bubbles sit from a cover's edge, the same in every corner.
+/// How far bubbles sit from a cover's edge.
 enum CoverInset {
-    static let poster: CGFloat = 8
-    static let big: CGFloat = 11
+    static let poster: CGFloat = 5
+    static let big: CGFloat = 6
 }
 
 struct MatchBubble: View {
