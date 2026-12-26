@@ -292,8 +292,6 @@ img { display: block; }
 /* How far bubbles sit from the cover's edge. */
 :root { --bubble-in: 6px; }
 .pick-cover, .detail-cover, .tmdb-cover { --bubble-in: 10px; }
-/* The wide pictures (Continue watching, Next up) give theirs more room. */
-.card.wide { --bubble-in: 12px; }
 .card-cover:has(.card-progress) .card-match { bottom: 16px; }
 .tmdb-cover { position: relative; align-self: start; filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.35)); }
 /* One size for the big cover: For You's pick, a title's page and the details of one you don't have. */
