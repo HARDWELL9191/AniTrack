@@ -143,6 +143,10 @@ final class PlaybackController {
             "sub-ass-override": Self.mpvASSOverride(settings.subtitleASSMode),
             "sub-ass-force-font": Self.mpvASSForceFont(settings.subtitleASSMode),
             "sub-scale": String(format: "%.2f", settings.subtitleSize),
+            "secondary-sub-scale": String(format: "%.2f", settings.subtitleSize),   // its own option since mpv 0.42
+            // Subtitles in HDR video as bright as with mpv 0.41 (0.42 made picture subtitles much brighter).
+            "sub-hdr-peak": "sdr",
+            "image-subs-hdr-peak": "sdr",
             "sub-color": settings.subtitleColor.mpvHex,
             "sub-bold": settings.subtitleBold ? "yes" : "no",
             "sub-pos": "\(min(settings.subtitlePosition, 100))",   // the exact place is set per subtitle once it's known
@@ -1376,6 +1380,7 @@ final class PlaybackController {
         setSubtitleProperty("sub-margin-x", String(Int(marginX.rounded())))
         setSubtitleProperty("sub-pos", String(format: "%.1f", min(150, max(0, pos))))
         setSubtitleProperty("sub-scale", String(format: "%.3f", scale))
+        setSubtitleProperty("secondary-sub-scale", String(format: "%.3f", scale))
     }
 
     // MARK: ASS header (the file's own resolution and style margins, for Fill)
