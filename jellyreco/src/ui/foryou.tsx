@@ -15,8 +15,9 @@ import { AccountStorage, setNotForMe } from "../core/storage";
 import { type ExternalTitle, isAniList, isAnime, isMovie, metaLine, resized, siteName, titleId } from "../core/titles";
 import { Tmdb } from "../core/tmdb";
 import type { Item } from "../core/types";
-import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, Shelf } from "./components";
+import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, SearchField, Shelf } from "./components";
 import { AniCategoriesModal, aniCategoryItems, ScoreBadge } from "./lists";
+import { ForYouSearch, searchScope, useDebounced } from "./foryousearch";
 import { ageBucket } from "../core/age";
 import { relativeTime } from "./fmt";
 import { Icon } from "./icons";
@@ -148,6 +149,8 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
   const { sourceId, picks, building, status, error } = useForYou(genre, category);
   const [index, setIndex] = useState(0);
   const [handled, setHandled] = useState(0);
+  const [text, setText] = useState("");
+  const query = useDebounced(text);
   const sources = sourcesOf(model.views);
   const source = sources.find((s) => s.id === sourceId);
   const configured = model.tmdb.configured;
@@ -208,6 +211,8 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
     ? <button className="round-button" title={listRoutes.find((r) => r.kind === listFor)!.label} aria-label={listRoutes.find((r) => r.kind === listFor)!.label} onClick={() => navigate({ kind: listFor })}><Icon name="bookmark" size={16} /></button>
     : <Dropdown compact icon="bookmark" title="Lists" label={null} items={listRoutes.map((r): DropItem<typeof r.kind> => ({ value: r.kind, label: r.label, icon: r.icon }))} onPick={(k) => navigate({ kind: k })} />;
 
+  const scope = searchScope(source);
+  const searchable = anime ? ani.loggedIn : configured;
   let content;
   if (anime && !ani.loggedIn) content = <AniListConnect library={anime} />;
   else if (anime && !picks.length && building) content = <Building text={category ? `Finding ${category.name} picks: comparing your AniList favourites with what fans recommend.` : `Comparing your AniList favourites with what fans recommend${model.settings.useOnDeviceAI ? ", with on-device AI" : ""}. This only runs when your list changes.`} />;
@@ -275,7 +280,12 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
         <button className="round-button" title="Fresh picks (F5)" aria-label="Fresh picks" disabled={building} onClick={() => { setIndex(0); setHandled(0); rebuild(); }}><Icon name="refresh" size={16} /></button>
         {listsButton}
       </PageHeader>
-      {content}
+      {searchable && (
+        <div className="toolbar-row foryou-search">
+          <SearchField value={text} onChange={setText} placeholder={anime === "movies" ? "Search anime movies to plan" : anime ? "Search anime to plan" : scope.movies === true ? "Search movies for My List" : scope.movies === false ? "Search shows for My List" : "Search movies, shows and anime"} />
+        </div>
+      )}
+      {searchable && text.trim() ? (query ? <ForYouSearch query={query} {...scope} /> : null) : content}
       {showAllCategories && <AniCategoriesModal onPick={(c) => { setCategory(c); setIndex(0); setHandled(0); }} close={() => setShowAllCategories(false)} />}
     </div>
   );

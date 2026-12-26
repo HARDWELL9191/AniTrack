@@ -1299,10 +1299,12 @@ html.platform-linux.video-mode .player :is(button, [role="button"], .pd-button, 
 .anilist-login code { padding: 1px 6px; border-radius: 6px; background: var(--press); }
 
 .rated-filter { margin: 0 0 14px; }
-.list-row-rate { flex: none; margin-right: 4px; }
+.list-row-action { flex: none; margin-right: 4px; }
 
 /* Anime lists, Movie list, TV Show list (AniReco's rows) */
 .list-controls { margin-bottom: 14px; }
+.foryou-search { margin-bottom: 18px; }
+.foryou-search .search-field { max-width: 520px; margin: 0 auto; }
 .list-controls .search-field { max-width: 520px; margin: 0 auto; }
 .list-row { cursor: pointer; padding: 10px; }
 .list-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

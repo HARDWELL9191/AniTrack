@@ -223,6 +223,13 @@ export class Tmdb {
     } catch { return null; }
   }
 
+  /** Titles by name, as TMDB ranks them (For You's search). */
+  async titles(query: string, tv: boolean): Promise<ExternalTitle[]> {
+    await this.loadGenres();
+    const r = await this.get<{ results: Raw[] }>(`/search/${tv ? "tv" : "movie"}`, { query, include_adult: "false" });
+    return r.results.map((x) => this.convert(x, tv));
+  }
+
   /** Best TMDB match for a title and year. */
   async search(title: string, year: number | null | undefined, tv: boolean): Promise<number | null> {
     try {
