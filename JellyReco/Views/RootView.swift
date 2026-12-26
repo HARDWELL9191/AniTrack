@@ -307,6 +307,7 @@ struct SignInFlow: View {
             }
         }
         var lastError: Error?
+        var certificate: String?
         for candidate in candidates {
             do {
                 let info = try await JellyfinClient(baseURL: candidate).publicInfo()
@@ -318,9 +319,11 @@ struct SignInFlow: View {
                 return
             } catch {
                 lastError = error
+                if case JellyfinError.certificate(let why) = error { certificate = why }
             }
         }
-        connectError = "Couldn't reach the server (\(lastError?.localizedDescription ?? "unknown error")). Check the address and that your iPhone is on the right network."
+        // A certificate problem says more than "no answer".
+        connectError = certificate ?? "Couldn't reach the server (\(lastError?.localizedDescription ?? "unknown error")). Check the address and that your iPhone is on the right network."
     }
 }
 

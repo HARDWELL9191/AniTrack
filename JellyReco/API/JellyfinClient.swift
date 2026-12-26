@@ -7,6 +7,7 @@ enum JellyfinError: LocalizedError {
     case notLoggedIn
     case decoding(String)
     case message(String)
+    case certificate(String)
 
     var errorDescription: String? {
         switch self {
@@ -19,7 +20,25 @@ enum JellyfinError: LocalizedError {
             return "Server error \(code)."
         case .notLoggedIn: return "Not signed in."
         case .decoding(let what): return "Unexpected server response (\(what))."
-        case .message(let m): return m
+        case .message(let m), .certificate(let m): return m
+        }
+    }
+}
+
+extension Error {
+    /// What's wrong with a server's certificate, in words; nil when that isn't it. As in Jellyfin's own
+    /// apps, a certificate has to be one the iPhone trusts: from a public authority, or your own once
+    /// it's installed and trusted in Settings.
+    func certificateProblem(host: String?) -> String? {
+        guard let code = (self as? URLError)?.code else { return nil }
+        let host = host ?? "the server"
+        switch code {
+        case .serverCertificateHasBadDate, .serverCertificateNotYetValid:
+            return "The certificate of \(host) has expired or isn't valid yet. It has to be renewed on the server."
+        case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot:
+            return "Your iPhone doesn't trust the certificate of \(host). If it's your own, install it on the iPhone and turn it on in Settings > General > About > Certificate Trust Settings. It also has to be made for this address."
+        default:
+            return nil
         }
     }
 }
@@ -136,7 +155,13 @@ final class JellyfinClient: @unchecked Sendable {
             request.httpBody = body
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            if let why = error.certificateProblem(host: url.host) { throw JellyfinError.certificate(why) }
+            throw error
+        }
         guard let http = response as? HTTPURLResponse else { throw JellyfinError.http(0, nil) }
         guard (200..<300).contains(http.statusCode) else {
             throw JellyfinError.http(http.statusCode, String(data: data, encoding: .utf8))

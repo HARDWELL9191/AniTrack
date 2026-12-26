@@ -45,6 +45,8 @@ struct UITestHost: View {
                 #endif
             } else if mode == "subrender" {
                 SubtitleRenderHost(settings: model.settings)
+            } else if mode == "https" {
+                OwnCertificateHost(settings: model.settings)
             } else if mode == "fonttest" {
                 FontFallbackHost(settings: model.settings)
             } else if ready, mode == "transcoding" {
@@ -96,6 +98,39 @@ struct UITestHost: View {
 /// and pauses inside the caption, so the test can count the caption's pixels on screen.
 @MainActor private final class LogBox {
     var lines: [String] = []
+}
+
+/// Opens a server with its own certificate the three ways the app does: requests, pictures, the player.
+private struct OwnCertificateHost: View {
+    let settings: AppSettings
+    @State private var player: MPVPlayer?
+    @State private var status = "starting"
+
+    var body: some View {
+        ZStack {
+            if let player { MPVVideoPlayer(player: player).ignoresSafeArea() }
+            Text(status).font(.footnote).padding().accessibilityIdentifier("https-state")
+        }
+        .task { await run() }
+    }
+
+    private func run() async {
+        guard let s = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLE"], let base = URL(string: s) else { status = "FAIL no address"; return }
+        var requests = "ok", why = ""
+        do { _ = try await JellyfinClient(baseURL: base).publicInfo() } catch { requests = "refused"; why = error.localizedDescription }
+        // AsyncImage goes through this session.
+        let pictures = (try? await URLSession.shared.data(from: base.appendingPathComponent("render/render_pgs.mkv"))) == nil ? "refused" : "ok"
+        let p = MPVPlayer(configuration: PlaybackController.configuration(settings: settings, output: .sampleBuffer))
+        player = p
+        let log = LogBox()
+        p.logHandler = { log.lines.append($0.message.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        p.load(base.appendingPathComponent("render/render_pgs.mkv"), playAutomatically: true, startTime: nil)
+        for _ in 0..<150 where p.duration <= .zero && !log.lines.contains(where: { $0.contains("TLS verification") }) {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let video = p.duration > .zero ? "ok" : log.lines.contains { $0.contains("TLS verification") } ? "refused" : "failed(\(log.lines.suffix(3).joined(separator: " | ")))"
+        status = "READY requests=\(requests) pictures=\(pictures) player=\(video) \(why)"
+    }
 }
 
 private struct SubtitleRenderHost: View {
