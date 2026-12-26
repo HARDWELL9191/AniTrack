@@ -14,7 +14,7 @@ import { type ExternalListName } from "../core/storage";
 import { type ExternalTitle, entryId, isAniList, isMovie, metaLine, type MyListEntry, resized, titleId } from "../core/titles";
 import type { Item } from "../core/types";
 import { cardImage, Cover, Dropdown, type DropItem, Empty, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, Segmented, useLoad } from "./components";
-import { AniListAgeBubble, titleAction } from "./foryou";
+import { AniListAgeBubble, ExternalAgeBubble, outsideMatch, titleAction } from "./foryou";
 import { Icon } from "./icons";
 import { type MenuAction, routeFor, ui, useModel, useNavigate } from "./state";
 
@@ -418,7 +418,7 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
     case "Average score": by(scoreOf); break;
     case "Year": by(yearOf); break;
     case "Age rating": by((r) => ageRank(ageOf(r))); break;
-    case "Best match": by((r) => (r.item ? model.reco.match(r.item) ?? -1 : -1)); break;
+    case "Best match": by((r) => (r.item ? model.reco.match(r.item) : outsideMatch(model, r.external!)) ?? -1); break;
   }
 
   const remove = (r: TitleRow) => void st?.removeEntries(new Set([entryId(r.entry)]), entryId).then(() => { model.toast("Removed from My List", "success"); model.tasteChanged(); });
@@ -456,7 +456,6 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
               seen ? undoSeen(r.external) : { label: "Remove from My List", icon: "bookmark", danger: true, run: () => remove(r) },
             ] : undefined} />;
             const t = r.external!;
-            const age = ageOf(r);
             return (
               <ListRow key={entryId(r.entry)} cover={resized(t.posterURL, "w185")} icon={isMovie(t) ? "film" : "tv"} title={t.title} subtitle={metaLine(t)} notOnServer
                 onOpen={() => ui.openSheet({ kind: "tmdb", item: t })}
@@ -466,7 +465,7 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
                   { label: "Not for me", icon: "thumbsDown", run: () => void titleAction(model, t, "notForMe") },
                   { label: "Remove from My List", icon: "bookmark", danger: true, run: () => remove(r) },
                 ])}
-                badges={<><ScoreBadge score={scoreOf(r)} />{age && <span className="bubble bubble-age">{age}</span>}</>} />
+                badges={<><ScoreBadge score={scoreOf(r)} /><MatchBadge value={outsideMatch(model, t)} /><ExternalAgeBubble t={t} /></>} />
             );
           })}</div>
         )}
@@ -508,7 +507,7 @@ export function NotForMePage({ back }: { back?: () => void }) {
     name: r.media ? ani.titleOf(r.media) : r.t.title,
     score: r.media ? r.media.averageScore ?? 0 : r.t.score ? Math.round(r.t.score * 10) : 0,
     age: r.media ? ageLabel(ani.ages.get(r.media.id)) : ageBucket(r.t.ageRating),
-    match: r.media ? ani.match(r.media) : null,
+    match: r.media ? ani.match(r.media) : outsideMatch(model, r.t),
 categories: categoriesOf(r.media?.genres ?? r.t.genres, (r.media?.tags ?? []).map((x) => x.name).filter((n) => FEATURED_TAGS.has(n)), type === "all"),
   }));
   type Row = (typeof all)[number];
@@ -551,7 +550,7 @@ categories: categoriesOf(r.media?.genres ?? r.t.genres, (r.media?.tags ?? []).ma
               subtitle={r.media ? [formatLabel(r.media), seasonLabel(r.media)].filter(Boolean).join(" · ") : metaLine(r.t)} notOnServer={model.reco.ready && !r.item}
               onOpen={() => { if (r.item) navigate(routeFor(r.item)); else ui.openSheet({ kind: "tmdb", item: r.t }); }}
               onMenu={(e) => menuAt(e, r.name, isMovie(r.t), turnedDownActions(model, r.t, "notforme"))}
-              badges={<><ScoreBadge score={r.score} /><MatchBadge value={r.match} />{r.media ? <AniListAgeBubble id={r.media.id} /> : r.age && <span className="bubble bubble-age">{r.age}</span>}</>} />
+              badges={<><ScoreBadge score={r.score} /><MatchBadge value={r.match} /><ExternalAgeBubble t={r.t} /></>} />
           ))}</div>
         )}
       <p className="footnote">Right-click a title to bring it back. For titles on your server, Not for me is Jellyfin's own thumbs-down: undo it on the title's page.</p>

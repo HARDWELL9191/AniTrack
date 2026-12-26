@@ -4,13 +4,11 @@
 // show them from AniList too, never twice.
 
 import { useEffect, useState } from "react";
-import { ageBucket } from "../core/age";
 import { aniListLibrary, formatLabel, LIST_STATUSES, type Media, seasonLabel, thumbURL } from "../core/anilist";
-import { pseudoItem } from "../core/discovery";
 import { type ExternalTitle, isAnime, isMovie, metaLine, resized, titleId } from "../core/titles";
 import type { Item } from "../core/types";
 import { Empty, ErrorNote, Spinner, useLoad } from "./components";
-import { AniListAgeBubble, titleAction } from "./foryou";
+import { ExternalAgeBubble, outsideMatch, titleAction } from "./foryou";
 import { ListRow, MatchBadge, menuAt, ScoreBadge } from "./lists";
 import { type MenuAction, routeFor, ui, useModel, useNavigate } from "./state";
 
@@ -71,8 +69,7 @@ function Result({ hit: { t: found, media } }: { hit: Hit }) {
   const seen = !media && !!st?.seenElsewhere.some((x) => titleId(x) === id);
   // A For You pick keeps the match its card shows; anything else is measured like your own library.
   const match = media ? ani.match(media) : owned ? model.reco.match(owned)
-    : [...model.discovery.picks.values()].flat().find((p) => titleId(p.title) === id)?.match ?? (model.reco.ready ? model.reco.match({ ...pseudoItem(t), Id: id, Type: isMovie(t) ? "Movie" : "Series" }) : null);
-  const age = ageBucket(owned?.OfficialRating ?? t.ageRating);
+    : outsideMatch(model, t);
   const sheet = () => ui.openSheet({ kind: "tmdb", item: t });
   const open = () => { if (owned) navigate(routeFor(owned)); else sheet(); };
   const act = async (what: "myList" | "seen" | "notForMe") => { setBusy(true); try { await titleAction(model, t, what); } finally { setBusy(false); } };
@@ -91,6 +88,6 @@ function Result({ hit: { t: found, media } }: { hit: Hit }) {
     <ListRow cover={media ? thumbURL(media) : resized(t.posterURL, "w185")} icon={isMovie(t) ? "film" : "tv"} title={media ? ani.titleOf(media) : t.title}
       subtitle={media ? [formatLabel(media), seasonLabel(media)].filter(Boolean).join(" · ") : metaLine(t)} action={action}
       notOnServer={model.reco.ready && !owned} onOpen={open} onMenu={(e) => menuAt(e, t.title, isMovie(t), menu)}
-      badges={<><ScoreBadge score={media ? media.averageScore : t.score ? Math.round(t.score * 10) : null} /><MatchBadge value={match} />{media ? <AniListAgeBubble id={media.id} /> : age && <span className="bubble bubble-age">{age}</span>}</>} />
+      badges={<><ScoreBadge score={media ? media.averageScore : t.score ? Math.round(t.score * 10) : null} /><MatchBadge value={match} /><ExternalAgeBubble t={t} /></>} />
   );
 }
