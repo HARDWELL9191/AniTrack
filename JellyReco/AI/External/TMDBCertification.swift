@@ -41,6 +41,25 @@ enum TMDBCertification {
     ]
 
     /// AniReco's four age bubbles: PG (everything under 13), 13+ (13–16), 17+, 18+.
+    /// The parental limits a server knows, in the app's words: "13+ · up to age 14". One line per
+    /// score (they'd all read "13+" otherwise, and picking one would be a guess).
+    static func limitLabel(_ name: String, score: Int, sub: Int?) -> String {
+        let label = bucket(name) ?? (score < 13 ? "PG" : score <= 16 ? "13+" : score == 17 ? "17+" : "18+")
+        if score >= 21 { return "\(label) · everything rated" }
+        if score <= 0 { return "\(label) · all ages" }
+        let level = sub.map { $0 > 0 ? ", level \($0 + 1)" : "" } ?? ""
+        return "\(label) · up to age \(score)\(level)"
+    }
+
+    /// The server's ratings under the labels the app uses: 13+ stands for PG-13, TV-14… all at once.
+    /// Ones that don't say an age ("NR") keep their name, last.
+    static func groups(_ ratings: [String]) -> [(label: String, ratings: [String])] {
+        let order = ["PG", "13+", "17+", "18+"]
+        let byLabel = Dictionary(grouping: ratings) { bucket($0) ?? $0 }
+        let others = byLabel.keys.filter { !order.contains($0) }.sorted()
+        return (order + others).compactMap { label in byLabel[label].map { (label: label, ratings: $0) } }
+    }
+
     static func bucket(_ certification: String) -> String? {
         let c = clean(certification).uppercased()
         if let label = named[c] { return label }

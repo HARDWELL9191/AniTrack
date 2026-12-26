@@ -163,7 +163,13 @@ struct AniListPickCard: View {
                         .frame(width: 120, height: 174)
                         .background((Color(aniHex: rec.media.coverImage?.color) ?? .gray).opacity(0.25))
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(alignment: .topLeading) { AniListAgeBubble(id: rec.media.id).padding(6) }
+                        .overlay(alignment: .topLeading) {
+                            HStack(spacing: 4) {
+                                AniListAgeBubble(id: rec.media.id)
+                                MatchBubble(value: anilist.matcher.match(for: rec.media) ?? rec.match)
+                            }
+                            .padding(6)
+                        }
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                 }
                 .buttonStyle(PressStyle())

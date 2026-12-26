@@ -157,6 +157,9 @@ final class ListsUITests: XCTestCase {
         row.tap()
         sleep(4)
         shot(app, "search-2-details")
+        app.buttons["More like this"].firstMatch.tap()
+        sleep(6)
+        shot(app, "search-3-more-like-this")
     }
 
     func testMovieList() {

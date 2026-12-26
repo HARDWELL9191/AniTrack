@@ -455,12 +455,8 @@ struct ItemRow: View {
                 Text(item.subtitleLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 10) {
                     RatingLabel(item: item)
-                    if let m = model.reco.match(for: item) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "wand.and.stars").font(.caption.weight(.semibold)).foregroundStyle(Theme.pink)
-                            MatchBubble(value: m)
-                        }
-                    }
+                    ListMatchBadge(value: model.reco.match(for: item))
+                    if let age = item.ageLabel { GlassLabel(text: age) }
                     if model.isPlayed(item) { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
                     if model.isFavorite(item) { Image(systemName: "heart.fill").foregroundStyle(Theme.pink) }
                 }
@@ -557,7 +553,18 @@ struct FilterSheet: View {
                         }
                     }
                 }
-                multiSection("Age ratings", values: available.officialRatings ?? [], selection: $filters.ratings)
+                if let ratings = available.officialRatings, !ratings.isEmpty {
+                    Section("Age ratings") {
+                        FlowLayout {
+                            ForEach(TMDBCertification.groups(ratings), id: \.label) { g in
+                                let on = filters.ratings.isSuperset(of: g.ratings)
+                                toggleChip(g.label, on: on) {
+                                    if on { filters.ratings.subtract(g.ratings) } else { filters.ratings.formUnion(g.ratings) }
+                                }
+                            }
+                        }
+                    }
+                }
                 multiSection("Tags", values: Array((available.tags ?? []).prefix(80)), selection: $filters.tags)
             }
             .navigationTitle("Filters")

@@ -614,6 +614,12 @@ final class RecoEngine {
     // MARK: Match %
 
     /// Personal match % for any movie/series in your libraries (nil until history exists).
+    /// A title's age bubble; episodes and seasons without their own rating have their show's.
+    func ageLabel(for item: BaseItem) -> String? {
+        _ = version
+        return item.ageLabel ?? item.seriesId.flatMap { byId[$0]?.ageLabel }
+    }
+
     func match(for item: BaseItem) -> Int? {
         _ = version
         guard profile.norm > 0 else { return nil }

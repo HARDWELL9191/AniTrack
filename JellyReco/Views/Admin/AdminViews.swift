@@ -569,7 +569,7 @@ struct UserAdminDetail: View {
 
     enum Tab: String, CaseIterable { case profile = "Profile", access = "Access", parental = "Parental control", password = "Password" }
     struct Named: Hashable { let id: String; let name: String }
-    struct RatingGroup: Hashable { var label: String; let score: Int; let sub: Int? }
+    struct RatingGroup: Hashable { let label: String; let score: Int; let sub: Int? }
 
     @State private var tab: Tab = .profile
     @State private var raw: [String: Any] = [:]
@@ -748,7 +748,6 @@ struct UserAdminDetail: View {
 
     @ViewBuilder private var parental: some View {
         Section {
-            // Grouped ratings ("PG-13/TV-14/…") can be long: MenuPickerRow keeps the title readable.
             MenuPickerRow(title: "Highest allowed rating", selection: ratingSelection) {
                 Text("No limit").tag(-1)
                 ForEach(ratings.indices, id: \.self) { i in Text(ratings[i].label).tag(i) }
@@ -897,7 +896,7 @@ struct UserAdminDetail: View {
     private var schedules: [[String: Any]] { (policy[realKey("AccessSchedules")] as? [[String: Any]]) ?? [] }
     private func setSchedules(_ v: [[String: Any]]) { put("AccessSchedules", v) }
 
-    /// jellyfin-web groups ratings with the same score ("PG-13/TV-14") and picks the highest the user may see.
+    /// One entry per score, like jellyfin-web, but as an age instead of every country's rating names.
     private var ratingSelection: Binding<Int> {
         Binding(get: {
             guard let max = (policy[realKey("MaxParentalRating")] as? NSNumber)?.intValue else { return -1 }
@@ -958,11 +957,8 @@ struct UserAdminDetail: View {
                     ?? (LibraryAdminDetail.value(r, "Value") as? NSNumber)?.intValue else { continue }
             let sub = (scoreObj.flatMap { LibraryAdminDetail.value($0, "subScore") } as? NSNumber)?.intValue
             let label = LibraryAdminDetail.string(r, "Name") ?? "\(score)"
-            if let last = groups.last, last.score == score, last.sub == sub {
-                groups[groups.count - 1].label += "/\(label)"
-            } else {
-                groups.append(RatingGroup(label: label, score: score, sub: sub))
-            }
+            if let last = groups.last, last.score == score, last.sub == sub { continue }
+            groups.append(RatingGroup(label: TMDBCertification.limitLabel(label, score: score, sub: sub), score: score, sub: sub))
         }
         ratings = groups
         loaded = true

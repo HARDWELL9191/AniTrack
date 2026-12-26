@@ -589,7 +589,13 @@ struct ExternalPickCard: View {
                     RemoteImage(url: t.posterURL)
                         .frame(width: 120, height: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(alignment: .topLeading) { ExternalAgeBubble(title: t).padding(6) }
+                        .overlay(alignment: .topLeading) {
+                            HStack(spacing: 4) {
+                                ExternalAgeBubble(title: t)
+                                MatchBubble(value: pick.match)
+                            }
+                            .padding(6)
+                        }
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                 }
                 .buttonStyle(PressStyle())
@@ -598,10 +604,7 @@ struct ExternalPickCard: View {
                     SelectableText(text: t.title, style: .title3, weight: .bold, lineLimit: 3)
                     Text("\(pick.match)% match").font(.headline).foregroundStyle(Theme.pink)
                     Text(t.metaLine).font(.caption).foregroundStyle(.secondary)
-                    if let score = t.score, score > 0 {
-                        Label(String(format: "%.1f %@", score, t.siteName), systemImage: "star.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.yellow)
-                    }
+                    ListScoreBadge(score: t.score.map { Int(($0 * 10).rounded()) })
                 }
             }
             if !pick.because.isEmpty {
@@ -742,6 +745,14 @@ struct ExternalDetailSheet: View {
     @Environment(\.openURL) private var openURL
     @State var title: ExternalTitle
     @State private var showMoreLike = false
+    @State private var media: Media?
+    @State private var loaded = false
+
+    /// AniList's match for anime; movies and shows once their keywords are in.
+    private var match: Int? {
+        if title.isAniList { return media.flatMap { model.anilist.matcher.match(for: $0) } }
+        return loaded ? model.discovery.match(for: title) : nil
+    }
 
     var body: some View {
         NavigationStack {
@@ -759,24 +770,23 @@ struct ExternalDetailSheet: View {
                             RemoteImage(url: title.posterURL)
                                 .frame(width: 96, height: 144)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay(alignment: .topLeading) { ExternalAgeBubble(title: title).padding(5) }
+                                .overlay(alignment: .topLeading) {
+                                    HStack(spacing: 4) {
+                                        ExternalAgeBubble(title: title)
+                                        if let match { MatchBubble(value: match) }
+                                    }
+                                    .padding(5)
+                                }
                                 .shadow(radius: 8)
                             VStack(alignment: .leading, spacing: 4) {
                                 SelectableText(text: title.title, style: .title3, weight: .bold, lineLimit: 3)
                                 if let o = title.originalTitle, o != title.title { SelectableText(text: o, style: .caption1, color: .secondaryLabel) }
                                 Text(title.metaLine).font(.caption).foregroundStyle(.secondary)
-                                if let s = title.score, s > 0 {
-                                    Label(title.isAniList ? String(format: "%.1f AniList", s)
-                                                          : String(format: "%.1f · %d votes", s, title.voteCount ?? 0),
-                                          systemImage: "star.fill")
-                                        .font(.caption.weight(.semibold)).foregroundStyle(.yellow)
-                                }
-                                // "PG-13 · United States" (TMDB certification), like AniReco's details;
-                                // AniList titles: Kitsu's rating, as in AniReco.
-                                if let age = title.isAniList ? model.anilist.ages.rating(for: title.sourceId)?.explanation : title.ageExplanation {
-                                    Label(age, systemImage: "checkmark.shield")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                // The bubbles of the lists: score, match, age.
+                                HStack(spacing: 10) {
+                                    ListScoreBadge(score: title.score.map { Int(($0 * 10).rounded()) })
+                                    ListMatchBadge(value: match)
+                                    ExternalAgeBubble(title: title)
                                 }
                             }
                         }
@@ -785,7 +795,7 @@ struct ExternalDetailSheet: View {
                     }
                     .padding(.bottom, 40)
 
-                    Label(title.isAniList ? "Not on your server or your AniList list" : "Not on your server",
+                    Label(title.isAniList && model.anilist.entry(for: title.sourceId) == nil ? "Not on your server or your AniList list" : "Not on your server",
                           systemImage: "icloud.and.arrow.down")
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .padding(.horizontal)
@@ -828,9 +838,37 @@ struct ExternalDetailSheet: View {
             }
             .ignoresSafeArea(edges: .top)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task { title = await model.discovery.details(title) }
+            .task {
+                title = await model.discovery.details(title)
+                media = title.isAniList ? await model.anilist.media(id: title.sourceId) : nil
+                loaded = true
+            }
             .sheet(isPresented: $showMoreLike) { ExternalMoreLikeSheet(title: title).presentationDetents([.medium, .large]) }
         }
+    }
+}
+
+/// A "More like this" cover: age, match and score like every other cover. TMDB's rows come without
+/// the keywords the match uses, so each title is looked up once when it appears.
+struct SimilarTitleCard: View {
+    @Environment(AppModel.self) private var model
+    let title: ExternalTitle
+    let width: CGFloat
+    @State private var full: ExternalTitle?
+    @State private var media: Media?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ExternalPosterCard(title: full ?? title, match: match, width: width)
+            ListScoreBadge(score: (full ?? title).score.map { Int(($0 * 10).rounded()) })
+        }
+        .task(id: title.id) {
+            if title.isAniList { media = await model.anilist.media(id: title.sourceId) } else { full = await model.discovery.details(title) }
+        }
+    }
+
+    private var match: Int? {
+        title.isAniList ? media.flatMap { model.anilist.matcher.match(for: $0) } : full.flatMap { model.discovery.match(for: $0) }
     }
 }
 
@@ -850,7 +888,7 @@ struct ExternalMoreLikeSheet: View {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 16) {
                             ForEach(items) { t in
-                                Button { detail = t } label: { ExternalPosterCard(title: t, width: 104) }.buttonStyle(PressStyle())
+                                Button { detail = t } label: { SimilarTitleCard(title: t, width: 104) }.buttonStyle(PressStyle())
                             }
                         }
                         .padding()
