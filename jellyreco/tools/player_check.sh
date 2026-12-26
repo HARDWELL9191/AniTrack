@@ -1,6 +1,7 @@
 #!/bin/bash
 # A real Jellyfin server (Docker) with a small library, then tools/player_check.ts against it.
 set -euo pipefail
+cd "$(dirname "$0")/.."
 out="$1"; media="$out/media"; J=http://localhost:8096
 mkdir -p "$media/movies/Ramp (2020)" "$media/shows/Counting (2021)/Season 01" "$media/music/Tone/Tones" "$out/log"
 srt() { python3 - "$1" "$2" "$3" <<'P'
@@ -46,7 +47,7 @@ done
 # Loudness of the songs, as an administrator would let it run.
 TASK=$(curl -fsS $J/ScheduledTasks -H "$A" | python3 -c "import json,sys; print(next((t['Id'] for t in json.load(sys.stdin) if 'Normalization' in t['Key'] or 'Normalization' in t['Name']),''))")
 [ -n "$TASK" ] && { post "/ScheduledTasks/Running/$TASK"; sleep 10; }
-code=0; node "$out/check/player_check.js" $J ci ci | tee "$out/log/player_check.txt" || code=1
+code=0; node .check/player_check.js $J ci ci | tee "$out/log/player_check.txt" || code=1
 docker logs jf > "$out/log/server.txt" 2>&1 || true
 docker cp jf:/config/log "$out/log/ffmpeg" 2>/dev/null || true
 exit $code

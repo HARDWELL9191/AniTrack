@@ -215,7 +215,7 @@ function HomeSettings() {
             </div>
           );
         })}
-        <Toggle label="Hide watched items in Latest" checked={model.settings.hideWatchedInLatest} onChange={(v) => { set("hideWatchedInLatest", v); saveConfig({ HidePlayedInLatest: v }); }} />
+        <Toggle label="Hide watched items in Latest" checked={model.settings.hideWatchedInLatest || !!config?.HidePlayedInLatest} onChange={(v) => { set("hideWatchedInLatest", v); saveConfig({ HidePlayedInLatest: v }); }} />
       </Group>
       <Group title="Next up">
         <div className="slider-row">
