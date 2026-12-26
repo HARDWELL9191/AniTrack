@@ -30,13 +30,22 @@ for (const source of ["built-in", "online"]) {
   if (source === "online") {
     const store = new Map<string, string>();
     (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
-    await refreshSeries(true);
-    const kept = JSON.parse(store.get(SERIES_KEY) ?? "null");
-    check(!!kept?.etag && kept.text.length > 10_000, "the season list was fetched online and saved");
     let status = 0; const real = globalThis.fetch;
-    globalThis.fetch = (async (u: any, i: any) => { const r = await real(u, i); status = r.status; return r; }) as any;
-    await refreshSeries(true); globalThis.fetch = real;
-    check(status === 304, `unchanged list isn't downloaded again (HTTP ${status})`);
+    globalThis.fetch = (async (u: any, i: any) => { try { const r = await real(u, i); status = r.status; return r; } catch (e) { status = 0; throw e; } }) as any;
+    // The list's website being down for a moment is no fault of the app (it keeps the list it has): three
+    // tries, then a warning. Any other answer that can't be used does fail.
+    const down = () => status === 0 || status === 429 || status >= 500;
+    const refresh = async () => { for (let i = 0; ; i++) { await refreshSeries(true); if (!down() || i === 2) return; await new Promise((r) => setTimeout(r, 20_000)); } };
+    await refresh();
+    const kept = JSON.parse(store.get(SERIES_KEY) ?? "null");
+    if (down()) console.log(`::warning::The season list's website is down (HTTP ${status || "no answer"}): checked with the built-in list only`);
+    else {
+      check(!!kept?.etag && kept.text.length > 10_000, "the season list was fetched online and saved");
+      await refresh();
+      if (down()) console.log(`::warning::The season list's website went down during the check (HTTP ${status || "no answer"})`);
+      else check(status === 304, `unchanged list isn't downloaded again (HTTP ${status})`);
+    }
+    globalThis.fetch = real;
   }
   const groups = groupSeasons(media);
   for (const [show, want] of Object.entries(shows)) {
