@@ -53,7 +53,8 @@ export function EditLyrics({ item, close }: { item: Item; close: () => void }) {
     const f = await pickFile("Lyrics", ["lrc", "elrc", "txt"]);
     if (!f) return;
     const text = new TextDecoder().decode(Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)));
-    await api.request("POST", `/Audio/${item.Id}/Lyrics`, { query: { fileName: f.path.split(/[\\/]/).pop()! }, body: text, contentType: "text/plain" });
+    const saved = await api.request<Lyrics>("POST", `/Audio/${item.Id}/Lyrics`, { query: { fileName: f.path.split(/[\\/]/).pop()! }, body: text, contentType: "text/plain" });
+    await api.lyricsBecome(item.Id, saved ?? null);
     model.toast("Lyrics uploaded", "success");
     done();
   });
@@ -62,13 +63,13 @@ export function EditLyrics({ item, close }: { item: Item; close: () => void }) {
       <h3>On the server</h3>
       {loading ? <Spinner /> : !lyricText(now) ? <p className="muted">No lyrics yet.</p> : <pre className="lyrics-text">{lyricText(now)}</pre>}
       <div className="modal-actions">
-        {!!lyricText(now) && <button className="glass-button danger" disabled={busy} onClick={() => void run(async () => { await api.del(`/Audio/${item.Id}/Lyrics`); done(); }, "Lyrics deleted")}>Delete</button>}
+        {!!lyricText(now) && <button className="glass-button danger" disabled={busy} onClick={() => void run(async () => { await api.del(`/Audio/${item.Id}/Lyrics`); await api.lyricsBecome(item.Id, null); done(); }, "Lyrics deleted")}>Delete</button>}
         <button className="glass-button" disabled={busy} onClick={() => void upload()}><Icon name="plus" size={15} /> Upload</button>
         <button className="glass-button prominent" disabled={busy} onClick={() => void run(async () => setFound(await api.get<RemoteLyrics[]>(`/Audio/${item.Id}/RemoteSearch/Lyrics`)))}>Search online</button>
       </div>
       {found && (found.length ? (
         <div className="rows">{found.map((r) => (
-          <button key={r.Id} className="row" disabled={busy} onClick={() => void run(async () => { await api.post(`/Audio/${item.Id}/RemoteSearch/Lyrics/${encodeURIComponent(r.Id)}`); done(); }, "Lyrics saved")}>
+          <button key={r.Id} className="row" disabled={busy} onClick={() => void run(async () => { const saved = await api.post<Lyrics>(`/Audio/${item.Id}/RemoteSearch/Lyrics/${encodeURIComponent(r.Id)}`); await api.lyricsBecome(item.Id, saved ?? null); done(); }, "Lyrics saved")}>
             <Icon name="download" size={18} />
             <div className="row-text">
               <div className="row-title">{lyricText(r.Lyrics).split("\n").filter(Boolean).slice(0, 2).join(" / ") || item.Name}</div>
