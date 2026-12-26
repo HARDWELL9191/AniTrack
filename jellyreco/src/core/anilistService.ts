@@ -19,7 +19,7 @@ import { Queries } from "./anilistQueries";
 import type { ExternalPick } from "./discovery";
 import { embed } from "./reco";
 import type { ExternalTitle } from "./titles";
-import { isAnime, titleKey } from "./titles";
+import { isAnime, titleId, titleKey } from "./titles";
 import type { Item } from "./types";
 
 /** What the service needs from the app. */
@@ -926,14 +926,46 @@ export class AniListService {
   }
 
   /** Best AniList match for a TMDB anime (moving old My List / Not for me entries over).
-   *  null: AniList doesn't know it; throws when AniList couldn't be asked. */
-  async find(t: ExternalTitle): Promise<Media | null> {
+   *  null: AniList doesn't know it; throws when AniList couldn't be asked. `exact`: only by the same name. */
+  async find(t: ExternalTitle, exact = false): Promise<Media | null> {
     const data = await this.client.run<{ Page: { media: Media[] } }>(Queries.browse, { page: 1, perPage: 10, search: t.title, sort: ["SEARCH_MATCH"] });
     const key = titleKey(t.title), original = t.originalTitle ? titleKey(t.originalTitle) : null;
     const movie = t.source === "tmdbMovie";
     const yearOK = (m: Media) => !t.year || !m.seasonYear || Math.abs(t.year - m.seasonYear) <= 1;
     const candidates = data.Page.media.filter((m) => isMovieMedia(m) === movie && m.format !== "MUSIC");
-    return candidates.find((m) => yearOK(m) && allTitles(m).some((x) => { const k = titleKey(x); return k === key || k === original; })) ?? candidates.find(yearOK) ?? null;
+    return candidates.find((m) => yearOK(m) && allTitles(m).some((x) => { const k = titleKey(x); return k === key || k === original; })) ?? (exact ? null : candidates.find(yearOK) ?? null);
+  }
+
+  /** Anime you marked Already seen that are saved on the server (from before anime moved to AniList, or
+   *  marked while AniList wasn't connected): Completed on AniList, then off the server's list. One you're
+   *  watching, paused or dropped there keeps its place; one AniList doesn't know stays on the server. */
+  async moveSeenToAniList(storage: { loaded: boolean; seenElsewhere: ExternalTitle[]; markSeen(t: ExternalTitle, on?: boolean): Promise<void> } | null): Promise<boolean> {
+    if (this.migrating || !storage?.loaded || !this.loggedIn || !this.listLoadedOnce || !this.viewer || !this.account) return false;
+    const unknownKey = `anilist-unknown-seen|${this.account}|${this.viewer.id}`;
+    const unknown = new Set(load<string[]>(unknownKey) ?? []);
+    const seen = storage.seenElsewhere.filter((t) => t.source !== "anilist" && isAnime(t) && !unknown.has(titleId(t)));
+    if (!seen.length) return false;
+    this.migrating = true;
+    const viewer = this.viewer.id;
+    let moved = false;
+    try {
+      for (const [i, t] of seen.entries()) {
+        if (this.viewer?.id !== viewer) return moved;
+        if (i > 0) await sleep(WRITE_SPACING);
+        try {
+          const m = await this.find(t, true);
+          if (!m) { unknown.add(titleId(t)); save(unknownKey, [...unknown]); continue; }
+          const status = this.entry(m.id)?.status;
+          if ((!status || status === "PLANNING") && !(await this.markCompleted(m, false))) continue;
+          await storage.markSeen(t, false);
+          moved = true;
+        } catch { /* AniList can't be reached: next time */ }
+      }
+      return moved;
+    } finally {
+      this.migrating = false;
+      this.changed();
+    }
   }
 
   /** Anime that were on My List / Not for me (saved on the server) before For You moved anime to

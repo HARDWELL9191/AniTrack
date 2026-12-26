@@ -369,6 +369,7 @@ export class AppModel {
   /** Anime on My List / Not for me (server) move to AniList once both are loaded. */
   async migrateAnimeLists() {
     if (await this.anilist.migrateServerLists(this.storage)) this.tasteChanged();
+    if (await this.anilist.moveSeenToAniList(this.storage)) this.tasteChanged();
   }
 
   // MARK: Finished on the server → AniList

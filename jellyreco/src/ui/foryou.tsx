@@ -12,7 +12,7 @@ import { type ExternalPick, kindOf } from "../core/discovery";
 import type { AppModel } from "../core/model";
 import { ALL, currentSourceId, sourcesOf } from "../core/reco";
 import { AccountStorage, setNotForMe } from "../core/storage";
-import { type ExternalTitle, isAniList, isMovie, metaLine, resized, siteName, titleId } from "../core/titles";
+import { type ExternalTitle, isAniList, isAnime, isMovie, metaLine, resized, siteName, titleId } from "../core/titles";
 import { Tmdb } from "../core/tmdb";
 import type { Item } from "../core/types";
 import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, Shelf } from "./components";
@@ -103,7 +103,16 @@ export async function titleAction(model: AppModel, t: ExternalTitle, action: "my
       await st.toggleTitle(t);
       model.toast(adding ? "Added to My List" : "Removed from My List", "success");
     } else if (action === "notForMe") { await st.markNotForMe(t, true); model.toast("Won't be suggested again", "success"); }
-    else if (action === "seen") { await st.markSeen(t, true); model.toast("Marked as already seen", "success"); }
+    else if (action === "seen") {
+      // An anime from the movie or show picks: Completed on AniList, as with every other anime.
+      const ani = model.anilist, media = ani.loggedIn && isAnime(t) ? await ani.find(t, true).catch(() => null) : null;
+      if (media) {
+        if (!(await ani.markCompleted(media))) return;
+        if (st.hasTitle(t)) await st.toggleTitle(t);
+        model.toast("Marked Completed on AniList", "success");
+        if (ani.ratePrompt) ui.openSheet({ kind: "anilistRate", media: ani.ratePrompt });
+      } else { await st.markSeen(t, true); model.toast(`Already seen: it's in your ${isMovie(t) ? "Movie" : "TV Show"} list`, "success"); }
+    }
     else if (action === "undoNotForMe") await st.markNotForMe(t, false);
     else await st.markSeen(t, false);
     model.tasteChanged();
