@@ -15,6 +15,8 @@ use std::sync::{mpsc, Arc, OnceLock};
 thread_local! {
     static AREA: RefCell<Option<gtk::GLArea>> = const { RefCell::new(None) };
     static RENDER: RefCell<Option<(Arc<Api>, usize)>> = const { RefCell::new(None) };
+    /// The player and the display rate it was told (thousandths of a hertz).
+    static PLAYER: std::cell::Cell<(usize, i32)> = const { std::cell::Cell::new((0, 0)) };
     static TICK: RefCell<Option<gtk::TickCallbackId>> = const { RefCell::new(None) };
 }
 
@@ -132,6 +134,8 @@ fn attach_here(api: Arc<Api>, handle: ffi::Handle) -> Result<(), String> {
     // SAFETY: the callback only schedules a redraw on the main thread.
     unsafe { set_update(ctx, Some(on_update), std::ptr::null_mut()) };
     RENDER.with(|r| *r.borrow_mut() = Some((api, ctx as usize)));
+    PLAYER.with(|p| p.set((handle as usize, 0)));
+    follow_display(&area);
     // New frames are drawn on the display's own refresh (GTK's frame clock), so video keeps moving
     // at the screen's rate without waiting for something else in the window to redraw (that made
     // playback look stuck until you paused and played again), and high refresh rates are kept.
@@ -149,6 +153,7 @@ pub fn detach() {
         if let Some(id) = TICK.with(|t| t.borrow_mut().take()) {
             id.remove();
         }
+        PLAYER.with(|p| p.set((0, 0)));
         let Some((api, ctx)) = RENDER.with(|r| r.borrow_mut().take()) else { return };
         if let Some(area) = AREA.with(|a| a.borrow().clone()) {
             area.make_current();
@@ -189,12 +194,34 @@ fn next_frame() {
     }
     let id = area.add_tick_callback(|area, _| {
         TICK.with(|t| t.borrow_mut().take());
+        follow_display(area);
         if PENDING.swap(false, std::sync::atomic::Ordering::AcqRel) {
             area.queue_render();
         }
         glib::ControlFlow::Break
     });
     TICK.with(|t| *t.borrow_mut() = Some(id));
+}
+
+/// Tells mpv the refresh rate of the monitor the window is on (its render API can't ask), at the start
+/// and whenever the window is on another monitor or the monitor changes its rate. Smooth motion and
+/// the player's info need it.
+fn follow_display(area: &gtk::GLArea) {
+    let (player, told) = PLAYER.with(|p| p.get());
+    let rate = area.window().and_then(|w| w.display().monitor_at_window(&w)).map(|m| m.refresh_rate()).unwrap_or(0);
+    if player == 0 || rate <= 0 || rate == told {
+        return;
+    }
+    PLAYER.with(|p| p.set((player, rate)));
+    let Some(api) = RENDER.with(|r| r.borrow().as_ref().map(|(api, _)| api.clone())) else { return };
+    const FORMAT_DOUBLE: c_int = 5;
+    let mut hz = f64::from(rate) / 1000.0;
+    // SAFETY: a live player (cleared before mpv goes); mpv copies the value; asynchronous, so the
+    // main thread never waits for the player.
+    unsafe { (api.set_property_async)(player as ffi::Handle, 0, c"display-fps-override".as_ptr(), FORMAT_DOUBLE, &mut hz as *mut f64 as *mut c_void) };
+    if debug() {
+        eprintln!("[video] display: {hz} Hz");
+    }
 }
 
 const GL_COLOR_BUFFER_BIT: u32 = 0x4000;
@@ -217,7 +244,10 @@ fn draw(area: &gtk::GLArea) {
             static FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
             let n = FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if n < 5 || n % 120 == 0 {
-                eprintln!("[video] frame {n}: fbo {fbo_id}, {w}x{h}");
+                static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+                let since = LAST.lock().ok().and_then(|mut l| l.replace(std::time::Instant::now())).map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
+                let rate = if n >= 120 && since > 0.0 { format!(", {:.1} a second", 120.0 / since) } else { String::new() };
+                eprintln!("[video] frame {n}: fbo {fbo_id}, {w}x{h}{rate}");
             }
         }
         let mut fbo = OpenGlFbo { fbo: fbo_id, w, h, internal_format: 0 };

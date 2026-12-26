@@ -8,7 +8,7 @@ import type {
 } from "./types";
 
 export const APP_NAME = "JellyReco";
-/** "1.0.<build number>" in builds from the JellyRec PC workflow (both platforms share it). */
+/** From the VERSION file in released builds (all platforms share it). */
 export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION || "1.0.0";
 
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
