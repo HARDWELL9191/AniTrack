@@ -222,10 +222,10 @@ img { display: block; }
 .card-cover { position: relative; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25); border-radius: 12px; }
 .card-cover > .cover { top: 0; transition: top 0.15s; }
 .card:hover .card-cover > .cover { top: -2px; }
-.card-age { position: absolute; top: 6px; left: 6px; }
-.card-match { position: absolute; bottom: 6px; left: 6px; }
+.card-age { position: absolute; top: var(--bubble-in); left: var(--bubble-in); }
+.card-match { position: absolute; bottom: var(--bubble-in); left: var(--bubble-in); }
 .card-status {
-  position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
+  position: absolute; top: var(--bubble-in); right: var(--bubble-in); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
   color: #fff; background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.3);
 }
 .card-title { font-size: 13px; font-weight: 650; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -289,7 +289,10 @@ img { display: block; }
 .pick-actions { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 10px; width: 100%; max-width: 720px; margin-top: 6px; }
 .pick-actions.two { grid-template-columns: repeat(2, minmax(150px, 1fr)); max-width: 560px; }
 .pick-actions .span-2 { grid-column: span 2; }
-.pick-cover .card-badges, .detail-cover .card-badges, .tmdb-cover .card-badges { top: 10px; left: 10px; }
+/* How far bubbles sit from the cover's edge, the same in every corner. */
+:root { --bubble-in: 10px; }
+.pick-cover, .detail-cover, .tmdb-cover { --bubble-in: 16px; }
+.card-cover:has(.card-progress) .card-match { bottom: 20px; }
 .tmdb-cover { position: relative; align-self: start; filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.35)); }
 /* One size for the big cover: For You's pick, a title's page and the details of one you don't have. */
 :root { --big-cover: 240px; }
@@ -493,7 +496,7 @@ input[type="color"] { width: 44px; height: 30px; border: 0; background: none; pa
 .card-play, .card-more { position: absolute; display: grid; place-items: center; border-radius: 50%; color: #fff; opacity: 0; transition: opacity 0.15s, transform 0.15s;
   background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.35); }
 .card-play { width: 48px; height: 48px; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.9); }
-.card-more { width: 30px; height: 30px; right: 6px; bottom: 6px; }
+.card-more { width: 30px; height: 30px; right: var(--bubble-in); bottom: var(--bubble-in); }
 .card-cover:hover .card-play, .card-cover:hover .card-more, .card-cover:focus-visible .card-play { opacity: 1; }
 .card-cover:hover .card-play { transform: translate(-50%, -50%) scale(1); }
 .card-play:hover { background: var(--accent); }
@@ -1192,7 +1195,7 @@ html.platform-linux .mono { font-family: "JetBrains Mono", "Cascadia Mono", "Dej
 .player .player-flash span { font-size: 12.5px; }
 
 /* The iPhone's GlassIcon: a 24 px black glass circle on the poster's top-left corner. */
-.card-badge-left { position: absolute; top: 6px; left: 6px; }
+.card-badge-left { position: absolute; top: var(--bubble-in); left: var(--bubble-in); }
 .glass-icon { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: #fff;
   background-color: rgba(0, 0, 0, 0.55); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.22), 0 2px 8px rgba(0, 0, 0, 0.25); }
 
@@ -1263,10 +1266,10 @@ html.platform-linux .mono { font-family: "JetBrains Mono", "Cascadia Mono", "Dej
    Posters: age rating (+ favorite heart) top left, watched mark / unwatched count top right, match %
    bottom left. Landscape stills: match % top left. My List: cloud-with-arrow (not on the server
    yet) top right; green cloud with a check (since added to the server) bottom right. */
-.card-badges { position: absolute; top: 6px; left: 6px; display: flex; align-items: center; gap: 4px; pointer-events: none; }
-.card-match { position: absolute; bottom: 6px; left: 6px; pointer-events: none; }
-.card-badge-tr { position: absolute; top: 6px; right: 6px; pointer-events: none; }
-.card-badge-br { position: absolute; bottom: 6px; right: 6px; pointer-events: none; transition: opacity 0.15s; }
+.card-badges { position: absolute; top: var(--bubble-in); left: var(--bubble-in); display: flex; align-items: center; gap: 4px; pointer-events: none; }
+.card-match { position: absolute; bottom: var(--bubble-in); left: var(--bubble-in); pointer-events: none; }
+.card-badge-tr { position: absolute; top: var(--bubble-in); right: var(--bubble-in); pointer-events: none; }
+.card-badge-br { position: absolute; bottom: var(--bubble-in); right: var(--bubble-in); pointer-events: none; transition: opacity 0.15s; }
 .card-cover:hover .card-badge-br { opacity: 0; } /* the … button takes that corner on hover */
 .card-status { width: 24px; height: 24px; }
 .glass-icon.pink { background-color: rgba(219, 84, 128, 0.6); }
