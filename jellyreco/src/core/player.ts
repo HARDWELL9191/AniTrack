@@ -513,6 +513,7 @@ export class PlayerController {
     await this.presetTracks(source, method, isAudio, opts);
     // mpv keeps "paused" from the last video: a new one always starts playing.
     await this.engine.set("pause", "no");
+    this.firstPicture = new Promise((r) => { this.pictureShown = r; });
     await this.engine.command(["loadfile", url, "replace"]);
     this.transcodeOffset = cut ? start : 0;
     this.transcoded = method === "Transcode" ? { audio: this.pendingStart.audio, sub: this.pendingStart.sub } : {};
@@ -581,7 +582,7 @@ export class PlayerController {
     switch (e.type) {
       case "property": this.onProperty(e.name, e.value); break;
       case "file-loaded": void this.onFileLoaded(); void this.readMotionRates(); break;
-      case "playback-restart": this.patch({ loading: false, buffering: false }); this.sync?.ready(); void this.readMotionRates(); break;
+      case "playback-restart": this.pictureShown(); this.patch({ loading: false, buffering: false }); this.sync?.ready(); void this.readMotionRates(); break;
       case "end-file": this.removeTempSubs(); void this.onEndFile(e.reason, e.error); break;
       case "shutdown": this.started = false; break;
       default: break;
@@ -646,10 +647,12 @@ export class PlayerController {
     this.patch({ loading: false, error: null });
     if (s.item.Id.startsWith("local:")) { this.rebuildTrackOptions(); return; }
     if (!api) return;
-    await this.applyStartTracks();
+    const token = this.loadToken;
     await this.engine.set("volume", String(this.state.volume)).catch(() => {});
     await this.engine.set("speed", String(this.getSettings().defaultSpeed)).catch(() => {});
     this.applyFit(this.state.videoFit);
+    await this.applyStartTracks();
+    if (token !== this.loadToken) return;
     if (!this.reportedStart) {
       this.reportedStart = true;
       void api.reportStart(this.progressBody()).catch(() => {});
@@ -704,15 +707,27 @@ export class PlayerController {
     await this.engine.set("sid", sid).catch(() => {});
   }
 
+  /** Resolves when the file that's opening shows its first picture. */
+  private firstPicture: Promise<void> = Promise.resolve();
+  private pictureShown = () => {};
+
   private async applyStartTracks() {
     const st = this.state;
     const streams = st.mediaSource?.MediaStreams ?? [];
     // The file has fewer sound tracks than the server lists: any is better than none.
-    if (!st.isAudio && st.tracks.some((t) => t.type === "audio") && !st.tracks.some((t) => t.type === "audio" && t.selected)) await this.engine.set("aid", "auto").catch(() => {});
+    if (!st.isAudio && (await this.engine.get("aid").catch(() => null)) === "no") await this.engine.set("aid", "auto").catch(() => {});
     const { audio, sub } = this.wantedTracks(streams, this.pendingStart, this.chosenTracks);
     if (st.playMethod !== "Transcode") {
       if (audio !== undefined && audio >= 0) await this.selectAudioByIndex(audio, false);
-      if (sub !== undefined) await this.selectSubByIndex(sub, false);
+      if (sub === undefined) return;
+      // (mpv forgets the preset when the last file had other tracks: then only once the picture is there.)
+      const stream = streams.find((x) => x.Index === sub && x.Type === "Subtitle"), token = this.loadToken;
+      const id = stream && !stream.IsExternal ? this.mpvTrackFor(stream, "sub")?.id : undefined;
+      if (id !== undefined && (await this.engine.get("sid").catch(() => null)) !== String(id)) {
+        await Promise.race([this.firstPicture, new Promise((r) => setTimeout(r, 4000))]);
+        if (token !== this.loadToken) return;
+      }
+      await this.selectSubByIndex(sub, false);
     } else if (sub !== undefined && streams.some((x) => x.Index === sub && x.Type === "Subtitle" && x.DeliveryMethod === "External")) {
       // A converted video carries no subtitles: the server sends them next to it.
       await this.selectSubByIndex(sub, false);
