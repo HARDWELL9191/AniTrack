@@ -34,8 +34,8 @@ jobs:
       run:
         working-directory: jellyreco
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: iPhone app's list types
@@ -94,15 +94,15 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: jellyreco/package-lock.json
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
@@ -120,7 +120,7 @@ jobs:
           rustc -vV
           node -v
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -251,10 +251,13 @@ jobs:
       JELLYRECO_LINK_MPV: "1"
       # The AppImage tools run without FUSE on the runner.
       APPIMAGE_EXTRACT_AND_RUN: "1"
+      # The AppImage tool only knows the old file name for the app info (JellyReco.appdata.xml), which
+      # appstreamcli rejects; the info is checked below instead.
+      LDAI_NO_APPSTREAM: "1"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
@@ -267,7 +270,7 @@ jobs:
           rustc -vV
           node -v
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -279,7 +282,7 @@ jobs:
       - name: Install packages
         run: npm ci
 
-      - name: Playback engine (FFmpeg 8 + libmpv 0.41) and on-device AI files
+      - name: Playback engine (FFmpeg 9 + libmpv 0.42) and on-device AI files
         run: ./tools/ci_run.sh "Dependencies" ./tools/prepare_deps_linux.sh
 
       - name: Version (1.0.<build number>, the same for both platforms)
@@ -327,6 +330,11 @@ jobs:
           find "$RUNNER_TEMP/squashfs-root" -path "*ai/*" -maxdepth 4 | head -20
           # The subtitle fonts (Linux has none of Windows' fonts): without them digits and "!" come out smaller.
           [ -n "$(find "$RUNNER_TEMP/squashfs-root" -path '*/fonts/Inter-Bold.ttf' -size +100k)" ] || { echo "::error::The subtitle fonts aren't in the AppImage"; exit 1; }
+
+          # The app info software centers read.
+          command -v appstreamcli > /dev/null || sudo apt-get install -y -qq appstream > /dev/null
+          appstreamcli validate --no-net "$RUNNER_TEMP/squashfs-root/usr/share/metainfo/com.tim.jellyreco.metainfo.xml" \
+            || { echo "::error::The app info (AppStream) isn't valid or is missing"; exit 1; }
 
           # Graphics libraries must come from the system (its GPU driver), not the AppImage: a bundled
           # libGL / libEGL / libgbm / Mesa would make WebKit and mpv fall back to software rendering.

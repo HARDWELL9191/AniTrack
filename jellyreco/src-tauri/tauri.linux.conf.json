@@ -8,7 +8,7 @@
     "linux": {
       "appimage": {
         "files": {
-          "/usr/share/metainfo/JellyReco.appdata.xml": "linux/JellyReco.appdata.xml"
+          "/usr/share/metainfo/com.tim.jellyreco.metainfo.xml": "linux/com.tim.jellyreco.metainfo.xml"
         }
       }
     }
