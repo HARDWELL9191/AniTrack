@@ -76,11 +76,12 @@ struct LibraryView: View {
                     .contains { $0.localizedCaseInsensitiveContains(text) }
             }
         }
-        return list.map { ($0, notForMeKey($0)) }
-            .sorted { a, b in
-                a.1 != b.1 ? a.1 > b.1 : a.0.displayTitle(lang).localizedCompare(b.0.displayTitle(lang)) == .orderedAscending
-            }
-            .map(\.0)
+        let keyed: [(media: Media, key: Int, title: String)] = list.map { ($0, notForMeKey($0), $0.displayTitle(lang)) }
+        let sorted = keyed.sorted { a, b in
+            if a.key != b.key { return a.key > b.key }
+            return a.title.localizedCompare(b.title) == .orderedAscending
+        }
+        return sorted.map { $0.media }
     }
 
     /// What the chosen sorting means for a show that has no list entry (dates and your score: by title).
