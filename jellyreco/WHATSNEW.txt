@@ -3,3 +3,4 @@
 • Linux: video plays smoothly on fast screens (such as 165 Hz) and at display scaling like 120 %.
 • The ⋯ menu always opens under its button, in full, with its scroll bar inside the corners.
 • The app icon on the connect screen is no longer cut off, and the highlight in the server settings no longer runs into the scroll bar.
+• Lyrics you upload or delete show up right away.
