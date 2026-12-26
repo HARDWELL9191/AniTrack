@@ -85,7 +85,7 @@ jobs:
       - name: Player against a real server
         run: |
           npm ci --no-audit --no-fund
-          npx vite build --ssr tools/player_check.ts --outDir "$RUNNER_TEMP/pc/check"
+          npx vite build --ssr tools/player_check.ts --outDir .check
           tools/player_check.sh "$RUNNER_TEMP/pc"
       - uses: actions/upload-artifact@v7
         if: always()
