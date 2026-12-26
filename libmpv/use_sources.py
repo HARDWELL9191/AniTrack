@@ -27,4 +27,5 @@ for dep in lock["apple"]["dependencies"]:
         for r in dep["runtime"]:
             r.update(url=f"{new['base']}/{r['url'].rsplit('/', 1)[1]}", sha256=new["runtime"][r["framework"]])
         print(dep["id"], old, "->", new["version"])
+lock["apple"]["toolchain"].update(want["toolchain"])   # the Xcode on GitHub's image
 lock_path.write_text(json.dumps(lock, indent=2) + "\n")

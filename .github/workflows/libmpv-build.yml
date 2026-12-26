@@ -20,8 +20,8 @@ permissions:
   contents: write
 
 env:
-  MPVUI_REF: "0.8.0"
-  MPVUI_COMMIT: "0cb499c"
+  MPVUI_REF: "0.13.0"
+  MPVUI_COMMIT: "9b2073c"
   # Slices the app needs: iOS device + iOS simulator (arm64 and x86_64, like the published artifact).
   MPV_SLICES: "ios,isimulator"
   # One folder per build on the libmpv-binaries branch (not in Releases, which list only the apps),
@@ -30,7 +30,7 @@ env:
 
 jobs:
   libmpv:
-    # Same image as the app workflow: macOS 27, Apple silicon, Xcode 27.1 (27A9275), which MPVUI 0.8.0 pins.
+    # Same image as the app workflow: macOS 27, Apple silicon, Xcode 27.1 (27A9275), set in libmpv/sources.json.
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
