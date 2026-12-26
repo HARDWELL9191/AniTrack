@@ -115,7 +115,7 @@ struct ItemDetailView: View {
             HStack(alignment: .bottom, spacing: 14) {
                 if current.kind != .episode {
                     RemoteImage(url: model.client?.posterURL(current, width: 360))
-                        .frame(width: 104, height: 156)
+                        .frame(width: 120, height: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(alignment: .topLeading) { CoverBubbles(item: current).padding(5) }
                         .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
