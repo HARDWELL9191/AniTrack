@@ -457,15 +457,16 @@ export function PageHeader({ title, children, back, subtitle }: { title: ReactNo
 }
 
 /** "Refresh" in a page's header: reloads what the page shows (the icon spins until it's done). */
-export function RefreshButton({ run }: { run: () => unknown }) {
-  const [busy, setBusy] = useState(false);
+export function RefreshButton({ run, title = "Refresh", running }: { run: () => unknown; title?: string; running?: boolean }) {
+  const [own, setBusy] = useState(false);
+  const busy = own || !!running;
   const click = async () => {
     if (busy) return;
     setBusy(true);
     try { await run(); } finally { setBusy(false); }
   };
   return (
-    <button className={`glass-button refresh-button${busy ? " busy" : ""}`} title="Refresh" onClick={() => void click()} disabled={busy}>
+    <button className={`glass-button refresh-button${busy ? " busy" : ""}`} title={title} onClick={() => void click()} disabled={busy}>
       <Icon name="refresh" size={15} /> Refresh
     </button>
   );

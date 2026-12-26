@@ -2,7 +2,7 @@
 // on live AniList data: seasons with their own names are one show, sequels are their own.
 // node tools/show_groups_check.ts [wide]
 import { AniListClient, groupSeasons, isSeasonMedia, type Media, seasonChain, setAniListStorage } from "../src/core/anilist.ts";
-import { refreshSeries } from "../src/core/series.ts";
+import { refreshSeries, SERIES_KEY } from "../src/core/series.ts";
 import { Queries } from "../src/core/anilistQueries.ts";
 const memory = new Map<string, string>();
 setAniListStorage({ get: (k) => memory.get(k) ?? null, set: (k, v) => void memory.set(k, v) });
@@ -31,7 +31,7 @@ for (const source of ["built-in", "online"]) {
     const store = new Map<string, string>();
     (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
     await refreshSeries(true);
-    const kept = JSON.parse(store.get("anime-series.v1") ?? "null");
+    const kept = JSON.parse(store.get(SERIES_KEY) ?? "null");
     check(!!kept?.etag && kept.text.length > 10_000, "the season list was fetched online and saved");
     let status = 0; const real = globalThis.fetch;
     globalThis.fetch = (async (u: any, i: any) => { const r = await real(u, i); status = r.status; return r; }) as any;

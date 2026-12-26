@@ -1,19 +1,57 @@
 // Home: continue watching, next up, picked for you, my media, latest per library, favorites and
 // what's on Live TV. Sections and their order are set in Settings → Home.
 
+import { useEffect, useRef, useState } from "react";
 import { LIST_FIELDS } from "../core/api";
 import type { HomeSection } from "../core/settings";
 import type { Item } from "../core/types";
 import { viewIcon } from "./app";
-import { Cover, Empty, ItemCard, Shelf, useLoad } from "./components";
+import { Cover, Empty, ItemCard, RefreshButton, Shelf, useLoad as useLoadPlain } from "./components";
 import { Icon } from "./icons";
 import { ui, useModel, useNavigate } from "./state";
 import { TitleCard, useForYou } from "./foryou";
 import { entryId, titleId } from "../core/titles";
 import { myListActions } from "./lists";
 
+/** Shelves being loaded right now, so Refresh turns until every one of them is up to date. */
+const loads = new Set<Promise<unknown>>();
+const useLoad = <T,>(load: () => Promise<T>, deps: unknown[]) => useLoadPlain<T>(() => {
+  const p = load();
+  loads.add(p);
+  void p.catch(() => {}).finally(() => loads.delete(p));
+  return p;
+}, deps);
+
+/** Everything on Home, from the server and AniList: the shelves, your libraries, My List and your
+ *  anime lists. (It used to reload only the shelves, with nothing to see while it did.) */
+async function reloadHome(model: ReturnType<typeof useModel>, shelves: boolean) {
+  const seen = new Promise((r) => setTimeout(r, 600));   // a quick server: the turn still shows
+  if (shelves) model.dataChanged();
+  void model.reco.ensure(true).then(() => model.notify()).catch(() => {});   // which titles you have now (can take a while)
+  await Promise.all([
+    model.api?.me().then((u) => { model.user = u; }).catch(() => {}),
+    model.loadViews(),   // says so when the server can't be reached
+    model.storage?.load().catch(() => {}),
+    model.anilist.loggedIn ? model.anilist.refreshList().catch(() => {}) : undefined,
+  ]);
+  model.notify();
+  await new Promise((r) => setTimeout(r, 50));
+  await Promise.allSettled([...loads]);
+  await seen;
+}
+
 export function HomePage({ refreshKey }: { refreshKey: number }) {
   const model = useModel();
+  // F5 / Ctrl+R: the same as the button.
+  const [byKey, setByKey] = useState(false);
+  const lastKey = useRef(refreshKey);
+  useEffect(() => {
+    if (lastKey.current === refreshKey) return;
+    lastKey.current = refreshKey;
+    if (model.tab !== "home") return;
+    setByKey(true);
+    void reloadHome(model, false).finally(() => setByKey(false));
+  }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const sections = model.settings.homeSections.filter((s) => s !== "none");
   return (
     <div className="page">
@@ -25,9 +63,7 @@ export function HomePage({ refreshKey }: { refreshKey: number }) {
         {/* Reloads every shelf from the server (also F5 / Ctrl+R): picks up what was watched on
             other devices while the app stayed open. */}
         <div className="page-head-actions">
-          <button className="glass-button" title="Refresh (F5)" onClick={() => model.dataChanged()}>
-            <Icon name="refresh" size={15} /> Refresh
-          </button>
+          <RefreshButton title="Refresh (F5)" run={() => reloadHome(model, true)} running={byKey} />
         </div>
       </header>
       {!model.views.length && <Empty icon="folder" title="No libraries" text="This account can't see any libraries yet." />}

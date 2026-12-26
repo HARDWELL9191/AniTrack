@@ -9,7 +9,7 @@ let fetchImpl: FetchFn = (url, init) => fetch(url, init);
 export const setSeriesFetch = (f: FetchFn) => (fetchImpl = f);
 
 const LIST = "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json";
-const KEY = "anime-series.v2";
+export const SERIES_KEY = "anime-series.v2";
 const CHECK_EVERY = 60 * 60_000;
 
 interface Saved { at: number; etag: string; text: string }
@@ -97,7 +97,7 @@ export function buildSeries(list: unknown): string | null {
 function load(): Map<number, Series> {
   if (map) return map;
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Saved | null;
+    const s = JSON.parse(localStorage.getItem(SERIES_KEY) ?? "null") as Saved | null;
     // A new app version can bring a newer copy than the one saved last.
     if (s && typeof s.text === "string" && s.text.length > 10_000 && s.at > BUILT_IN_AT) saved = s;
   } catch { /* none saved */ }
@@ -124,7 +124,7 @@ export function refreshSeries(force = false): Promise<boolean> {
       const changed = text !== (saved?.text ?? BUILT_IN_SERIES);
       saved = { at: Math.floor(Date.now() / 1000), etag: r.headers.get("ETag") ?? "", text };
       map = parse(text);
-      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full: fetched again next time */ }
+      try { localStorage.setItem(SERIES_KEY, JSON.stringify(saved)); } catch { /* full: fetched again next time */ }
       return changed;
     } catch { return false; /* offline: what's there stays */ } finally { clearTimeout(timer); checking = null; }
   })();
