@@ -84,8 +84,6 @@ const paths: Record<string, JSX.Element> = {
   skipForward: <><path d="m13 6 7 6-7 6z" /><path d="m4 6 7 6-7 6z" /></>,
   prev: <><path d="M6 5v14" /><path d="M19 5 9 12l10 7z" /></>,
   next: <><path d="M18 5v14" /><path d="M5 5l10 7-10 7z" /></>,
-  rewind10: <><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" /><path d="M4 3.5v5h5" /><text x="12" y="15.5" fontSize="7" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="700">10</text></>,
-  forward10: <><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5" /><path d="M20 3.5v5h-5" /><text x="12" y="15.5" fontSize="7" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="700">10</text></>,
   fullscreen: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   exitFullscreen: <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />,
   pip: <><rect x="3" y="5" width="18" height="14" rx="2" /><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor" /></>,
@@ -139,11 +137,21 @@ const paths: Record<string, JSX.Element> = {
 
 export type IconName = keyof typeof paths;
 
+/** "rewind15", "forward30"…: the arrow with its number of seconds. */
+function skipIcon(name: string) {
+  const m = /^(rewind|forward)(\d+)$/.exec(name);
+  if (!m) return null;
+  return (<>
+    {m[1] === "rewind" ? <><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" /><path d="M4 3.5v5h5" /></> : <><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5" /><path d="M20 3.5v5h-5" /></>}
+    <text x="12" y={m[2].length > 2 ? 14.8 : 15.5} fontSize={m[2].length > 2 ? 5.6 : 7} textAnchor="middle" fill="currentColor" stroke="none" fontWeight="700">{m[2]}</text>
+  </>);
+}
+
 export function Icon({ name, size = 18, className, strokeWidth = 1.9 }: { name: IconName | string; size?: number; className?: string; strokeWidth?: number }) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {paths[name] ?? null}
+      {paths[name] ?? skipIcon(name)}
     </svg>
   );
 }

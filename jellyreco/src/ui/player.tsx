@@ -187,10 +187,10 @@ export function PlayerOverlay() {
       const k = e.key;
       const handled = () => { e.preventDefault(); e.stopPropagation(); poke(); };
       if (k === " " || k === "k" || k === "MediaPlayPause") { handled(); void p.togglePause(); show(st.paused ? "playFill" : "pauseFill"); }
-      else if (k === "ArrowRight" && !e.shiftKey) { handled(); void p.seekBy(s.seekShort); show("forward10", `+${s.seekShort}s`); }
-      else if (k === "ArrowLeft" && !e.shiftKey) { handled(); void p.seekBy(-(s.seekBack || s.seekShort)); show("rewind10", `−${s.seekBack || s.seekShort}s`); }
-      else if (k === "l" || (k === "ArrowRight" && e.shiftKey)) { handled(); void p.seekBy(s.seekLong); show("forward10", `+${s.seekLong}s`); }
-      else if (k === "j" || (k === "ArrowLeft" && e.shiftKey)) { handled(); void p.seekBy(-s.seekLong); show("rewind10", `−${s.seekLong}s`); }
+      else if (k === "ArrowRight" && !e.shiftKey) { handled(); void p.seekBy(s.seekShort); show(`forward${s.seekShort}`, `+${s.seekShort}s`); }
+      else if (k === "ArrowLeft" && !e.shiftKey) { handled(); void p.seekBy(-(s.seekBack || s.seekShort)); show(`rewind${s.seekBack || s.seekShort}`, `−${s.seekBack || s.seekShort}s`); }
+      else if (k === "l" || (k === "ArrowRight" && e.shiftKey)) { handled(); void p.seekBy(s.seekLong); show(`forward${s.seekLong}`, `+${s.seekLong}s`); }
+      else if (k === "j" || (k === "ArrowLeft" && e.shiftKey)) { handled(); void p.seekBy(-s.seekLong); show(`rewind${s.seekLong}`, `−${s.seekLong}s`); }
       else if (k === "ArrowUp") { handled(); void p.setVolume(st.volume + 5); show("speakerFill", `${Math.round(Math.min(st.volume + 5, s.volumeBoostMax))}%`); }
       else if (k === "ArrowDown") { handled(); void p.setVolume(st.volume - 5); show("speakerLowFill", `${Math.round(Math.max(st.volume - 5, 0))}%`); }
       else if (k === "m") { handled(); void p.toggleMute(); show(st.muted ? "speakerFill" : "speakerMuteFill"); }
@@ -354,9 +354,9 @@ export function PlayerOverlay() {
           <div className="pd-controls">
             <div className="pd-left">
               <button className="pd-button" disabled={st.index === 0 && st.position < 5} onClick={() => void p.previous()} title="Previous (P)" aria-label="Previous"><Icon name="prevFill" size={20} /></button>
-              <button className="pd-button" onClick={() => void p.seekBy(-(model.settings.seekBack || model.settings.seekShort))} title={`Back ${model.settings.seekBack || model.settings.seekShort} seconds (←)`} aria-label="Back"><Icon name="rewind10" size={24} strokeWidth={1.8} /></button>
+              <button className="pd-button" onClick={() => void p.seekBy(-(model.settings.seekBack || model.settings.seekShort))} title={`Back ${model.settings.seekBack || model.settings.seekShort} seconds (←)`} aria-label="Back"><Icon name={`rewind${model.settings.seekBack || model.settings.seekShort}`} size={24} strokeWidth={1.8} /></button>
               <button className="pd-button play" onClick={() => void p.togglePause()} title={st.paused ? "Play (Space)" : "Pause (Space)"} aria-label={st.paused ? "Play" : "Pause"}><Icon name={st.paused ? "playFill" : "pauseFill"} size={30} /></button>
-              <button className="pd-button" onClick={() => void p.seekBy(model.settings.seekShort)} title={`Forward ${model.settings.seekShort} seconds (→)`} aria-label="Forward"><Icon name="forward10" size={24} strokeWidth={1.8} /></button>
+              <button className="pd-button" onClick={() => void p.seekBy(model.settings.seekShort)} title={`Forward ${model.settings.seekShort} seconds (→)`} aria-label="Forward"><Icon name={`forward${model.settings.seekShort}`} size={24} strokeWidth={1.8} /></button>
               <button className="pd-button" disabled={st.index >= st.queue.length - 1 && !st.upNext} onClick={() => void p.next()} title="Next (N)" aria-label="Next"><Icon name="nextFill" size={20} /></button>
               <Volume st={st} p={p} />
             </div>
