@@ -95,6 +95,7 @@ const label = (list: { label: string; selected: boolean }[]) => list.find((x) =>
 async function watch(name: string, set: Partial<Settings>, method: string) {
   console.log(`\n${name}`);
   try {
+  if (process.env.ONLY && !name.startsWith(process.env.ONLY)) return;
   settings = { ...settings, ...set };
   mpv.opened.length = 0;
   await p.playItem(film, { startSeconds: 100 });
