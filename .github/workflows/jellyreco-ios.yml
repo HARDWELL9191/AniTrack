@@ -20,7 +20,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: What's New is written for this version
         run: |
           v=$(head -1 tools/altstore/whatsnew.txt)
@@ -151,9 +151,9 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Get the test files (served over HTTP to the simulator's player)
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: format-samples
           path: samples
@@ -209,7 +209,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Generate test files
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg mkvtoolnix > /dev/null
@@ -228,8 +228,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: format-samples
           path: samples
@@ -264,7 +264,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # MPVUI's published build: the same decoders and demuxers as the app's own build (which adds
       # only subtitle-placement patches and has no macOS slice for this Mac-side tester).
@@ -306,7 +306,7 @@ jobs:
             -o rendertest 2>&1 | tee -a link.log
 
       - name: Get the test files
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: format-samples
           path: samples
@@ -319,7 +319,7 @@ jobs:
           ./formattest samples/*.mkv samples/*.mp4 samples/*.avi samples/*.wmv samples/*.ts samples/*.webm samples/*.mov samples/*.m2ts 2>&1 | tee formattest.log
 
       - name: Get the subtitle Jellyfin served
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: jellyfin-subs
           path: jfsubs
@@ -382,8 +382,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: JellyReco-ipa
       - name: Unpack the IPA (the AltStore source reads the app's Info.plist)
