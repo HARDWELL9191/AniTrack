@@ -26,8 +26,9 @@ print("loaded", media.count)
 for source in ["built-in", "online"] {
     if source == "online" {
         _ = await AnimeSeries.refresh(force: true)
-        check(AnimeSeries.lastStatus == 200, "the season list was fetched online (HTTP \(AnimeSeries.lastStatus))")
-        check((DiskCache.load(AnimeSeries.Saved.self, name: "anime-series")?.text.count ?? 0) > 10_000, "and saved")
+        // (304 on a second try: the first one already saved it.)
+        check([200, 304].contains(AnimeSeries.lastStatus), "the season list was fetched online (HTTP \(AnimeSeries.lastStatus))")
+        check((DiskCache.load(AnimeSeries.Saved.self, name: "anime-series-v2")?.text.count ?? 0) > 10_000, "and saved")
         let again = await AnimeSeries.refresh(force: true)
         check(AnimeSeries.lastStatus == 304 && !again, "unchanged list isn't downloaded again (HTTP \(AnimeSeries.lastStatus))")
         let quiet = await AnimeSeries.refresh()
