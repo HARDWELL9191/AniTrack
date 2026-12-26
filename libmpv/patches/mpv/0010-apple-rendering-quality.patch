@@ -374,7 +374,7 @@ index f24918d4607e08ff4eeb0f6fdf9823ded0670c3b..b92d10c937a925ec68c7f5775e572a0e
  enum mp_content_type {
      MP_CONTENT_NONE, // used for force-window
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 20c7df775ae59e9162800c6584cb69699c541ce2..7059b82d23c393540f04ca4c0e35209d1bdb5f77 100644
+index 8b685117168c859dc7482b39a8400fc3510b0217..5bd9a6e2456c4bf93832f40985f3a1eee57ad24d 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -35,6 +35,7 @@

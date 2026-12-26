@@ -1,5 +1,5 @@
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 1f78f71aa904bd21bff7186b7f6a459c3b10f73e..eadfc860a54dd9882e4c67bc80f974af447b1447 100644
+index 6e7f5ade69daddc906a6385094319c1d6ad3e281..240790a38cfba5e0d0932a55016502464317d759 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -83,6 +83,11 @@ struct avfoundation_opts {
