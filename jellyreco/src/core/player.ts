@@ -408,6 +408,8 @@ export class PlayerController {
     if (base.Id.startsWith("local:")) {
       this.patch({ index, item: base, loading: true, error: null, ended: false, position: 0, duration: 0, tracks: [], audioOptions: [], subOptions: [], chapters: [], segments: [], trickplay: null, activeSegment: null, mediaSource: null, playMethod: "DirectPlay", isAudio: false });
       await this.engine.set("start", "none");
+      await this.engine.set("aid", "auto").catch(() => {});
+      await this.engine.set("sid", "auto").catch(() => {});
       await this.engine.set("pause", "no");
       await this.engine.command(["loadfile", base.Path ?? base.Id.slice(6), "replace"]);
       return;
@@ -508,6 +510,7 @@ export class PlayerController {
     await this.engine.set("http-header-fields", headers.join(","));
     await this.engine.set("force-media-title", mediaTitle(item));
     await this.engine.set("volume-gain", String(isAudio ? await this.musicGain(api, item) : 0)).catch(() => {});
+    await this.presetTracks(source, method, isAudio, opts);
     // mpv keeps "paused" from the last video: a new one always starts playing.
     await this.engine.set("pause", "no");
     await this.engine.command(["loadfile", url, "replace"]);
@@ -686,9 +689,26 @@ export class PlayerController {
     return { audio, sub };
   }
 
+  /** mpv opens the file with the right sound track and subtitle already on. Turned on only after it
+   *  opened, an embedded subtitle makes mpv read again from 10 seconds earlier (to catch lines that
+   *  are already on screen), and a resumed video then started those 10 seconds early. */
+  private async presetTracks(source: MediaSource, method: PlayMethod, isAudio: boolean, opts: PlayOptions) {
+    let aid = "auto", sid = "no";
+    if (method !== "Transcode" && !isAudio) {
+      const streams = source.MediaStreams ?? [], want = this.wantedTracks(streams, this.pendingStart, opts);
+      const place = (type: string, index: number | undefined) => streams.filter((x) => x.Type === type && !x.IsExternal).sort((a, b) => a.Index - b.Index).findIndex((x) => x.Index === index) + 1;
+      aid = String(place("Audio", want.audio) || "auto");
+      sid = String(place("Subtitle", want.sub) || "no");
+    }
+    await this.engine.set("aid", aid).catch(() => {});
+    await this.engine.set("sid", sid).catch(() => {});
+  }
+
   private async applyStartTracks() {
     const st = this.state;
     const streams = st.mediaSource?.MediaStreams ?? [];
+    // The file has fewer sound tracks than the server lists: any is better than none.
+    if (!st.isAudio && st.tracks.some((t) => t.type === "audio") && !st.tracks.some((t) => t.type === "audio" && t.selected)) await this.engine.set("aid", "auto").catch(() => {});
     const { audio, sub } = this.wantedTracks(streams, this.pendingStart, this.chosenTracks);
     if (st.playMethod !== "Transcode") {
       if (audio !== undefined && audio >= 0) await this.selectAudioByIndex(audio, false);
@@ -941,7 +961,7 @@ export class PlayerController {
     if (!t || !api || !item) { this.theme = null; if (this.state.themeVideo) this.patch({ themeVideo: false }); return; }
     const set = (k: string, v: string) => this.engine.set(k, v).catch(() => {});
     await set("start", "none"); await set("http-header-fields", ""); await set("volume-gain", "0"); await set("speed", "1");
-    await set("volume", String(Math.min(100, this.getSettings().volume))); await set("panscan", "1"); await set("pause", "no");
+    await set("volume", String(Math.min(100, this.getSettings().volume))); await set("panscan", "1"); await set("aid", "auto"); await set("sid", "no"); await set("pause", "no");
     if (this.theme !== t || this.state.active) return;
     await this.engine.command(["loadfile", api.staticStreamUrl(item.Id, item.Id, null, item.Container ?? null, !t.video), "replace"]);
   }
