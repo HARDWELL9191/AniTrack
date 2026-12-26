@@ -163,25 +163,26 @@ function AniListRate({ media, finished, close }: { media: Media; finished?: bool
   );
 }
 
-/** Everything finished on the server that's still planned (or has no score) on AniList: rate and complete in one go. */
+/** Every anime finished on the server that isn't Completed (or has no score) on AniList, on your lists or not: rate and complete in one go. */
 function RateFinished({ close }: { close: () => void }) {
   const model = useModel();
   const ani = model.anilist;
   const [scores, setScores] = useState<Record<string, number>>({});
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const rows = ani.toRate;
-  // On your lists already: included. Not on your AniList at all: only when you rate or tick it.
-  const included = (f: (typeof rows)[number]) => chosen[f.key] ?? (!!scores[f.key] || (ani.isListed(f) && ani.openSeasons(f).length > 0));
+  // Everything that isn't Completed yet is included, also what was never on your AniList (watched before
+  // you kept one). Completed without a score: once you rate it.
+  const included = (f: (typeof rows)[number]) => chosen[f.key] ?? (!!scores[f.key] || ani.openSeasons(f).length > 0);
   const picked = rows.filter(included);
   const busy = ani.completing;
   const state = (f: (typeof rows)[number]) => {
-    if (!ani.isListed(f)) return "Not on your AniList";
+    if (!ani.isListed(f)) return "Finished, not on your AniList yet";
     if (!ani.openSeasons(f).length) return "Completed, not rated";
     return ani.openSeasons(f).some((m) => ani.isPlanned(m.id)) ? "Finished, still on Planning" : "Finished, not Completed yet";
   };
   return (
     <Modal title="Rate what you finished" onClose={close} width={720}>
-      <p className="muted small">You watched every season of these on your server (specials don't count). Rate the ones you like; the ones you don't rate are still marked Completed.</p>
+      <p className="muted small">You watched every season of these on your server (specials don't count). Rate the ones you like; the ones you don't rate are still marked Completed. Untick what you don't want on AniList.</p>
       {!rows.length ? <Empty icon="checkCircleFill" title="All caught up" text="Everything you finished is Completed and rated on AniList." /> : (
         <div className="finish-rows">
           {rows.map((f) => (

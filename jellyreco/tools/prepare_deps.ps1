@@ -4,7 +4,7 @@
 #                  really be built for that architecture. x64 uses the baseline build (any 64-bit
 #                  CPU), not the x86_64-v3 one (Haswell and newer only). Also leaves the matching
 #                  ffmpeg.exe in $env:RUNNER_TEMP\ffmpeg for the playback check (not shipped).
-#  resources/ai  : ONNX Runtime 1.31.1, BAAI bge-small-en-v1.5 with its input fixed to 1 x 128 tokens
+#  resources/ai  : ONNX Runtime 1.32.0, BAAI bge-small-en-v1.5 with its input fixed to 1 x 128 tokens
 #                  (as AniReco), and the hardware plugins:
 #                    arm64: Qualcomm's QNN plugin (Snapdragon NPU) + WebGPU plugin (Adreno GPU)
 #                    x64:   Intel's OpenVINO plugin in ai/openvino (Core Ultra NPU) + WebGPU plugin
@@ -91,10 +91,10 @@ if ($ff -and $env:RUNNER_TEMP) {
 }
 
 # --- On-device AI (same model and ONNX Runtime as AniReco's Windows build) --------------------------
-$OrtVersion = "1.31.1"
-$QnnVersion = "2.7.0"
-$OpenVinoVersion = "1.8.1"
-$WebGpuVersion = "0.5.0"
+$OrtVersion = "1.32.0"
+$QnnVersion = "2.9.0"
+$OpenVinoVersion = "1.9.0"
+$WebGpuVersion = "0.6.0"
 $ModelRepo = "https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/main"
 function Get-Wheel($name, $version) {
   # (Output goes to the log, not into the function's result: only the folder is returned.)
@@ -147,7 +147,7 @@ Get-ChildItem $aiOut -Recurse -Filter "*.dll" | Where-Object { $_.Name -notmatch
 }
 Invoke-WebRequest "$ModelRepo/onnx/model.onnx" -OutFile (Join-Path $aiOut "model.onnx")
 Invoke-WebRequest "$ModelRepo/vocab.txt" -OutFile (Join-Path $aiOut "vocab.txt")
-python -m pip install --quiet "onnx==1.23.2"
+python -m pip install --quiet "onnx==1.24.0"
 python -I (Join-Path $PSScriptRoot "static_shapes.py") (Join-Path $aiOut "model.onnx") 128
 if ($LASTEXITCODE -ne 0) { throw "static_shapes.py failed" }
 

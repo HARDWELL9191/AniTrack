@@ -1,7 +1,7 @@
 // App shell: sidebar (Home, For You, Search, Favorites, your libraries, Settings, Dashboard), a page
 // stack per tab, sheets, the right-click menu, toasts, and the player on top of everything.
 
-import { Component, type ReactNode, useEffect, useState } from "react";
+import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Tab } from "../core/model";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import darkIcon from "../assets/app-icon-dark.png";
@@ -14,11 +14,11 @@ import { HomePage } from "./home";
 import { Icon } from "./icons";
 import { BrowsePage, GenrePage, LibraryPage, LiveGuidePage, PersonPage, StudioPage } from "./library";
 import { ItemMenu } from "./menu";
-import { MiniPlayer, PlayerOverlay, usePlayer } from "./player";
+import { MiniPlayer, PlayerOverlay, usePlayerOpen } from "./player";
 import { SearchPage } from "./search";
 import { SettingsPage } from "./settings";
 import { Sheets } from "./sheets";
-import { type Route, ui, useModel, useUI } from "./state";
+import { PageShown, type Route, ui, useModel, useUI } from "./state";
 import { WelcomePage } from "./welcome";
 import { AnimeListsPage, listCounts, NotForMePage, TitleListPage } from "./lists";
 import { Cover, Modal, Spinner } from "./components";
@@ -49,12 +49,19 @@ export const viewIcon = (collectionType?: string | null) => {
 export function App() {
   const model = useModel();
   const state = useUI();
-  const player = usePlayer();
+  const player = usePlayerOpen();
   // The window's icon (taskbar, Alt+Tab) follows the chosen app icon.
   useEffect(() => {
     if (isTauri()) void invoke("set_app_icon", { variant: model.settings.appIcon }).catch(() => {});
   }, [model.settings.appIcon]);
   const [refresh, setRefresh] = useState(0);
+  const visited = useRef(new Set<Tab>());
+  // Which titles you have (for the lists' and My List's "on your server" marks): once, a moment after signing in.
+  useEffect(() => {
+    if (!model.signedIn) return;
+    const t = setTimeout(() => void model.reco.ensure().then(() => model.notify()).catch(() => {}), 1500);
+    return () => clearTimeout(t);
+  }, [model, model.signedIn, model.user?.Id]);
 
   // F5 / Ctrl+R refreshes the page you're on. Alt+← and the mouse back button go back.
   useEffect(() => {
@@ -83,18 +90,18 @@ export function App() {
   const ani = model.anilist;
   const watching = player.active && !player.isAudio;
   const account = ani.viewer ? `${model.user?.Id}-${ani.viewer.id}` : "";
-  const planned = ani.toRate.filter((f) => ani.isListed(f) && ani.openSeasons(f).length > 0).length;
+  const waiting = ani.toRate.filter((f) => ani.openSeasons(f).length > 0).length;
   useEffect(() => {
     if (watching || !model.signedIn) return;
     if (ani.finishedPrompt) {
       const media = ani.finishedPrompt;
       ani.finishedPrompt = null;
       ui.openSheet({ kind: "anilistRate", media, finished: true });
-    } else if (account && planned && !ui.sheets.length && !localStorage.getItem(`rate-finished-shown-${account}`)) {
-      localStorage.setItem(`rate-finished-shown-${account}`, "1");
+    } else if (account && waiting && !ui.sheets.length && !localStorage.getItem(`rate-finished-asked-${account}`)) {
+      localStorage.setItem(`rate-finished-asked-${account}`, "1");
       ui.openSheet({ kind: "rateFinished" });
     }
-  }, [watching, ani.finishedPrompt, account, planned, model.signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [watching, ani.finishedPrompt, account, waiting, model.signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!model.didBootstrap) return <div className="boot"><Spinner /></div>;
   // A video file opened with the app plays even before signing in.
@@ -109,6 +116,8 @@ export function App() {
   }
 
   const videoOn = player.active && !player.isAudio;
+  // A tab is built the first time it's opened, and then kept (its place and its data).
+  visited.current.add(model.tab);
   const counts = listCounts(model);
   const user = model.user!;
   const library = model.views.find((v) => v.Id === model.libraryId);
@@ -159,10 +168,13 @@ export function App() {
           {tabs.map((t) => {
             const stack = state.stacks[t];
             const top = stack[stack.length - 1];
+            const here = model.tab === t && !videoOn;
+            if (!visited.current.has(t) && !stack.length) return null;
             return (
               <div key={t} className="tab" hidden={model.tab !== t}>
                 {/* The tab's first page stays mounted under pushed pages, keeping its scroll position. */}
                 <div className="scroll" hidden={!!top}>
+                  <PageShown.Provider value={here && !top}>
                   <Guard>
                   {t === "home" && <HomePage refreshKey={refresh} />}
                   {t === "forYou" && <ForYouPage refreshKey={refresh} />}
@@ -176,10 +188,11 @@ export function App() {
                   {t === "settings" && <SettingsPage />}
                   {t === "dashboard" && model.isAdmin && <DashboardRoot />}
                   </Guard>
+                  </PageShown.Provider>
                 </div>
                 {top && (
                   <div className="scroll" key={`${stack.length}-${routeKey(top)}`}>
-                    <Guard><RoutePage route={top} back={() => ui.pop(t)} refreshKey={refresh} /></Guard>
+                    <PageShown.Provider value={here}><Guard><RoutePage route={top} back={() => ui.pop(t)} refreshKey={refresh} /></Guard></PageShown.Provider>
                   </div>
                 )}
               </div>

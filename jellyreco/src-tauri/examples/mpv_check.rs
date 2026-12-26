@@ -28,6 +28,11 @@ fn create(api: &Api) -> ffi::Handle {
             let (k, v) = (cstring(k), cstring(v));
             (api.set_option_string)(h, k.as_ptr(), v.as_ptr());
         }
+        #[cfg(target_os = "linux")]
+        if let Some(file) = jellyreco_lib::mpv::certificates() {
+            let (k, v) = (cstring("tls-ca-file"), cstring(&file));
+            (api.set_option_string)(h, k.as_ptr(), v.as_ptr());
+        }
         let rc = (api.initialize)(h);
         assert!(rc >= 0, "mpv_initialize failed: {}", api.error(rc));
         h

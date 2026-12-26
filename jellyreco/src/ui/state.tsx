@@ -1,6 +1,6 @@
 // Shared UI state: the model hook, per-tab page stacks, sheets, the right-click menu and the player.
 
-import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import type { AppModel, Tab } from "../core/model";
 import type { Media } from "../core/anilist";
 import type { ExternalTitle } from "../core/titles";
@@ -13,6 +13,27 @@ export function useModel(): AppModel {
   const model = useContext(ModelContext)!;
   useSyncExternalStore(model.subscribe, () => model.version);
   return model;
+}
+
+/** False for a page that's kept but not shown: another tab, a page opened over it, or a video on top. */
+export const PageShown = createContext(true);
+const onVisibility = (fn: () => void) => { document.addEventListener("visibilitychange", fn); return () => document.removeEventListener("visibilitychange", fn); };
+/** This page is on screen (and the window isn't minimized). */
+export function usePageShown(): boolean {
+  const visible = useSyncExternalStore(onVisibility, () => !document.hidden);
+  return useContext(PageShown) && visible;
+}
+/** Runs `load` now and every `ms`, only while the page is on screen; again at once when it comes back. */
+export function usePoll(load: () => unknown, ms: number, deps: unknown[] = []) {
+  const shown = usePageShown();
+  const latest = useRef(load);
+  latest.current = load;
+  useEffect(() => {
+    if (!shown) return;
+    void latest.current();
+    const t = setInterval(() => void latest.current(), ms);
+    return () => clearInterval(t);
+  }, [shown, ms, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export type Route =

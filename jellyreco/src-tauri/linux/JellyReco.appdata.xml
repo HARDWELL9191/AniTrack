@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.tim.jellyreco</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>JellyReco</name>
+  <summary>Jellyfin client with an mpv player and personal picks</summary>
+  <description>
+    <p>An unofficial Jellyfin client. It plays every video, audio and subtitle format directly with mpv, and suggests what to watch next with an AI that runs on your PC.</p>
+  </description>
+  <launchable type="desktop-id">JellyReco.desktop</launchable>
+  <url type="homepage">https://github.com/HARDWELL9191/AniTrack</url>
+  <developer id="com.tim"><name>Tim</name></developer>
+  <categories><category>AudioVideo</category><category>Video</category></categories>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -20,6 +20,10 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  # Played over HTTPS by the playback checks (this commit's own file).
+  HTTPS_CLIP: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/jellyreco/tools/https_clip.mkv
+
 jobs:
   # My List / Not for me / Already seen are shared with the iPhone app: the iPhone's own Swift model
   # types (from the jellyfin branch) must decode what this app writes, and the reverse.

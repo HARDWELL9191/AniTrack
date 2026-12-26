@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Linux x86_64 build dependencies for JellyReco (run on Ubuntu 24.04, as in CI):
-#  - FFmpeg 8 (BtbN's GPL shared build: every codec, plus VA-API, NVDEC/CUDA, Vulkan and QSV
-#    decoders) and libmpv 0.41 built against it, installed to $PREFIX and registered with ldconfig,
-#    so the app links libmpv and the AppImage bundler copies it with everything it needs.
+#  - FFmpeg 9 (BtbN's GPL shared build: every codec, plus VA-API, NVDEC/CUDA, Vulkan and QSV
+#    decoders), libass and libplacebo (Ubuntu's are older), and libmpv built against them, installed
+#    to $PREFIX and registered with ldconfig, so the app links libmpv and the AppImage bundler copies
+#    it with everything it needs.
 #  - The on-device AI: ONNX Runtime (CPU, uses AVX2/AVX-512 where the CPU has them) plus its WebGPU
 #    plugin (any Vulkan GPU: AMD, Intel, Nvidia), Intel's OpenVINO plugin in ai/openvino (Core Ultra
 #    NPU, with Intel's NPU driver installed), and the bge-small model with fixed shapes.
@@ -15,11 +16,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$(cd "$HERE/.." && pwd)"
 PREFIX="${PREFIX:-/opt/jellyreco-mpv}"
 WORK="${WORK:-${RUNNER_TEMP:-/tmp}/jellyreco-deps}"
-MPV_TAG="v0.41.0"
-FFMPEG_SERIES="${FFMPEG_SERIES:-8}"
-ORT_VERSION="1.31.1"
-WEBGPU_EP_VERSION="0.5.0"
-OPENVINO_EP_VERSION="1.8.1"
+# Sources by commit, so a moved tag can't change what's built: v0.42.0, v7.387.0, 0.17.5.
+MPV_COMMIT="b0841e8c4d156b8403dc1876c4cbd9011eb583f3"
+PLACEBO_COMMIT="275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
+LIBASS_COMMIT="64ebcac709d949e6059bdacf5356c3af7848e8e5"
+FFMPEG_SERIES="${FFMPEG_SERIES:-9}"
+ORT_VERSION="1.32.0"
+WEBGPU_EP_VERSION="0.6.0"
+OPENVINO_EP_VERSION="1.9.0"
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
 mkdir -p "$WORK"
 
@@ -28,7 +32,7 @@ $SUDO apt-get update -qq
 $SUDO apt-get install -y --no-install-recommends \
   build-essential meson ninja-build pkg-config nasm git curl xz-utils python3-pip python3-venv patchelf file \
   libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libsoup-3.0-dev \
-  libplacebo-dev libass-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
+  libunibreak-dev glslang-dev libshaderc-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
   libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxss-dev libxpresent-dev libxkbcommon-dev \
   libwayland-dev wayland-protocols libegl-dev libgl-dev libgbm-dev libdrm-dev libva-dev libvdpau-dev libvulkan-dev \
   libpulse-dev libasound2-dev libpipewire-0.3-dev libjpeg-dev zlib1g-dev libuchardet-dev liblcms2-dev libzimg-dev \
@@ -39,7 +43,7 @@ echo "::endgroup::"
 
 echo "::group::FFmpeg $FFMPEG_SERIES (BtbN, GPL, shared)"
 # The newest release in the series from BtbN's "latest" release, e.g.
-# ffmpeg-n8.0-latest-linux64-gpl-shared-8.0.tar.xz.
+# ffmpeg-n9.1-latest-linux64-gpl-shared-9.1.tar.xz.
 api="https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
 auth=(); [ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
 name="$( (curl -fsSL "${auth[@]}" "$api" || echo '{"assets": []}') | python3 -c "
@@ -73,16 +77,50 @@ $SUDO ldconfig
 sed -n 1p "$WORK/ffmpeg-version.txt"
 echo "::endgroup::"
 
-echo "::group::libmpv $MPV_TAG"
-rm -rf "$WORK/mpv"
-git clone -q --depth 1 --branch "$MPV_TAG" https://github.com/mpv-player/mpv "$WORK/mpv"
+# A source tree at one commit (with its submodules).
+source_at() {
+  rm -rf "$WORK/$1"
+  git init -q "$WORK/$1"
+  git -C "$WORK/$1" fetch -q --depth 1 "$2" "$3"
+  git -C "$WORK/$1" -c advice.detachedHead=false checkout -q FETCH_HEAD
+  git -C "$WORK/$1" submodule --quiet update --init --recursive --depth 1
+}
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
+echo "::group::libass and libplacebo"
+source_at libass https://github.com/libass/libass "$LIBASS_COMMIT"
+(
+  cd "$WORK/libass"
+  meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared \
+    -Dfontconfig=enabled -Dlibunibreak=enabled -Dtest=disabled -Dcompare=disabled -Dprofile=disabled -Dfuzz=disabled
+  meson compile -C build
+  $SUDO meson install -C build --quiet
+)
+source_at libplacebo https://github.com/haasn/libplacebo "$PLACEBO_COMMIT"
+(
+  cd "$WORK/libplacebo"
+  meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared \
+    -Dvulkan=enabled -Dopengl=enabled -Dshaderc=enabled -Dlcms=enabled -Dtests=false -Ddemos=false
+  meson compile -C build
+  $SUDO meson install -C build --quiet
+)
+$SUDO ldconfig
+echo "::endgroup::"
+
+echo "::group::libmpv"
+source_at mpv https://github.com/mpv-player/mpv "$MPV_COMMIT"
+cat "$WORK/mpv/MPV_VERSION"
+# The app draws mpv's frames in its own window (the render API), so mpv's Wayland windows, which want
+# a newer Wayland than Ubuntu 24.04 has, are left out. VA-API's Wayland side is kept: with it,
+# hardware-decoded frames go to the screen without a copy.
+grep -q "libva.found() and features\['wayland'\]" "$WORK/mpv/meson.build"
+sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/meson.build"
 (
   cd "$WORK/mpv"
   meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Db_lto=false \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dmanpage-build=disabled -Dhtml-build=disabled -Dpdf-build=disabled \
-    -Dlua=disabled -Djavascript=disabled -Dcdda=disabled \
-    -Dgl=enabled -Degl=enabled -Dwayland=enabled -Dx11=enabled -Dvaapi=enabled -Dvulkan=enabled \
+    -Dlua=disabled -Djavascript=disabled -Dcdda=disabled -Dlibcurl=disabled \
+    -Dgl=enabled -Degl=enabled -Dwayland=disabled -Dx11=enabled -Dvaapi=enabled -Dvaapi-wayland=enabled -Dvulkan=enabled \
     -Dpulse=enabled -Dalsa=enabled -Dpipewire=enabled -Duchardet=enabled -Dlcms2=enabled -Dzimg=enabled -Drubberband=enabled \
     -Dlibbluray=enabled -Dlibarchive=enabled -Ddvdnav=enabled
   meson compile -C build
