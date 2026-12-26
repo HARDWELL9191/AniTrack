@@ -102,6 +102,7 @@ async function watch(name: string, set: Partial<Settings>, method: string) {
   if (other) {
     await p.selectAudio(other); await sleep(5000); await playing();
     check(label(p.state.audioOptions) === other.label, `sound switched to ${label(p.state.audioOptions)}`);
+    if (method === "DirectPlay") { const lang = await mpv.get("current-tracks/audio/lang"); check(!!lang && other.label.toLowerCase().startsWith(lang === "jpn" ? "japanese" : "english"), `it really is that one (${lang})`); }
     check(near(p.state.position, 40, 12), `and it goes on at ${p.state.position.toFixed(1)}`);
   }
   const sub = p.state.subOptions.find((o) => o.jfIndex !== -1 && !o.selected);

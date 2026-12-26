@@ -1147,7 +1147,12 @@ export class PlayerController {
     if (stream.IsExternal || (type === "sub" && this.state.playMethod === "Transcode")) {
       return tracks.find((t) => t.external && (t["external-filename"]?.includes(`/Subtitles/${stream.Index}/`) || t["external-filename"]?.endsWith(`-s${stream.Index}.mks`)));
     }
-    const byIndex = tracks.find((t) => !t.external && t["ff-index"] === stream.Index);
+    // Jellyfin numbers the subtitle files next to a video too, before the video's own streams: the
+    // number inside the file is what's left without them. (Taken as it was, picking English could
+    // play the track after it.)
+    const all = this.state.mediaSource?.MediaStreams ?? [];
+    const inFile = stream.Index - all.filter((s) => s.IsExternal && s.Index < stream.Index).length;
+    const byIndex = tracks.find((t) => !t.external && t["ff-index"] === inFile);
     if (byIndex) return byIndex;
     // Fallback: the n-th embedded stream of this type.
     const embedded = this.streams(stream.Type).filter((s) => !s.IsExternal);
