@@ -368,7 +368,21 @@ struct AnimeListsView: View {
         anilist.notForMeTitles
             .filter { server.keeps(onServer: index.item(for: $0) != nil) && (category?.matches($0) ?? true)
                 && matchesText([$0.title.english, $0.title.romaji, $0.title.native]) }
-            .sorted { $0.displayTitle(language).localizedCompare($1.displayTitle(language)) == .orderedAscending }
+            .map { ($0, notForMeKey($0)) }
+            .sorted { a, b in
+                a.1 != b.1 ? a.1 > b.1 : a.0.displayTitle(language).localizedCompare(b.0.displayTitle(language)) == .orderedAscending
+            }
+            .map(\.0)
+    }
+
+    /// What the chosen sorting means for a show that has no list entry (dates and your score: by title).
+    private func notForMeKey(_ m: Media) -> Int {
+        switch sort {
+        case .average: m.averageScore ?? 0
+        case .match: anilist.matcher.match(for: m) ?? -1
+        case .age: ageRank(anilist.ages.rating(for: m.id)?.label)
+        default: 0
+        }
     }
 
     // MARK: Body
@@ -438,8 +452,12 @@ struct AnimeListsView: View {
         }
         .onAppear { pickDefaultStatus() }
         .onChange(of: anilist.entries.count) { _, _ in pickDefaultStatus() }
-        .task(id: "\(sort.rawValue)|\(status.rawValue)") {
+        .task(id: "\(sort.rawValue)|\(status.rawValue)|\(showingNotForMe)") {
             guard sort == .age else { return }
+            if showingNotForMe {
+                for m in anilist.notForMeTitles { anilist.ages.request(id: m.id, mal: m.idMal) }
+                return
+            }
             for row in anilist.shows(in: [status]) { anilist.ages.request(id: row.entry.mediaId, mal: row.entry.media.idMal) }
         }
         .sheet(item: $detail) { ExternalDetailSheet(title: $0) }
