@@ -1,4 +1,7 @@
-//! Linux: the video under the page. mpv can't draw into a child window under the WebView here
+//! Linux: the video under the page. On Wayland it has a surface of its own (wl.rs); this GL area is for
+//! X11, and for a Wayland compositor that can't do that.
+//!
+//! mpv can't draw into a child window under the WebView here
 //! (there is no such window on Wayland, and on X11 GTK draws the WebView into the same window), so
 //! the app's GTK window gets an overlay: a GL area at the bottom, where mpv draws every frame with
 //! its OpenGL render API, and the (transparent) WebView on top with the controls. Works on Wayland
@@ -13,6 +16,8 @@ use std::ffi::{c_char, c_int, c_void, CStr};
 use std::sync::{mpsc, Arc, OnceLock};
 
 thread_local! {
+    /// The empty box as large as the window's content (wl.rs puts the video where it is).
+    static BASE: RefCell<Option<gtk::Box>> = const { RefCell::new(None) };
     static AREA: RefCell<Option<gtk::GLArea>> = const { RefCell::new(None) };
     static RENDER: RefCell<Option<(Arc<Api>, usize)>> = const { RefCell::new(None) };
     /// The player and the display rate it was told (thousandths of a hertz).
@@ -68,6 +73,9 @@ pub fn install(window: &tauri::WebviewWindow) -> Result<(), String> {
     overlay.show_all();
     area.hide();
     AREA.with(|a| *a.borrow_mut() = Some(area));
+    base.connect_size_allocate(|b, _| super::wl::moved(b.upcast_ref()));
+    base.connect_scale_factor_notify(|b| super::wl::moved(b.upcast_ref()));
+    BASE.with(|b| *b.borrow_mut() = Some(base));
     let _ = WINDOW.set(window.clone());
     see_through(false);
     Ok(())
@@ -86,14 +94,23 @@ pub fn on_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     rx.recv().expect("the main thread is gone")
 }
 
-/// Connects mpv's renderer to the GL area (main thread).
-pub fn attach(api: Arc<Api>, handle: ffi::Handle) -> Result<(), String> {
+/// Connects mpv's renderer to the window (main thread). True: on a surface of its own (wl.rs).
+pub fn attach(api: Arc<Api>, handle: ffi::Handle) -> Result<bool, String> {
     let h = handle as usize;
-    on_main(move || attach_here(api, h as ffi::Handle))
+    on_main(move || {
+        if let Some(base) = BASE.with(|b| b.borrow().clone()).filter(|b| super::wl::wanted(b.upcast_ref())) {
+            see_through(true);
+            match super::wl::attach(api.clone(), h as ffi::Handle, base.upcast_ref()) {
+                Ok(()) => return Ok(true),
+                Err(e) => eprintln!("[video] no surface of its own ({e}): drawn in the window"),
+            }
+        }
+        attach_here(api, h as ffi::Handle).map(|()| false)
+    })
 }
 
 /// JELLYRECO_DEBUG_VIDEO=1 prints what the video surface does (for bug reports).
-fn debug() -> bool {
+pub fn debug() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("JELLYRECO_DEBUG_VIDEO").is_some())
 }
@@ -147,8 +164,22 @@ fn attach_here(api: Arc<Api>, handle: ffi::Handle) -> Result<(), String> {
     Ok(())
 }
 
+/// A video is open (main thread).
+pub fn open() -> bool {
+    in_window() || super::wl::open()
+}
+
+/// A video is drawn in the window itself, under the page (main thread).
+pub fn in_window() -> bool {
+    RENDER.with(|r| r.borrow().is_some())
+}
+
 /// Frees mpv's renderer (main thread; before mpv itself is destroyed).
 pub fn detach() {
+    if on_main(super::wl::detach) {
+        on_main(|| see_through(false));
+        return;
+    }
     on_main(|| {
         if let Some(id) = TICK.with(|t| t.borrow_mut().take()) {
             id.remove();
@@ -214,6 +245,11 @@ fn follow_display(area: &gtk::GLArea) {
     }
     PLAYER.with(|p| p.set((player, rate)));
     let Some(api) = RENDER.with(|r| r.borrow().as_ref().map(|(api, _)| api.clone())) else { return };
+    tell_rate(&api, player, rate);
+}
+
+/// The display's refresh rate, in thousandths of a hertz.
+pub fn tell_rate(api: &Api, player: usize, rate: i32) {
     const FORMAT_DOUBLE: c_int = 5;
     let mut hz = f64::from(rate) / 1000.0;
     // SAFETY: a live player (cleared before mpv goes); mpv copies the value; asynchronous, so the
@@ -335,8 +371,13 @@ unsafe fn lookup(l: &Loader, name: *const c_char) -> *mut c_void {
     std::ptr::null_mut()
 }
 
-unsafe extern "C" fn get_proc_address(_: *mut c_void, name: *const c_char) -> *mut c_void {
+pub unsafe extern "C" fn get_proc_address(_: *mut c_void, name: *const c_char) -> *mut c_void {
     lookup(loader(), name)
+}
+
+/// A GPU's render node: none in a virtual machine without one.
+pub fn has_render_node() -> bool {
+    std::fs::read_dir("/dev/dri").map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD"))).unwrap_or(false)
 }
 
 /// The Wayland wl_display or X11 Display behind GTK (null if neither).
@@ -350,8 +391,7 @@ fn native_display() -> (c_int, *mut c_void) {
         let this = libloading::os::unix::Library::this();
         // libva's Wayland backend crashes on a compositor without a GPU behind it (no render node,
         // e.g. a virtual machine): there mpv decodes with a copy instead of zero-copy.
-        let has_render_node = std::fs::read_dir("/dev/dri").map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD"))).unwrap_or(false);
-        if kind.contains("Wayland") && !has_render_node {
+        if kind.contains("Wayland") && !has_render_node() {
             return (0, std::ptr::null_mut());
         }
         if kind.contains("Wayland") {

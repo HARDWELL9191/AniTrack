@@ -54,6 +54,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 # Video under the page: a GTK GL area (mpv's render API) beneath the transparent WebView.
 gtk = "0.19"
 # Noticing when WebKit's page process dies (recovery.rs); the same version wry uses.
@@ -65,7 +66,7 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 # protocol (sway, river, niri, labwc, wayfire…), through GTK's own Wayland connection.
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
-wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
 
 # tauri-plugin-http 2.10.0 with one change: the client for plain requests is kept for a minute instead of
 # loading the system's certificates for every request (search for "JellyReco:" in it). To update: copy the

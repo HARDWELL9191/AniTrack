@@ -502,9 +502,16 @@ jobs:
           sparse-checkout-cone-mode: false
       # The in-app updater only offers a higher version than the one people have.
       - name: Version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           v="$(tr -d '[:space:]' < repo/jellyreco/VERSION)"
-          old=$(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/pc-updates/latest.json" | python3 -c "import json,sys; print(json.load(sys.stdin)['version'])")
+          # (GitHub's API: raw.githubusercontent.com answered its own runners with 503 on 26 Dec 2026.)
+          for i in 1 2 3 4 5; do
+            old=$(gh api "repos/${GITHUB_REPOSITORY}/contents/latest.json?ref=pc-updates" -q .content | base64 -d | python3 -c "import json,sys; print(json.load(sys.stdin)['version'])") && [ -n "$old" ] && break
+            sleep $((i * 15))
+          done
+          [ -n "$old" ] || { echo "::error::GitHub doesn't say which version is out"; exit 1; }
           python3 - "$v" "$old" <<'EOF'
           import sys
           new, old = (tuple(map(int, x.split("."))) for x in sys.argv[1:])

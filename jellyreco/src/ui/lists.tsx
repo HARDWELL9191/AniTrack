@@ -13,7 +13,7 @@ import { categoriesOf, type TitleType, titleType } from "../core/categories";
 import { type ExternalListName } from "../core/storage";
 import { type ExternalTitle, entryId, isAniList, isMovie, metaLine, type MyListEntry, resized, titleId } from "../core/titles";
 import type { Item } from "../core/types";
-import { cardImage, Cover, Dropdown, type DropItem, Empty, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, Segmented, useLoad } from "./components";
+import { cardImage, Cover, Dropdown, type DropItem, Empty, MatchBubble, Modal, PageHeader, RefreshButton, SearchField, Segmented, useLoad, menuSpot } from "./components";
 import { AniListAgeBubble, ExternalAgeBubble, outsideMatch, titleAction } from "./foryou";
 import { Icon } from "./icons";
 import { type MenuAction, routeFor, ui, useModel, useNavigate } from "./state";
@@ -81,7 +81,7 @@ export function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onO
 export const menuAt = (e: RMouseEvent, title: string, movie: boolean, actions: MenuAction[]) => {
   e.preventDefault();
   e.stopPropagation();
-  ui.showMenu({ x: e.clientX, y: e.clientY, item: { Id: `list:${title}`, Name: title, Type: movie ? "Movie" : "Series" }, actions });
+  ui.showMenu({ ...menuSpot(e), item: { Id: `list:${title}`, Name: title, Type: movie ? "Movie" : "Series" }, actions });
 };
 
 /** A movie or show on your server, as a list row (its usual right-click menu, or `actions`). */
@@ -96,7 +96,7 @@ function ServerRow({ item, actions }: { item: Item; actions?: MenuAction[] }) {
   return (
     <ListRow cover={cardImage(model.api!, item, "poster", 58)} icon={series ? "tv" : "film"} title={item.Name ?? ""} subtitle={facts}
       onOpen={() => navigate(routeFor(item))}
-      onMenu={(e) => { if (actions) { menuAt(e, item.Name ?? "", !series, actions); return; } e.preventDefault(); e.stopPropagation(); ui.showMenu({ x: e.clientX, y: e.clientY, item }); }}
+      onMenu={(e) => { if (actions) { menuAt(e, item.Name ?? "", !series, actions); return; } e.preventDefault(); e.stopPropagation(); ui.showMenu({ ...menuSpot(e), item }); }}
       badges={<>
         <ScoreBadge score={item.CommunityRating ? Math.round(item.CommunityRating * 10) : null} />
         <MatchBadge value={model.reco.match(item)} />

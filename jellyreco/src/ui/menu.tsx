@@ -7,7 +7,7 @@ import type { Item } from "../core/types";
 import { dismiss, toggleMyList, undismiss } from "./foryou";
 import { AccountStorage } from "../core/storage";
 import { libraryAdminItems } from "./libraryadmin";
-import type { DropItem } from "./components";
+import { type DropItem, closeRoom, roomBelow } from "./components";
 import { Icon } from "./icons";
 import { editTimer } from "./editors";
 import { routeFor, ui, useModel, useUI } from "./state";
@@ -150,14 +150,28 @@ export function ItemMenu() {
     return () => { clearTimeout(t); window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc, true); };
   }, [m]);
   useLayoutEffect(() => {
-    // Keep it on screen.
+    // Keep it on screen; under its button if it has one, wherever the page glides.
     const el = ref.current;
     if (!el || !m) return;
+    if (m.button) {
+      const button = m.button;
+      const room = roomBelow(button, el.offsetHeight);
+      const place = () => {
+        const b = button.getBoundingClientRect();
+        el.style.left = `${Math.max(8, Math.min(b.right - el.offsetWidth, window.innerWidth - el.offsetWidth - 8))}px`;
+        el.style.top = `${b.bottom + 6}px`;
+      };
+      if (el.offsetHeight > room) el.style.maxHeight = `${room}px`;
+      place();
+      window.addEventListener("scroll", place, true);
+      window.addEventListener("resize", place);
+      return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); closeRoom(); };
+    }
     // (Sizes from the layout: the opening animation shows it smaller at first.)
     const w = el.offsetWidth, h = el.offsetHeight;
     el.style.left = `${Math.max(8, Math.min(m.x, window.innerWidth - w - 8))}px`;
     el.style.top = `${Math.max(8, Math.min(m.y, window.innerHeight - h - 8))}px`;
-  });
+  }, [m]);
   if (!m) return null;
   const items: DropItem<Action>[] = m.actions ? m.actions.map((a) => ({ value: a.run, label: a.label, icon: a.icon, danger: a.danger })) : itemMenuItems(model, m.item, m.context, m.playlistId);
   return (
