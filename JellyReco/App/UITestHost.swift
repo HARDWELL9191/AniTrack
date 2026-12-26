@@ -311,7 +311,7 @@ private struct ListsScreensHost: View {
                                 model.anilist.promptAfterFinishing = true
                                 model.anilist.ratePrompt = model.anilist.finished.first?.main
                             }
-                            .font(.system(size: 6)).accessibilityIdentifier("finish-one")
+                            .font(.caption2).frame(minWidth: 90, minHeight: 44).contentShape(Rectangle()).padding(.bottom, 24).accessibilityIdentifier("finish-one")
                         }
                 case "lists-settings": NavigationStack { Form { AniListSettingsSection() } }
                 case "lists-movies": NavigationStack { TitleListView(kind: .movies) }

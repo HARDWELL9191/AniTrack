@@ -559,9 +559,12 @@ struct AnimeListsView: View {
         .buttonStyle(ListRowPressStyle())
             // Beside the row's own button, so a tap on Rate is always Rate.
             if let onRate {
-                Button(action: onRate) { Label("Rate", systemImage: "star").font(.footnote.weight(.semibold)) }
+                // Only the star, so the title and the score, match and age beside it keep their full width.
+                Button(action: onRate) { Image(systemName: "star").font(.footnote.weight(.semibold)) }
                     .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
                     .controlSize(.small)
+                    .fixedSize()
                     .accessibilityLabel("Rate \(media.displayTitle(language))")
             }
         }
