@@ -46,4 +46,13 @@ for (cert, want) in buckets {
     print("RESULT bubble \(cert) -> \(got ?? "none") \(got == want ? "OK" : "WRONG, want \(want ?? "none")")")
     if got != want { failed += 1 }
 }
+// The library filter: one choice per age, with all the server's ratings behind it.
+let groups = TMDBCertification.groups(["TV-MA", "NR", "PG-13", "TV-14", "R", "TV-PG"]).map { "\($0.label)=\($0.ratings.sorted().joined(separator: ","))" }.joined(separator: " ")
+print("RESULT groups \(groups)")
+if groups != "PG=TV-PG 13+=PG-13,TV-14 17+=R,TV-MA NR=NR" { failed += 1; print("RESULT groups WRONG") }
+for (n, s, sub, want) in [("TV-Y", 0, nil, "PG · all ages"), ("PG-13", 13, 0, "13+ · up to age 13"), ("TV-14", 14, 1, "13+ · up to age 14, level 2"), ("XXX", 1000, nil, "18+ · everything rated")] as [(String, Int, Int?, String)] {
+    let got = TMDBCertification.limitLabel(n, score: s, sub: sub)
+    print("RESULT limit \(got) \(got == want ? "OK" : "WRONG, want \(want)")")
+    if got != want { failed += 1 }
+}
 exit(failed == 0 ? 0 : 1)

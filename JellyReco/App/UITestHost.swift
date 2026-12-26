@@ -295,6 +295,8 @@ private struct ListsScreensHost: View {
     @State private var longTitle: ExternalTitle?
     @State private var shownDetail: ExternalTitle?
     @State private var status = "loading"
+    @State private var serverItems: [BaseItem] = []
+    @State private var serverEpisodes: [BaseItem] = []
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -321,6 +323,15 @@ private struct ListsScreensHost: View {
                     NavigationStack {
                         ScrollView { ForYouSearch(query: "Frieren", scope: .init(library: .shows, collectionType: nil)) }
                             .navigationTitle("For You")
+                    }
+                case "lists-item":
+                    // A show's own page on the server.
+                    if let item = serverItems.last { NavigationStack { ItemDetailView(item: item) } }
+                case "lists-covers":
+                    // Continue watching / Next up (the match only) and posters (age and match).
+                    ScrollView {
+                        Shelf(title: "Continue watching", items: serverEpisodes, landscape: true)
+                        Shelf(title: "Latest", items: serverItems)
                     }
                 case "lists-detail":
                     // The details sheet for an anime from your lists (its wide AniList banner must not widen the sheet).
@@ -363,11 +374,19 @@ private struct ListsScreensHost: View {
         model.anilist.injectForTesting(entries: entries)
         // A few of the planned shows are on the pretend server (Anime lists' "On your server" counts).
         let owned = entries.filter { $0.status == .PLANNING }.prefix(3).enumerated().map { i, e in
-            ["Id": "srv\(i)", "Name": e.media.title.romaji ?? "Show \(i)", "Type": "Series", "ProviderIds": ["AniList": "\(e.mediaId)"]] as [String: Any]
+            ["Id": "srv\(i)", "Name": e.media.title.romaji ?? "Show \(i)", "Type": "Series", "ProviderIds": ["AniList": "\(e.mediaId)"],
+             "OfficialRating": i == 1 ? "TV-MA" : "TV-14", "CommunityRating": 8.1, "ProductionYear": 2020, "Genres": e.media.genres ?? [],
+             "Overview": "A sample overview.", "UserData": ["Played": i == 0, "PlayCount": i == 0 ? 1 : 0, "UnplayedItemCount": i == 0 ? 0 : 12]] as [String: Any]
         }
         if let data = try? JSONSerialization.data(withJSONObject: owned),
            let items = try? JSONCoding.decoder.decode([BaseItem].self, from: data) {
             model.reco.injectLibraryForTesting(items)
+            serverItems = items
+            let eps = items.enumerated().map { i, s in
+                ["Id": "ep\(i)", "Name": "Episode \(i + 1)", "Type": "Episode", "SeriesId": s.id, "SeriesName": s.displayName, "IndexNumber": i + 1,
+                 "ParentIndexNumber": 1, "RunTimeTicks": 14_400_000_000, "UserData": ["PlayedPercentage": 40, "PlaybackPositionTicks": 5_760_000_000, "Played": false]] as [String: Any]
+            }
+            if let d = try? JSONSerialization.data(withJSONObject: eps) { serverEpisodes = (try? JSONCoding.decoder.decode([BaseItem].self, from: d)) ?? [] }
         }
         if mode == "lists-finished" {
             // Finished on the pretend server: two still planned, one not on AniList. Some Completed ones have no score.
