@@ -27,7 +27,7 @@ enum DiskCache {
     }
 
     /// Reads and decodes off the main thread.
-    static func loadInBackground<T: Decodable>(_ type: T.Type, name: String) async -> T? {
+    static func loadInBackground<T: Decodable & SendableMetatype>(_ type: T.Type, name: String) async -> T? {
         await withCheckedContinuation { continuation in
             queue.async { continuation.resume(returning: load(type, name: name)) }
         }
