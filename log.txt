@@ -1,0 +1,114 @@
+display wayland-1
+    "name": "seat0",
+mouse attached
+# none on bare
+## 277909  -> wl_pointer@20.set_cursor(7, wl_surface@25, 3, 1)
+## @@ none-bare 1moved
+## @@ none-bare 2still
+## @@ none-bare 3still
+## 287494  -> wl_pointer@20.set_cursor(7, wl_surface@25, 0, 0)
+## @@ none-bare 4moved
+## 289094  -> wl_pointer@20.set_cursor(7, wl_surface@25, 3, 1)
+## @@ none-bare 5moved
+# view on bare
+## 290730  -> wl_pointer@20.set_cursor(14, wl_surface@25, 3, 1)
+## 293157  -> wl_pointer@20.set_cursor(14, wl_surface@25, 0, 0)
+## 293352  -> wl_pointer@20.set_cursor(14, wl_surface@25, 3, 1)
+## @@ view-bare 1moved
+## 296241  -> wl_pointer@20.set_cursor(14, wl_surface@25, 0, 0)
+## @@ view-bare 2still
+## @@ view-bare 3still
+## 300546  -> wl_pointer@20.set_cursor(14, wl_surface@25, 0, 0)
+## @@ view-bare 4moved
+## 302153  -> wl_pointer@20.set_cursor(14, wl_surface@25, 3, 1)
+## @@ view-bare 5moved
+# top on bare
+## 303729  -> wl_pointer@20.set_cursor(21, wl_surface@25, 3, 1)
+## 306147  -> wl_pointer@20.set_cursor(21, wl_surface@25, 0, 0)
+## 306350  -> wl_pointer@20.set_cursor(21, wl_surface@25, 3, 1)
+## @@ top-bare 1moved
+## @@ top-bare 2still
+## @@ top-bare 3still
+## 313540  -> wl_pointer@20.set_cursor(21, wl_surface@25, 0, 0)
+## @@ top-bare 4moved
+## 315140  -> wl_pointer@20.set_cursor(21, wl_surface@25, 3, 1)
+## @@ top-bare 5moved
+# both on bare
+## 316717  -> wl_pointer@20.set_cursor(28, wl_surface@25, 3, 1)
+## 319140  -> wl_pointer@20.set_cursor(28, wl_surface@25, 0, 0)
+## 319349  -> wl_pointer@20.set_cursor(28, wl_surface@25, 3, 1)
+## @@ both-bare 1moved
+## 322229  -> wl_pointer@20.set_cursor(28, wl_surface@25, 0, 0)
+## @@ both-bare 2still
+## @@ both-bare 3still
+## 326534  -> wl_pointer@20.set_cursor(28, wl_surface@25, 0, 0)
+## @@ both-bare 4moved
+## 328140  -> wl_pointer@20.set_cursor(28, wl_surface@25, 3, 1)
+## @@ both-bare 5moved
+# dev on bare
+## 329705  -> wl_pointer@20.set_cursor(35, wl_surface@25, 3, 1)
+## 332134  -> wl_pointer@20.set_cursor(35, wl_surface@25, 0, 0)
+## 332332  -> wl_pointer@20.set_cursor(35, wl_surface@25, 3, 1)
+## @@ dev-bare 1moved
+## 335220  -> wl_pointer@20.set_cursor(35, wl_surface@25, 0, 0)
+## @@ dev-bare 2still
+## @@ dev-bare 3still
+## @@ dev-bare 4moved
+## @@ dev-bare 5moved
+# none on button
+## 342689  -> wl_pointer@20.set_cursor(42, wl_surface@25, 3, 1)
+## 345129  -> wl_pointer@20.set_cursor(42, wl_surface@25, 0, 0)
+## 345330  -> wl_pointer@20.set_cursor(42, wl_surface@25, 7, 5)
+## @@ none-button 1moved
+## @@ none-button 2still
+## @@ none-button 3still
+## 352527  -> wl_pointer@20.set_cursor(42, wl_surface@25, 0, 0)
+## @@ none-button 4moved
+## 354124  -> wl_pointer@20.set_cursor(42, wl_surface@25, 7, 5)
+## @@ none-button 5moved
+# view on button
+## 355699  -> wl_pointer@20.set_cursor(51, wl_surface@25, 3, 1)
+## 358128  -> wl_pointer@20.set_cursor(51, wl_surface@25, 0, 0)
+## 358330  -> wl_pointer@20.set_cursor(51, wl_surface@25, 7, 5)
+## @@ view-button 1moved
+## 361214  -> wl_pointer@20.set_cursor(51, wl_surface@25, 0, 0)
+## @@ view-button 2still
+## @@ view-button 3still
+## 365522  -> wl_pointer@20.set_cursor(51, wl_surface@25, 0, 0)
+## @@ view-button 4moved
+## 367128  -> wl_pointer@20.set_cursor(51, wl_surface@25, 7, 5)
+## @@ view-button 5moved
+# top on button
+## 368704  -> wl_pointer@20.set_cursor(60, wl_surface@25, 3, 1)
+## 371127  -> wl_pointer@20.set_cursor(60, wl_surface@25, 0, 0)
+## 371318  -> wl_pointer@20.set_cursor(60, wl_surface@25, 7, 5)
+## @@ top-button 1moved
+## @@ top-button 2still
+## @@ top-button 3still
+## 378518  -> wl_pointer@20.set_cursor(60, wl_surface@25, 0, 0)
+## @@ top-button 4moved
+## 380125  -> wl_pointer@20.set_cursor(60, wl_surface@25, 7, 5)
+## @@ top-button 5moved
+# both on button
+## 381703  -> wl_pointer@20.set_cursor(69, wl_surface@25, 3, 1)
+## 384119  -> wl_pointer@20.set_cursor(69, wl_surface@25, 0, 0)
+## 384318  -> wl_pointer@20.set_cursor(69, wl_surface@25, 7, 5)
+## @@ both-button 1moved
+## 387203  -> wl_pointer@20.set_cursor(69, wl_surface@25, 3, 1)
+## 387203  -> wl_pointer@20.set_cursor(69, wl_surface@25, 0, 0)
+## @@ both-button 2still
+## @@ both-button 3still
+## 391512  -> wl_pointer@20.set_cursor(69, wl_surface@25, 0, 0)
+## @@ both-button 4moved
+## 393111  -> wl_pointer@20.set_cursor(69, wl_surface@25, 7, 5)
+## @@ both-button 5moved
+# dev on button
+## 394695  -> wl_pointer@20.set_cursor(78, wl_surface@25, 3, 1)
+## 397120  -> wl_pointer@20.set_cursor(78, wl_surface@25, 0, 0)
+## 397319  -> wl_pointer@20.set_cursor(78, wl_surface@25, 7, 5)
+## @@ dev-button 1moved
+## 400208  -> wl_pointer@20.set_cursor(78, wl_surface@25, 0, 0)
+## @@ dev-button 2still
+## @@ dev-button 3still
+## @@ dev-button 4moved
+## @@ dev-button 5moved
