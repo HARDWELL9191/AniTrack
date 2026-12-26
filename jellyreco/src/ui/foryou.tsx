@@ -8,7 +8,7 @@
 import { type MouseEvent as RMouseEvent, useEffect, useState } from "react";
 import { type AniListLibrary, type AnimeCategory, ageLabel, aniListLibrary, categoryId, coverURL, FEATURED, formatLabel, LIST_STATUSES, type Media, plainDescription, type Recommendation, seasonLabel } from "../core/anilist";
 import { feedKey } from "../core/anilistService";
-import { type ExternalPick, kindOf } from "../core/discovery";
+import { type ExternalPick, kindOf, pseudoItem } from "../core/discovery";
 import type { AppModel } from "../core/model";
 import { ALL, currentSourceId, sourcesOf } from "../core/reco";
 import { AccountStorage, setNotForMe } from "../core/storage";
@@ -137,6 +137,14 @@ export async function undismiss(model: AppModel, item: Item) {
   if (known) known.UserData = { ...(known.UserData ?? {}), Likes: null };
   model.tasteChanged();
   try { await setNotForMe(model.api!, item.Id, false); } catch (e) { model.fail(e); }
+}
+
+/** Your match with a title you don't have: a For You pick keeps the one its card shows, anything else
+ *  is measured like your own library. */
+export function outsideMatch(model: AppModel, t: ExternalTitle): number | null {
+  const id = titleId(t);
+  for (const list of model.discovery.picks.values()) { const pick = list.find((p) => titleId(p.title) === id); if (pick) return pick.match; }
+  return model.reco.ready ? model.reco.match({ ...pseudoItem(t), Id: id, Type: isMovie(t) ? "Movie" : "Series" }) : null;
 }
 
 // MARK: The page
