@@ -309,6 +309,7 @@ function PlaybackSettings() {
       )}
       <Group title="Next episode & skipping">
         <div className="toggle-row"><span>Up next</span><Segmented value={s.autoNext} options={[{ value: "smart", label: "At the credits" }, { value: "always", label: "At the end" }, { value: "off", label: "Off" }]} onChange={(v) => set("autoNext", v)} /></div>
+        <Toggle label="Show the Up next card" detail="Off: the next episode follows at the end without announcing itself" checked={s.upNextCard} onChange={(v) => set("upNextCard", v)} />
         <div className="slider-row"><div className="slider-head"><span>Countdown</span><span className="muted tabular">{s.upNextSeconds}s</span></div><Range min={3} max={30} value={s.upNextSeconds} onChange={(e) => set("upNextSeconds", Number(e.target.value))} /></div>
         <div className="toggle-row"><span className="toggle-text"><span>"Are you still watching?"</span><small className="muted">Asks before the next episode when you haven't touched anything</small></span>
           <Select value={s.stillWatching} onChange={(e) => set("stillWatching", e.target.value as StillWatching)}>
@@ -328,8 +329,9 @@ function PlaybackSettings() {
       <Group title="Starting">
         <Toggle label="Cinema mode" detail="Play the server's intros (trailers, pre-rolls) before a movie or episode, when it has any" checked={s.cinemaMode} onChange={(v) => set("cinemaMode", v)} />
         <div className="toggle-row"><span>Continue where you left off</span><Segmented value={s.resumeBehavior} options={[{ value: "resume", label: "Always" }, { value: "start", label: "Start over" }]} onChange={(v) => set("resumeBehavior", v)} /></div>
-        <div className="toggle-row"><span>Short seek</span><Segmented value={s.seekShort} options={[5, 10, 15, 30].map((n) => ({ value: n, label: `${n}s` }))} onChange={(v) => set("seekShort", v)} /></div>
-        <div className="toggle-row"><span>Long seek</span><Segmented value={s.seekLong} options={[30, 60, 90, 120].map((n) => ({ value: n, label: `${n}s` }))} onChange={(v) => set("seekLong", v)} /></div>
+        <div className="toggle-row"><span>Skip forward</span><Segmented value={s.seekShort} options={[5, 10, 15, 30].map((n) => ({ value: n, label: `${n}s` }))} onChange={(v) => { set("seekShort", v); if (!s.seekBack) set("seekBack", s.seekShort); }} /></div>
+        <div className="toggle-row"><span>Skip back</span><Segmented value={s.seekBack || s.seekShort} options={[5, 10, 15, 30].map((n) => ({ value: n, label: `${n}s` }))} onChange={(v) => set("seekBack", v)} /></div>
+        <div className="toggle-row"><span>Long skip (with Shift)</span><Segmented value={s.seekLong} options={[30, 60, 90, 120].map((n) => ({ value: n, label: `${n}s` }))} onChange={(v) => set("seekLong", v)} /></div>
       </Group>
       <Group title="Quality">
         <p className="muted small">Original plays every file as stored. With a limit, the server converts only the files that are above it; it is meant for slow connections.</p>
