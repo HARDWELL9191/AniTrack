@@ -1,4 +1,4 @@
-name: Linux cursor and subtitle font probe
+name: Linux cursor probe (the real app)
 on: { push: { branches: [linux-probe] } }
 permissions: { contents: write }
 jobs:
@@ -6,7 +6,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gir1.2-webkit2-4.1 python3-gi xvfb xdotool libxfixes3 openbox adwaita-icon-theme >/dev/null
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-xlib xvfb xdotool libxfixes3 openbox adwaita-icon-theme ffmpeg imagemagick x11-apps libwebkit2gtk-4.1-0 >/dev/null
       - run: |
-          export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
-          for w in bare button; do for f in none gdk; do timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" bash -c "openbox & sleep 1; /usr/bin/python3 -u cur.py $f $w" 2>err.txt || tail -5 err.txt; done; done
+          curl -sSL -o JR.AppImage https://github.com/HARDWELL9191/AniTrack/releases/download/jellyreco-pc-latest/JellyReco-x86_64.AppImage && chmod +x JR.AppImage && ./JR.AppImage --appimage-extract >/dev/null
+          ls squashfs-root squashfs-root/apprun-hooks; cat squashfs-root/apprun-hooks/*gtk* | grep -E "export|BACKEND"
+          ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24:d=120 -c:v libx264 -preset ultrafast v.mkv
+          mkdir -p out; xvfb-run -a -s "-screen 0 1400x900x24 +extension GLX" bash real.sh > out/log.txt 2>&1 || true; grep -vE "WARNING|libEGL" out/log.txt | tail -80
+      - if: always()
+        run: |
+          cd out && git init -q && git checkout -q -b o && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm out && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" o:ci-logs-linux-fonts
