@@ -264,7 +264,7 @@ img { display: block; }
 
 /* For You */
 .pick {
-  display: grid; grid-template-columns: 230px 1fr; gap: 28px; padding: 26px;
+  display: grid; grid-template-columns: var(--big-cover) 1fr; gap: 28px; padding: 26px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--show-tint) 22%, transparent), transparent 70%), var(--panel);
 }
 .pick-cover { position: relative; cursor: pointer; filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.35)); align-self: start; }
@@ -290,9 +290,10 @@ img { display: block; }
 .pick-actions.two { grid-template-columns: repeat(2, minmax(150px, 1fr)); max-width: 560px; }
 .pick-actions .span-2 { grid-column: span 2; }
 .pick-cover .card-badges, .detail-cover .card-badges, .tmdb-cover .card-badges { top: 10px; left: 10px; }
-.tmdb-cover { position: relative; align-self: start; }
-/* The cover follows its column (narrower below 1100px wide). */
-.pick-cover > .cover { width: 100% !important; height: auto !important; aspect-ratio: 2 / 3; }
+.tmdb-cover { position: relative; align-self: start; filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.35)); }
+/* One size for the big cover: For You's pick, a title's page and the details of one you don't have. */
+:root { --big-cover: 240px; }
+.pick-cover > .cover, .detail-cover.poster > .cover, .tmdb-cover > .cover { width: var(--big-cover) !important; height: auto !important; aspect-ratio: 2 / 3; }
 .building { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 60px; text-align: center; }
 
 /* Details */
@@ -418,7 +419,7 @@ input[type="checkbox"]:not(.switch) { width: 18px; height: 18px; accent-color: v
   .detail-columns { grid-template-columns: 1fr; }
   .detail-side { position: static; }
   .info-grid { grid-template-columns: repeat(2, 1fr); }
-  .pick { grid-template-columns: 180px 1fr; }
+  :root { --big-cover: 180px; }
   .pick-actions { grid-template-columns: repeat(2, 1fr); }
 }
 .export-row > span:first-child { flex: 1; }
@@ -879,7 +880,7 @@ kbd { font: 600 11.5px "Segoe UI", sans-serif; padding: 3px 8px; border-radius: 
 .setup-card .field { flex: 1; }
 .tmdb-sheet { display: flex; flex-direction: column; gap: 16px; position: relative; }
 .tmdb-banner { height: 200px; margin: -4px -22px -120px; background-size: cover; background-position: center; mask-image: linear-gradient(180deg, #000 20%, transparent); opacity: 0.8; }
-.tmdb-top { display: flex; gap: 22px; position: relative; }
+.tmdb-top { display: flex; gap: 28px; position: relative; }
 .tmdb-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-top: 30px; }
 .tmdb-text p { margin: 0; }
 .title-badges { min-height: 24px; column-gap: 12px; }
