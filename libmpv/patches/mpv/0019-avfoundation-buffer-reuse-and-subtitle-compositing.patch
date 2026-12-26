@@ -184,7 +184,7 @@ index 8702b3b61006a3143081e33ee6a551e40f7298e9..9e2d09fa447fef983c613ee415fa4f93
      yuv[0] = kr * rgb[0] + kg * rgb[1] + kb * rgb[2];
      yuv[1] = (rgb[2] - yuv[0]) / (2 * (1 - kb));
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 81e2116ffaaa772dd8eabd1101ef0dc727c15a87..c37c4f24af875f139ae3b0f47b49848a885b626e 100644
+index 98180717c9e51e03e20ae38b2489b459f607421c..e8e7d3076ec909c9fa9f402b2766d515f69c1e47 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -326,17 +326,26 @@ struct priv {

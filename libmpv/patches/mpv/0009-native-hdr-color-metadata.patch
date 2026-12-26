@@ -412,7 +412,7 @@ index 0000000000000000000000000000000000000000..8702b3b61006a3143081e33ee6a551e4
 +}
 +#endif
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 0b6f4bed8df406d49b3fa7a845fa89bd475873e0..20c7df775ae59e9162800c6584cb69699c541ce2 100644
+index 912b56d8ea28cefb46e0f8e6c422f8a7a111e607..8b685117168c859dc7482b39a8400fc3510b0217 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -34,6 +34,7 @@

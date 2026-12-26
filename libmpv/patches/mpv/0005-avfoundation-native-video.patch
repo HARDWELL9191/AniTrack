@@ -60,7 +60,7 @@ index c90a55cc4cac51a25c042f4ba04c51a8194d3266..683af919027074e3219b17eb5e1d3a2e
      &video_out_gpu,
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
 new file mode 100644
-index 0000000000000000000000000000000000000000..72dce3756f2b51355c2aa08e8d0186e407590e06
+index 0000000000000000000000000000000000000000..fc06645a3637359c28b8542e2b7c328d0ceb586a
 --- /dev/null
 +++ b/video/out/vo_avfoundation.m
 @@ -0,0 +1,3657 @@
@@ -1087,7 +1087,7 @@ index 0000000000000000000000000000000000000000..72dce3756f2b51355c2aa08e8d0186e4
 +        return;
 +
 +    if (old_queue_lead_ms != p->opts->queue_lead_ms)
-+        vo_set_queue_params(vo, MP_TIME_MS_TO_NS(p->opts->queue_lead_ms), 1);
++        vo_set_queue_params(vo, MP_TIME_MS_TO_NS(p->opts->queue_lead_ms), 1, 2);
 +
 +    bool composite_changed =
 +        old_composite_osd != p->opts->composite_osd ||
@@ -3061,7 +3061,7 @@ index 0000000000000000000000000000000000000000..72dce3756f2b51355c2aa08e8d0186e4
 +    // Renderer owns controlTimebase; host must not replace it. PiP playback
 +    // delegate may read it on main queue.
 +    p->displayLayer.controlTimebase = p->timebase;
-+    vo_set_queue_params(vo, MP_TIME_MS_TO_NS(p->opts->queue_lead_ms), 1);
++    vo_set_queue_params(vo, MP_TIME_MS_TO_NS(p->opts->queue_lead_ms), 1, 2);
 +    update_avfoundation_geometry(vo);
 +    vo->hwdec_devs = hwdec_devices_create();
 +    p->hwctx = (struct mp_hwdec_ctx){

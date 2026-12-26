@@ -77,7 +77,7 @@ index a579217119ae22a1c02c44039498c05ea31d767e..4264b58aa099377344e9d3ac1b77bc13
 +}
  #endif
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 7059b82d23c393540f04ca4c0e35209d1bdb5f77..81e2116ffaaa772dd8eabd1101ef0dc727c15a87 100644
+index 5bd9a6e2456c4bf93832f40985f3a1eee57ad24d..98180717c9e51e03e20ae38b2489b459f607421c 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -328,8 +328,8 @@ struct priv {

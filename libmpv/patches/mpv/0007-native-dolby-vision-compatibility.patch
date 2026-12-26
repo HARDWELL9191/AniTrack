@@ -1,5 +1,5 @@
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 72dce3756f2b51355c2aa08e8d0186e407590e06..0b6f4bed8df406d49b3fa7a845fa89bd475873e0 100644
+index fc06645a3637359c28b8542e2b7c328d0ceb586a..912b56d8ea28cefb46e0f8e6c422f8a7a111e607 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -73,6 +73,7 @@ enum avf_presentation_mode {
