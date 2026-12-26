@@ -460,21 +460,6 @@ final class AppModel {
         }
     }
 
-    func incrementProgress(_ entry: ListEntry) async {
-        let next = entry.progressValue + 1
-        var status = entry.status
-        if let total = entry.media.episodes, next >= total {
-            status = .COMPLETED
-        } else if status == .PLANNING || status == .PAUSED {
-            status = .CURRENT
-        }
-        do {
-            try await save(media: entry.media, status: status, progress: next, scoreRaw: nil)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     /// Marks a show as fully watched and moves it to Completed (keeps your score if you have one).
     /// Returns false if AniList couldn't be updated.
     @discardableResult
@@ -495,12 +480,6 @@ final class AppModel {
             errorMessage = error.localizedDescription
             return false
         }
-    }
-
-    func delete(entryId: Int) async throws {
-        if let mediaId = entries.first(where: { $0.id == entryId })?.mediaId { detailCache[mediaId] = nil }
-        _ = try await client.run(Queries.deleteEntry, variables: ["id": entryId], as: DeleteEntryData.self)
-        entries.removeAll { $0.id == entryId }
     }
 
     // MARK: - Browsing

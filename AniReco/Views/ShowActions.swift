@@ -4,9 +4,16 @@ import UIKit
 
 // MARK: - Navigation from menus
 
+private struct PushDetailKey: EnvironmentKey {
+    static let defaultValue: ((Int) -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// Opens a show's details in the current tab (or sheet). Set by each NavigationStack.
-    @Entry var pushDetail: ((Int) -> Void)? = nil
+    var pushDetail: ((Int) -> Void)? {
+        get { self[PushDetailKey.self] }
+        set { self[PushDetailKey.self] = newValue }
+    }
     /// False inside sheets, so a menu there can't try to open a second sheet on top.
     @Entry var cardSheetsAllowed: Bool = true
 }

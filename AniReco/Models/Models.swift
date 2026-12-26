@@ -237,14 +237,6 @@ enum Seasons {
         return false
     }
 
-    /// Same show, ignoring season markers ("X 2nd Season" ↔ "X"). Exact words, not a fuzzy prefix.
-    static func sameBase(_ a: MediaTitle?, _ b: MediaTitle?) -> Bool {
-        for (x, y) in [(a?.romaji, b?.romaji), (a?.english, b?.english)] {
-            let p = split(x).base, q = split(y).base
-            if !p.isEmpty && p == q { return true }
-        }
-        return false
-    }
 }
 
 /// Your lists' "one row per show", and which seasons "Plan to watch" adds together. Seasons with one
