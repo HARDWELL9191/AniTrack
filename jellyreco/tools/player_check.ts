@@ -15,7 +15,7 @@ import { PlayerController } from "../src/core/player";
 import { DEFAULT_SETTINGS, type Settings } from "../src/core/settings";
 import type { Item } from "../src/core/types";
 
-const [server, user, password] = process.argv.slice(2);
+const [server, user, password, filmFile, mpvLog] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), "player-check-"));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -33,7 +33,7 @@ class RealMpv implements Engine {
     const skip = ["wid", "vo", "ao", "gpu-api", "gpu-context", "hwdec"];
     const known = new Set(execFileSync("mpv", ["--no-config", "--list-options"], { encoding: "utf8", maxBuffer: 1e8 }).split("\n").map((l) => l.trim().split(/\s/)[0].replace(/^--/, "")));
     const args = Object.entries(options).filter(([k]) => !skip.includes(k) && known.has(k)).map(([k, v]) => `--${k}=${v}`);
-    this.proc = spawn("mpv", ["--no-config", ...args, "--idle=yes", "--vo=null", "--ao=null", "--no-terminal", `--input-ipc-server=${path}`], { stdio: "ignore" });
+    this.proc = spawn("mpv", ["--no-config", ...args, "--idle=yes", "--vo=null", "--ao=null", "--no-terminal", ...(mpvLog ? [`--log-file=${mpvLog}`] : []), `--input-ipc-server=${path}`], { stdio: "ignore" });
     for (let i = 0; i < 50; i++) { await sleep(100); if (await new Promise<boolean>((ok) => { this.sock = connect(path, () => ok(true)); this.sock.on("error", () => ok(false)); })) break; }
     let buf = "";
     this.sock.on("data", (d) => { buf += d; let n; while ((n = buf.indexOf("\n")) >= 0) { this.line(JSON.parse(buf.slice(0, n))); buf = buf.slice(n + 1); } });
@@ -57,7 +57,21 @@ class RealMpv implements Engine {
     // (Right after a start or seek there may be no picture yet.)
     for (let i = 0; ; i++) { try { await this.command(["screenshot-to-file", f, "video"]); break; } catch (e) { if (i > 40) throw e; await sleep(250); } }
     const raw = execFileSync("ffmpeg", ["-v", "error", "-i", f, "-vf", "scale=1:1:flags=area,format=gray", "-f", "rawvideo", "-"]);
-    return ((raw[0] / 255) * length);
+    return ((raw[0] - this.black) / (this.white - this.black)) * length;
+  }
+  // How the brightness reads back depends on the FFmpeg here: measured on two known seconds of the file.
+  private black = 0; private white = 255;
+  async calibrate(file: string, length: number) {
+    const at = async (s: number) => {
+      await this.set("pause", "yes"); await this.set("start", String(s)); await this.command(["loadfile", file, "replace"]);
+      for (let i = 0; i < 40; i++) { await sleep(250); if (Math.abs(Number(await this.get("time-pos")) - s) < 1) break; }
+      await sleep(500);
+      return (await this.second(255)) + 0;
+    };
+    const a = await at(50), b = await at(250), per = (b - a) / 200;
+    this.black = a - per * 50; this.white = this.black + per * length;
+    await this.command(["stop"]);
+    console.log(`     brightness: black ${this.black.toFixed(1)}, white ${this.white.toFixed(1)}`);
   }
 }
 
@@ -80,6 +94,7 @@ const label = (list: { label: string; selected: boolean }[]) => list.find((x) =>
 
 async function watch(name: string, set: Partial<Settings>, method: string) {
   console.log(`\n${name}`);
+  try {
   settings = { ...settings, ...set };
   mpv.opened.length = 0;
   await p.playItem(film, { startSeconds: 100 });
@@ -123,14 +138,18 @@ async function watch(name: string, set: Partial<Settings>, method: string) {
     check(near(p.state.position, kept, 6) && near(s, p.state.position, 6), `continues at ${p.state.position.toFixed(1)}, picture ${s.toFixed(1)}`);
   }
   await p.close(); await sleep(500);
+  } catch (e) { check(false, `${name}: ${e}`); await p.close(); }
 }
 
+await (p as any).ensureEngine();
+await mpv.calibrate(filmFile, L);
 const none: Partial<Settings> = { maxBitrateLocal: 0, maxBitrateRemote: 0, maxVideoWidth: 0, limitResolution: false, transcodeFmp4: false, shortSegments: false, transcodeVideoCodec: "", burnInWhenTranscoding: false };
 const cap = (n: number): Partial<Settings> => ({ ...none, maxBitrateLocal: n, maxBitrateRemote: n });
 await watch("As stored", none, "DirectPlay");
 await watch("Limit above the file: still as stored", cap(20_000_000), "DirectPlay");
 await watch("Limit below the file: converted", cap(1_000_000), "Transcode");
-await watch("Converted, fMP4 and 1-second segments", { ...cap(1_000_000), transcodeFmp4: true, shortSegments: true }, "Transcode");
+await watch("Converted, 1-second segments", { ...cap(1_000_000), shortSegments: true }, "Transcode");
+await watch("Converted, fMP4", { ...cap(1_000_000), transcodeFmp4: true }, "Transcode");
 await watch("Converted because of its size", { ...none, maxVideoWidth: 320, limitResolution: true }, "Transcode");
 await watch("Larger than the limit, but not to be converted", { ...none, maxVideoWidth: 320 }, "DirectPlay");
 await watch("Converted, subtitles burned in", { ...cap(1_000_000), burnInWhenTranscoding: true }, "Transcode");
