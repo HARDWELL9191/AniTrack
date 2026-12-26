@@ -387,6 +387,56 @@ struct AnimeListsView: View {
 
     // MARK: Body
 
+    private var emptyText: String {
+        if anilist.isLoadingList || !anilist.listLoadedOnce { return "Loading…" }
+        let unfiltered: Bool = text.isEmpty && server == .all && category == nil
+        return unfiltered ? "No shows marked \(status.label.lowercased())." : "No matches."
+    }
+
+    private var ratedOptions: [(value: RatedFilter, label: String)] {
+        RatedFilter.allCases.map { (f: RatedFilter) -> (value: RatedFilter, label: String) in (value: f, label: "\(f.label) (\(ratedCount(f)))") }
+    }
+
+    @ToolbarContentBuilder private var listToolbar: some ToolbarContent {
+        if !anilist.toRate.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showRateFinished = true } label: { Label("Rate finished (\(anilist.toRate.count))", systemImage: "star") }
+                    .labelStyle(.iconOnly)
+                    .badge(anilist.toRate.count)
+            }
+            // Its own glass bubble, apart from Sort.
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Picker("Sort", selection: $sort) {
+                    ForEach(Sort.allCases) { Text($0.rawValue).tag($0) }
+                }
+            } label: { Image(systemName: "arrow.up.arrow.down") }
+            .accessibilityLabel("Sort")
+        }
+    }
+
+    /// (Its own piece: as one expression with the rest of the page, the compiler gave up on slow machines.)
+    @ViewBuilder private var showSection: some View {
+        if byRating {
+            GlassSegments(options: ratedOptions, selection: $ratedFilter)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+        let shown = rows
+        if shown.isEmpty {
+            Text(emptyText).foregroundStyle(.secondary)
+        }
+        ForEach(shown) { row in
+            switch row {
+            case .show(let r): showRow(r)
+            case .server(let entry, let item): serverRow(entry, item)
+            }
+        }
+    }
+
     var body: some View {
         List {
             controls
@@ -400,25 +450,7 @@ struct AnimeListsView: View {
             } else if showingNotForMe {
                 notForMeSection
             } else {
-                if byRating {
-                    GlassSegments(options: RatedFilter.allCases.map { ($0, "\($0.label) (\(ratedCount($0)))") }, selection: $ratedFilter)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                }
-                let shown = rows
-                if shown.isEmpty {
-                    Text(anilist.isLoadingList || !anilist.listLoadedOnce ? "Loading…"
-                         : (text.isEmpty && server == .all && category == nil
-                            ? "No shows marked \(status.label.lowercased())." : "No matches."))
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(shown) { row in
-                    switch row {
-                    case .show(let r): showRow(r)
-                    case .server(let entry, let item): serverRow(entry, item)
-                    }
-                }
+                showSection
             }
         }
         .listStyle(.plain)
@@ -426,25 +458,7 @@ struct AnimeListsView: View {
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter this list")
         .refreshable { await anilist.refreshList() }
         .sheet(isPresented: $showRateFinished) { RateFinishedSheet() }
-        .toolbar {
-            if !anilist.toRate.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showRateFinished = true } label: { Label("Rate finished (\(anilist.toRate.count))", systemImage: "star") }
-                        .labelStyle(.iconOnly)
-                        .badge(anilist.toRate.count)
-                }
-                // Its own glass bubble, apart from Sort.
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Sort", selection: $sort) {
-                        ForEach(Sort.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                } label: { Image(systemName: "arrow.up.arrow.down") }
-                .accessibilityLabel("Sort")
-            }
-        }
+        .toolbar { listToolbar }
         .modifier(ServerIndexLoader(index: $index))
         .task {
             anilist.syncAccount()
