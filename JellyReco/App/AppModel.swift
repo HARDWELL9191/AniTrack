@@ -277,6 +277,7 @@ final class AppModel {
         reco.reset()
         discovery.reset()
         anilistMigration?.cancel(); anilistMigration = nil
+        seenMove?.cancel(); seenMove = nil
         anilist.syncAccount()
         contentVersion &+= 1
     }
@@ -593,6 +594,7 @@ final class AppModel {
     #if DEBUG
     /// UI tests only: a made-up My List (never saved).
     func injectMyListForTesting(_ list: [MyListEntry]) { myList = list }
+    func injectTurnedDownForTesting(notForMe: [ExternalTitle], seen: [ExternalTitle]) { externalNotForMe = notForMe; externalSeen = seen }
     #endif
 
     func isOnMyList(_ item: BaseItem) -> Bool { myList.contains { $0.serverId == listId(item) } }
@@ -659,6 +661,15 @@ final class AppModel {
             if let media = await anilist.media(id: id) { await anilist.markCompleted(media) }
             return
         }
+        // An anime from the movie or show picks: Completed on AniList, as with every other anime.
+        if t.isAnime, anilist.isLoggedIn, let media = try? await anilist.find(t, exact: true) {
+            guard await anilist.markCompleted(media) else { return }
+            if myList.contains(where: { $0.external?.id == t.id }) {
+                myList.removeAll { $0.external?.id == t.id }
+                saveMyList()
+            }
+            return
+        }
         externalSeen.removeAll { $0.id == t.id }
         externalSeen.insert(t, at: 0)
         if myList.contains(where: { $0.external?.id == t.id }) {
@@ -706,11 +717,13 @@ final class AppModel {
     // MARK: Anime My List / Not for me → AniList (once)
 
     @ObservationIgnored private var anilistMigration: Task<Void, Never>?
+    @ObservationIgnored private var seenMove: Task<Void, Never>?
 
     /// Anime that were on My List / Not for me (saved on the server) before For You moved anime to
     /// AniList: added to your AniList Planning / "Not for me" list once, then taken off the server's
     /// copy. A title AniList doesn't know stays where it was. Runs when both lists are loaded.
     func migrateAnimeListsToAniList() {
+        moveSeenAnimeToAniList()
         guard anilistMigration == nil, storageLoaded, anilist.isLoggedIn, anilist.listLoadedOnce,
               let viewerId = anilist.viewer?.id, let sid = store.currentServerId, let uid = client?.userId else { return }
         let doneKey = "anilist-moved-lists|\(sid)|\(uid)|\(viewerId)"
@@ -753,6 +766,40 @@ final class AppModel {
                 }
             }
             if !incomplete && stillHere() { UserDefaults.standard.set(true, forKey: doneKey) }
+        }
+    }
+
+    /// Anime you marked Already seen that are saved on the server (from before anime moved to AniList, or
+    /// marked while AniList wasn't connected): Completed on AniList, then off the server's list. One you're
+    /// watching, paused or dropped there keeps its place; one AniList doesn't know stays on the server.
+    private func moveSeenAnimeToAniList() {
+        guard seenMove == nil, storageLoaded, anilist.isLoggedIn, anilist.listLoadedOnce,
+              let viewerId = anilist.viewer?.id, let sid = store.currentServerId, let uid = client?.userId else { return }
+        let unknownKey = "anilist-unknown-seen|\(sid)|\(uid)|\(viewerId)"
+        var unknown = Set(UserDefaults.standard.stringArray(forKey: unknownKey) ?? [])
+        let seen = externalSeen.filter { $0.isAnime && !$0.isAniList && !unknown.contains($0.id) }
+        guard !seen.isEmpty else { return }
+        let account = client
+        seenMove = Task {
+            defer { seenMove = nil }
+            for (index, t) in seen.enumerated() {
+                if index > 0 { try? await Task.sleep(nanoseconds: AniListService.writeSpacing) }
+                guard !Task.isCancelled, client === account, anilist.viewer?.id == viewerId else { return }
+                do {
+                    guard let media = try await anilist.find(t, exact: true) else {
+                        unknown.insert(t.id)
+                        UserDefaults.standard.set(Array(unknown), forKey: unknownKey)
+                        continue
+                    }
+                    guard !Task.isCancelled, client === account, anilist.viewer?.id == viewerId else { return }
+                    let status = anilist.entry(for: media.id)?.status
+                    if status == nil || status == .PLANNING {
+                        guard await anilist.markCompleted(media, askRating: false) else { continue }
+                    }
+                    guard client === account else { return }
+                    await unmarkSeen(t)
+                } catch {}   // AniList can't be reached: next time
+            }
         }
     }
 

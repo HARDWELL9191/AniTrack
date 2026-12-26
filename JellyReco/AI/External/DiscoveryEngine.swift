@@ -524,6 +524,19 @@ final class DiscoveryEngine {
         return recs.filter { !(owned?.contains($0) ?? false) && !hidden.contains($0.id) && !$0.isAdult }
     }
 
+    /// Movies or shows by name on TMDB (For You's search).
+    func search(_ query: String, tv: Bool) async throws -> [ExternalTitle] {
+        guard let tmdb = client() else { throw TMDBError.noKey }
+        return try await tmdb.titles(named: query, tv: tv)
+    }
+
+    /// Your match with a title you don't have: a For You pick keeps the one its card shows, anything
+    /// else is measured like the titles in your own library. AniList titles: AniList's.
+    func match(for title: ExternalTitle) -> Int? {
+        for list in picks.values { if let pick = list.first(where: { $0.title.id == title.id }) { return pick.match } }
+        return model?.reco.match(for: Self.pseudoItem(title))
+    }
+
     func details(_ title: ExternalTitle) async -> ExternalTitle {
         guard !title.isAniList, let tmdb = client() else { return title }   // AniList titles come complete
         return await tmdb.details(title)
