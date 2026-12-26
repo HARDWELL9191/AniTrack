@@ -1,0 +1,33 @@
+name: Linux cursor and subtitle font probe
+on: { push: { branches: [linux-probe] } }
+permissions: { contents: write }
+jobs:
+  cursor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gir1.2-webkit2gtk-4.1 python3-gi xvfb xdotool libxfixes3 openbox adwaita-icon-theme >/dev/null
+      - run: |
+          for f in none gdk; do WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 timeout 40 xvfb-run -a -s "-screen 0 1280x800x24" bash -c "openbox & sleep 1; /usr/bin/python3 cur.py $f" 2>/dev/null; done
+  fonts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+          curl -sSL -o JR.AppImage https://github.com/HARDWELL9191/AniTrack/releases/download/jellyreco-pc-latest/JellyReco-x86_64.AppImage && chmod +x JR.AppImage && ./JR.AppImage --appimage-extract >/dev/null
+          find squashfs-root \( -name "libmpv*" -o -name "libass*" -o -name "libfontconfig*" -o -name "*.ttf" -o -name "*.otf" -o -name "fonts.conf" \) | head -20
+          sudo podman pull -q ghcr.io/ublue-os/bazzite:stable
+      - run: |
+          cat > in.sh <<'S'
+          cat /etc/os-release | grep -E "^(PRETTY_NAME|VERSION_ID)"
+          fc-list | wc -l
+          for f in "Segoe UI" "sans-serif" "Inter"; do echo "== $f"; fc-match "$f" family file; done
+          echo "== order for Segoe UI bold"; fc-match -s "Segoe UI:bold" family file | head -12
+          L=$(find /w/squashfs-root -name "libmpv.so*" | head -1); D=$(dirname $L); echo $L
+          for f in "Segoe UI" "Noto Sans" "sans-serif"; do echo "#### $f"; LD_LIBRARY_PATH=$D:/w/squashfs-root/usr/lib python3 /w/sub.py $L "/w/out/${f// /_}" "$f" /w/t.srt; done
+          S
+          mkdir -p out; sudo podman run --rm -v $PWD:/w:z ghcr.io/ublue-os/bazzite:stable bash /w/in.sh 2>&1 | tail -120
+      - if: always()
+        run: |
+          sudo chown -R $USER out; cd out && git init -q && git checkout -q -b o && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm out && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" o:ci-logs-linux-fonts
