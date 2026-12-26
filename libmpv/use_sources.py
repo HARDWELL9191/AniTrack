@@ -18,6 +18,10 @@ for source in lock["sources"]:
         ours.append({"id": f"jr-{src.stem}", "path": str(dest.relative_to(root)), "platforms": ["apple"],
                      "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()})
     source["patches"] = ours + android
+    listed = {root / p["path"] for p in source["patches"]}
+    for old in folder.glob("*.patch"):   # the build refuses patches that aren't in its list
+        if old not in listed:
+            old.unlink()
     print(source["id"], source["version"], source["commit"][:10], len(ours), "patches")
 for dep in lock["apple"]["dependencies"]:
     new = want["dependencies"].get(dep["id"])
