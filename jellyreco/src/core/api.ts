@@ -223,7 +223,7 @@ export class Jellyfin {
   artists(q: Query = {}) { return this.get<ItemsResult>("/Artists", { userId: this.userId, ...q }); }
   albumArtists(q: Query = {}) { return this.get<ItemsResult>("/Artists/AlbumArtists", { userId: this.userId, ...q }); }
   filters(parentId?: string, includeItemTypes?: string[]) {
-    return this.get<{ Genres?: { Name: string; Id: string }[]; Tags?: string[]; OfficialRatings?: string[]; Years?: number[] }>("/Items/Filters2", { userId: this.userId, parentId, includeItemTypes });
+    return this.get<{ Genres?: { Name: string; Id: string }[]; Tags?: string[]; OfficialRatings?: string[]; Years?: number[]; AudioLanguages?: { Name?: string; Value?: string }[]; SubtitleLanguages?: { Name?: string; Value?: string }[] }>("/Items/Filters2", { userId: this.userId, parentId, includeItemTypes });
   }
   suggestions(q: Query = {}) { return this.get<ItemsResult>("/Items/Suggestions", { userId: this.userId, ...q }); }
   instantMix(id: string, limit = 100) { return this.get<ItemsResult>(`/Items/${id}/InstantMix`, { userId: this.userId, limit, fields: LIST_FIELDS }); }

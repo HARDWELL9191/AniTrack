@@ -9,11 +9,12 @@ import { AccountStorage } from "../core/storage";
 import { libraryAdminItems } from "./libraryadmin";
 import type { DropItem } from "./components";
 import { Icon } from "./icons";
+import { editTimer } from "./editors";
 import { routeFor, ui, useModel, useUI } from "./state";
 
 type Action = () => void;
 
-export function itemMenuItems(model: AppModel, item: Item, context?: "resume" | "playlist" | "queue", playlistId?: string): DropItem<Action>[] {
+export function itemMenuItems(model: AppModel, item: Item, context?: "resume" | "playlist" | "queue" | "collection", playlistId?: string): DropItem<Action>[] {
   const p = model.player;
   const policy = model.user?.Policy;
   const admin = !!policy?.IsAdministrator;
@@ -45,6 +46,8 @@ export function itemMenuItems(model: AppModel, item: Item, context?: "resume" | 
     if (model.user?.Policy?.EnableLiveTvManagement || admin) {
       items.push({ value: () => void record(model, item, false), label: item.TimerId ? "Cancel recording" : "Record", icon: "calendar" });
       if (item.IsSeries) items.push({ value: () => void record(model, item, true), label: item.SeriesTimerId ? "Cancel series recording" : "Record series", icon: "repeat" });
+      if (item.TimerId) items.push({ value: () => editTimer(item.TimerId!, false), label: "Recording options…", icon: "sliders" });
+      if (item.SeriesTimerId) items.push({ value: () => editTimer(item.SeriesTimerId!, true), label: "Series recording options…", icon: "sliders" });
     }
   }
 
@@ -76,6 +79,10 @@ export function itemMenuItems(model: AppModel, item: Item, context?: "resume" | 
   if (context === "playlist" && playlistId && item.PlaylistItemId) items.push({
     value: async () => { try { await model.api!.del(`/Playlists/${playlistId}/Items`, { entryIds: [item.PlaylistItemId!] }); model.dataChanged(); } catch (e) { model.fail(e); } }, label: "Remove from playlist", icon: "x", danger: true,
   });
+  if (context === "collection" && playlistId && (admin || policy?.EnableCollectionManagement)) items.push({
+    value: async () => { try { await model.api!.del(`/Collections/${playlistId}/Items`, { ids: [item.Id] }); model.dataChanged(); } catch (e) { model.fail(e); } }, label: "Remove from collection", icon: "x", danger: true,
+  });
+  if (item.Type === "Playlist") items.push({ value: () => ui.openSheet({ kind: "editPlaylist", item }), label: "Edit playlist…", icon: "edit" });
 
   items.push("divider");
   if (item.MediaSources?.length || item.MediaType === "Video" || item.MediaType === "Audio") items.push({ value: () => ui.openSheet({ kind: "mediaInfo", item }), label: "Media info", icon: "info" });
@@ -84,6 +91,7 @@ export function itemMenuItems(model: AppModel, item: Item, context?: "resume" | 
   });
   if (playable && !item.IsFolder) items.push({ value: () => { void navigator.clipboard.writeText(model.api!.authedUrl(`/Items/${item.Id}/Download`)).then(() => model.toast("Stream link copied", "success")); }, label: "Copy stream link", icon: "copy" });
   if ((admin || policy?.EnableSubtitleManagement) && ["Movie", "Episode", "Video", "MusicVideo"].includes(item.Type)) items.push({ value: () => ui.openSheet({ kind: "subtitles", item }), label: "Edit subtitles…", icon: "subtitles" });
+  if ((admin || policy?.EnableLyricManagement) && item.Type === "Audio") items.push({ value: () => ui.openSheet({ kind: "editLyrics", item }), label: "Edit lyrics…", icon: "music" });
 
   if (admin) {
     items.push({ section: "Manage" });

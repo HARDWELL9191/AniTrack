@@ -1432,3 +1432,13 @@ html.platform-linux.video-mode .player :is(button, [role="button"], .pd-button, 
 html.theme-video, html.theme-video body { background: transparent !important; background-image: none !important; }
 html.theme-video .shell { background: color-mix(in srgb, var(--bg) 66%, transparent); }
 html.theme-video .detail-banner { visibility: hidden; }
+
+/* Logos and discs in full (a library's View menu), instead of cropped to fill the tile */
+.card.whole .cover img { object-fit: contain; padding: 8%; box-sizing: border-box; }
+
+.lyrics-text { max-height: 280px; overflow: auto; white-space: pre-wrap; font: inherit; line-height: 1.6; margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--press); }
+
+/* A library's buttons: when they need a second row, it lines up on the right like the first */
+.toolbar-row.wrap:has(> .toolbar-spacer) { justify-content: flex-end; }
+.toolbar-row.wrap > .toolbar-spacer { flex: 1 1 0; }
+.field > .segmented { align-self: flex-start; max-width: 100%; }

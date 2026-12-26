@@ -175,6 +175,59 @@ if (song) {
   check(full.NormalizationGain == null || near(gain, Math.min(12, full.NormalizationGain), 0.1), "its volume follows the server's measurement");
   await p.close();
 } else check(false, "no song on the test server");
+
+console.log("\nThe server takes what the menus and editors send");
+const tries = async (what: string, f: () => Promise<boolean>) => { try { check(await f(), what); } catch (e) { check(false, `${what}: ${e}`); } };
+const count = async (q: Record<string, unknown>) => (await api.items({ recursive: true, ...q } as never)).TotalRecordCount;
+const movies = { includeItemTypes: ["Movie"] };
+await tries("filter SD / HD", async () => (await count({ ...movies, isHd: false })) === 1 && (await count({ ...movies, isHd: true })) === 0);
+await tries("filter 3D, discs, extras", async () => (await count({ ...movies, is3D: true })) === 0 && (await count({ ...movies, videoTypes: ["Dvd", "BluRay"] })) === 0 && (await count({ ...movies, hasSpecialFeature: true })) === 0 && (await count({ ...movies, hasTrailer: true })) === 0);
+await tries("filter by theme song", async () => (await count({ includeItemTypes: ["Series"], hasThemeSong: true })) === 1);
+await tries("filter specials", async () => (await count({ includeItemTypes: ["Episode"], parentIndexNumber: 0 })) === 0 && (await count({ includeItemTypes: ["Episode"], parentIndexNumber: 1 })) === 3);
+await tries("filter by audio language", async () => { const f = await api.filters(undefined, ["Movie"]); console.log("     languages offered:", JSON.stringify(f.AudioLanguages), JSON.stringify(f.SubtitleLanguages)); return !f.AudioLanguages?.length || ((await count({ ...movies, audioLanguages: ["jpn"] })) === 1 && (await count({ ...movies, audioLanguages: ["fre"] })) === 0); });
+for (const sortBy of ["Artist", "SeriesSortName", "IndexNumber", "DateLastContentAdded", "SeriesDatePlayed"]) await tries(`sort by ${sortBy}`, async () => (await count({ includeItemTypes: ["Episode", "Audio"], sortBy: [sortBy, "SortName"] })) > 0);
+await tries("Next up with its options", async () => { const all = await api.nextUpWith({ nextUpMaxDays: 0, nextUpRewatching: false }); const some = await api.nextUpWith({ nextUpMaxDays: 30, nextUpRewatching: true }); return Array.isArray(all.Items) && Array.isArray(some.Items); });
+await tries("grouping options", async () => Array.isArray(await api.get("/UserViews/GroupingOptions", { userId: api.userId })));
+await tries("playlist: create, rename, open to everyone", async () => {
+  const { Id } = await api.post<{ Id: string }>("/Playlists", { Name: "One", Ids: [film.Id], UserId: api.userId, MediaType: "Video", IsPublic: false });
+  await api.post(`/Playlists/${Id}`, { Name: "Two", IsPublic: true });
+  return (await api.get<{ OpenAccess: boolean }>(`/Playlists/${Id}`)).OpenAccess === true && (await api.item(Id)).Name === "Two";
+});
+await tries("collection: add and remove", async () => {
+  const { Id } = await api.post<{ Id: string }>("/Collections", undefined, { name: "Set", ids: [film.Id] });
+  const before = await api.items({ parentId: Id });
+  await api.del(`/Collections/${Id}/Items`, { ids: [film.Id] });
+  return before.Items.length === 1 && (await api.items({ parentId: Id })).Items.length === 0;
+});
+// (The media folder is read-only here, as on many servers: the server then keeps these in its own data folder.)
+await tries("subtitles: upload", async () => {
+  await api.post(`/Videos/${film.Id}/Subtitles`, { Language: "fre", Format: "srt", IsForced: true, IsHearingImpaired: false, Data: btoa("1\n00:00:01,000 --> 00:00:05,000\nBonjour\n") });
+  for (let i = 0; i < 20; i++) { await sleep(1000); if ((await api.itemFull(film.Id)).MediaStreams?.some((x) => x.Type === "Subtitle" && /^fr/.test(x.Language ?? "") && x.IsForced)) return true; }
+  return false;
+});
+if (song) await tries("lyrics: upload, read, delete", async () => {
+  await api.request("POST", `/Audio/${song.Id}/Lyrics`, { query: { fileName: "a.lrc" }, body: "[00:01.00]La la\n[00:03.00]La", contentType: "text/plain" });
+  const l = await api.lyrics(song.Id);
+  await api.del(`/Audio/${song.Id}/Lyrics`);
+  return l.Lyrics?.[0]?.Text === "La la";
+});
+await tries("images: order of backdrops", async () => {
+  const png = (c: string) => execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `color=${c}:s=320x180`, "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"]).toString("base64");
+  for (const c of ["red", "blue"]) await api.request("POST", `/Items/${film.Id}/Images/Backdrop`, { body: png(c), contentType: "image/png" });
+  const tags = async () => (await api.item(film.Id)).BackdropImageTags ?? [];
+  const before = await tags();
+  await api.post(`/Items/${film.Id}/Images/Backdrop/1/Index`, undefined, { newIndex: 0 });
+  const after = await tags();
+  console.log("     ", before.join(","), "->", after.join(","));
+  return before.length === 2 && after.length === 2;
+});
+await tries("Edit metadata saves", async () => {
+  const { metadataBody } = await import("../src/ui/metadata");
+  const full = await api.item(film.Id);
+  await api.post(`/Items/${film.Id}`, { ...metadataBody(full as never), Name: "Ramp again", OfficialRating: "PG-13", Tags: ["test"] });
+  const now = await api.item(film.Id);
+  return now.Name === "Ramp again" && now.OfficialRating === "PG-13";
+});
 await mpv.command(["quit"]).catch(() => {});
 console.log(failed ? `\n${failed} FAILED` : "\nall fine");
 process.exit(failed ? 1 : 0);
