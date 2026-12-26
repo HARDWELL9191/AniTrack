@@ -13,8 +13,8 @@ P
 }
 F="$media/movies/Ramp (2020)/Ramp (2020)"
 srt "$out/en.srt" 300 English; srt "$F.de.srt" 300 Deutsch
-# Second n has brightness n/300 (full range, so a picture read back gives the second), at 3 Mbps.
-ffmpeg -v error -y -f lavfi -i "color=black:s=640x360:r=24:d=300,format=gray,geq=lum='255*T/300',scale=out_range=tv,format=yuv420p" \
+# Second n has brightness n/300, from black to white, so a picture read back gives the second, at 3 Mbps.
+ffmpeg -v error -y -f lavfi -i "color=black:s=640x360:r=24:d=300,format=yuv420p,geq=lum='16+219*T/300':cb=128:cr=128" \
   -f lavfi -i "sine=440:d=300" -f lavfi -i "sine=880:d=300" -i "$out/en.srt" -map 0 -map 1 -map 2 -map 3 \
   -c:v libx264 -preset ultrafast -g 48 -b:v 3M -minrate 3M -maxrate 3M -bufsize 3M -x264-params nal-hrd=cbr -color_range tv -c:a aac -ac 2 -c:s srt \
   -metadata:s:a:0 language=eng -metadata:s:a:1 language=jpn -metadata:s:s:0 language=eng -disposition:s:0 0 "$F.mkv"
@@ -47,7 +47,7 @@ done
 # Loudness of the songs, as an administrator would let it run.
 TASK=$(curl -fsS $J/ScheduledTasks -H "$A" | python3 -c "import json,sys; print(next((t['Id'] for t in json.load(sys.stdin) if 'Normalization' in t['Key'] or 'Normalization' in t['Name']),''))")
 [ -n "$TASK" ] && { post "/ScheduledTasks/Running/$TASK"; sleep 10; }
-code=0; node .check/player_check.js $J ci ci | tee "$out/log/player_check.txt" || code=1
+code=0; timeout 900 node .check/player_check.js $J ci ci | tee "$out/log/player_check.txt" || code=1
 docker logs jf > "$out/log/server.txt" 2>&1 || true
 docker cp jf:/config/log "$out/log/ffmpeg" 2>/dev/null || true
 exit $code
