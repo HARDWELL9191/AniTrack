@@ -1,3 +1,7 @@
-1.0.92
-• Anime lists: all seasons of a show are now one row, also when each season has its own name (The Seven Deadly Sins, To Love Ru).
-• Sequels are their own show: The Seven Deadly Sins and Four Knights of the Apocalypse are two rows, and adding one no longer adds the other.
+1.1.0
+• Finished an anime on your server? It goes to Completed on AniList by itself and you can rate it right away, also when it wasn't on your AniList yet (Settings has a switch).
+• Anime lists: the star at the top rates everything you've finished in one go, and Completed can show only rated or not rated anime.
+• For You: anime picks now also learn from what you watched on your server and what you plan to watch.
+• Animations run at your iPhone's full refresh rate (up to 120 Hz).
+• The screen can turn off while a video is paused.
+• Newer video player, and safer connections to servers that use HTTPS.
