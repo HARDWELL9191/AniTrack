@@ -880,7 +880,8 @@ export class PlayerController {
   async setSpeed(v: number) { await this.engine.set("speed", String(v)); }
   async setSubDelay(v: number) { await this.engine.set("sub-delay", v.toFixed(3)); }
   async setAudioDelay(v: number) { await this.engine.set("audio-delay", v.toFixed(3)); }
-  async setSubScale(v: number) { await this.engine.set("sub-scale", v.toFixed(2)); }
+  // (A second subtitle has its own size since mpv 0.42.)
+  async setSubScale(v: number) { for (const p of ["sub-scale", "secondary-sub-scale"]) await this.engine.set(p, v.toFixed(2)); }
   async setSubPos(v: number) { await this.engine.set("sub-pos", String(Math.round(v))); }
   async setAspect(v: string) { await this.engine.set("video-aspect-override", v); }
   async setZoom(v: number) { await this.engine.set("video-zoom", v.toFixed(2)); }
@@ -1159,7 +1160,7 @@ export class PlayerController {
     const opts = liveOptions(s, this.smooth);
     // The player's own Size slider changes sub-scale for this video: only a new Size in Settings
     // (not another setting) puts it back.
-    if (opts["sub-scale"] === this.appliedSubScale) delete opts["sub-scale"];
+    if (opts["sub-scale"] === this.appliedSubScale) { delete opts["sub-scale"]; delete opts["secondary-sub-scale"]; }
     else this.appliedSubScale = opts["sub-scale"];
     for (const [k, v] of Object.entries(opts)) await this.engine.set(k, v).catch(() => {});
   }
@@ -1336,6 +1337,7 @@ export function subtitleOptions(st: SubtitleStyle): Record<string, string> {
     "sub-font": subtitleFont(st.font),
     "sub-font-size": "52",
     "sub-scale": st.size.toFixed(2),
+    "secondary-sub-scale": st.size.toFixed(2),
     "sub-color": `#FF${rgb}`,
     "sub-bold": st.bold ? "yes" : "no",
     "sub-border-color": "#FF000000",
