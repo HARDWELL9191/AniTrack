@@ -759,17 +759,17 @@ struct ExternalDetailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ZStack(alignment: .bottomLeading) {
-                        // The image fills a screen-wide, 210 pt box drawn over it: sized by its own
+                        // The image fills a screen-wide, 235 pt box drawn over it: sized by its own
                         // aspect, an AniList banner (about 5:1) made the box, and so the whole
                         // sheet, ~1000 pt wide (cut off on both sides).
-                        Color.clear.frame(height: 210).frame(maxWidth: .infinity)
+                        Color.clear.frame(height: 235).frame(maxWidth: .infinity)
                             .overlay { RemoteImage(url: title.backdropURL ?? title.posterURL) }
                             .clipped()
                             .overlay(LinearGradient(colors: [.clear, Color(.systemBackground)], startPoint: .center, endPoint: .bottom))
                         HStack(alignment: .bottom, spacing: 14) {
                             RemoteImage(url: title.posterURL)
-                                .frame(width: 96, height: 144)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .frame(width: 120, height: 180)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(alignment: .topLeading) {
                                     HStack(spacing: 4) {
                                         ExternalAgeBubble(title: title)
