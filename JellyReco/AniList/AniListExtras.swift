@@ -23,21 +23,6 @@ struct AgeRating: Codable, Hashable {
         default: return nil
         }
     }
-
-    /// For the details page: "13+ · Teens 13 or older".
-    var explanation: String? {
-        guard let label else { return nil }
-        if let g = guide?.trimmingCharacters(in: .whitespacesAndNewlines), !g.isEmpty {
-            return "\(label) · \(g)"
-        }
-        switch code?.uppercased() {
-        case "G": return "PG · All ages"
-        case "PG": return "PG · Parental guidance"
-        case "R": return "17+ · Restricted"
-        case "R18": return "18+ · Adults only"
-        default: return label
-        }
-    }
 }
 
 // MARK: - Kitsu client

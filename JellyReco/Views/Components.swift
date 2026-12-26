@@ -211,10 +211,7 @@ struct RatingLabel: View {
     let item: BaseItem
     var body: some View {
         HStack(spacing: 8) {
-            if let r = Fmt.rating(item.communityRating) {
-                Label(r, systemImage: "star.fill")
-                    .foregroundStyle(.yellow)
-            }
+            ListScoreBadge(score: item.communityRating.map { Int(($0 * 10).rounded()) })
             if let critic = item.criticRating, critic > 0 {
                 Label("\(Int(critic))%", systemImage: critic >= 60 ? "leaf.fill" : "leaf")
                     .foregroundStyle(critic >= 60 ? .green : .orange)
@@ -267,7 +264,7 @@ struct PosterCard: View {
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 4) {
                         // The age bubble (AniReco's PG / 13+ / 17+ / 18+) from Jellyfin's rating.
-                        if let age = item.officialRating.flatMap(TMDBCertification.bucket) { GlassLabel(text: age) }
+                        if let age = model.reco.ageLabel(for: item) { GlassLabel(text: age) }
                         if settings.showFavoriteIndicator && (data?.isFavorite ?? false) {
                             GlassIcon(symbol: "heart.fill", tint: Theme.pinkGlass.opacity(0.6))
                         }
@@ -327,6 +324,18 @@ struct ProgressBar: View {
     }
 }
 
+/// Age and match next to each other, top left on a cover.
+struct CoverBubbles: View {
+    @Environment(AppModel.self) private var model
+    let item: BaseItem
+    var body: some View {
+        HStack(spacing: 4) {
+            if let age = model.reco.ageLabel(for: item) { GlassLabel(text: age) }
+            if model.settings.showRatingBadges, let m = model.reco.match(for: item) { MatchBubble(value: m) }
+        }
+    }
+}
+
 /// Landscape still (Continue Watching, Next Up, episodes).
 struct LandscapeCard: View {
     @Environment(AppModel.self) private var model
@@ -357,7 +366,7 @@ struct LandscapeCard: View {
                     if data?.played ?? false { GlassIcon(symbol: "checkmark", tint: Theme.accent.opacity(0.55)).padding(6) }
                 }
                 .overlay(alignment: .topLeading) {
-                    if model.settings.showRatingBadges, let m = model.reco.match(for: item) { MatchBubble(value: m).padding(6) }
+                    CoverBubbles(item: item).padding(6)
                 }
                 .zoomSource(id: item.id, in: zoom)
             Text(item.kind == .episode ? (item.seriesName ?? item.displayName) : item.displayName)

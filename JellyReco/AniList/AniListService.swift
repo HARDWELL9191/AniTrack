@@ -408,14 +408,14 @@ final class AniListService {
         }
     }
 
-    @ObservationIgnored private var titleCache: [Int: (language: TitleLanguage, title: ExternalTitle)] = [:]
+    @ObservationIgnored private var titleCache: [Int: (language: TitleLanguage, title: ExternalTitle, media: Media)] = [:]
 
     func title(for media: Media) -> ExternalTitle {
         let lang = language
         if let hit = titleCache[media.id], hit.language == lang { return hit.title }
         let t = ExternalTitle(anilist: media, language: lang)
         if titleCache.count > 2000 { titleCache.removeAll(keepingCapacity: true) }
-        titleCache[media.id] = (lang, t)
+        titleCache[media.id] = (lang, t, media)
         return t
     }
 
@@ -1183,7 +1183,7 @@ final class AniListService {
     /// One show by AniList id (for a title that came without its full details).
     func media(id: Int) async -> Media? {
         if let e = entry(for: id) { return e.media }
-        if let m = notForMeMedia[id] { return m }
+        if let m = notForMeMedia[id] ?? titleCache[id]?.media { return m }
         if let m = feeds.values.lazy.flatMap(\.picks).first(where: { $0.id == id })?.media { return m }
         return try? await client.run(Queries.mediaByIds, variables: ["ids": [id], "perPage": 1], as: PageData.self).page.media.first
     }

@@ -399,6 +399,10 @@ struct BaseItem: Codable, Hashable, Identifiable {
         return parts.isEmpty ? nil : parts.joined()
     }
 
+    /// PG, 13+, 17+ or 18+: the only way the app shows an age rating.
+    var ageLabel: String? { officialRating.flatMap(TMDBCertification.bucket) }
+
+    /// The age rating isn't in it: that's a bubble wherever this line is shown.
     var subtitleLine: String {
         var parts: [String] = []
         switch kind {
@@ -418,7 +422,6 @@ struct BaseItem: Codable, Hashable, Identifiable {
         default:
             if let y = productionYear { parts.append("\(y)") }
         }
-        if let r = officialRating { parts.append(r) }
         if kind != .series, let rt = runtimeSeconds, rt > 0 { parts.append(Fmt.runtime(rt)) }
         return parts.joined(separator: " · ")
     }

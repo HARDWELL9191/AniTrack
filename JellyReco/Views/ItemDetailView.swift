@@ -117,6 +117,7 @@ struct ItemDetailView: View {
                     RemoteImage(url: model.client?.posterURL(current, width: 360))
                         .frame(width: 104, height: 156)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(alignment: .topLeading) { CoverBubbles(item: current).padding(5) }
                         .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
                 }
                 VStack(alignment: .leading, spacing: 6) {
@@ -141,10 +142,8 @@ struct ItemDetailView: View {
                     }
                     HStack(spacing: 10) {
                         RatingLabel(item: current)
-                        if let m = model.reco.match(for: current) {
-                            Label("\(m)% match", systemImage: "wand.and.stars")
-                                .font(.caption.weight(.semibold)).foregroundStyle(Theme.pink)
-                        }
+                        ListMatchBadge(value: model.reco.match(for: current))
+                        if let age = model.reco.ageLabel(for: current) { GlassLabel(text: age) }
                     }
                 }
             }
@@ -464,7 +463,7 @@ struct ItemDetailView: View {
             Text("Information").font(.title3.bold())
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 if let d = c.premiereDate { infoRow("Released", d.formatted(date: .long, time: .omitted)) }
-                if let r = c.officialRating { infoRow("Rated", r) }
+                if let age = c.ageLabel { infoRow("Rated", age) }
                 if let rt = c.runtimeSeconds, rt > 0 { infoRow("Runtime", Fmt.runtime(rt)) }
                 if let st = c.studios?.compactMap(\.name), !st.isEmpty { infoRow("Studio", st.joined(separator: ", ")) }
                 let directors = (c.people ?? []).filter { $0.type == "Director" }.compactMap(\.name)
