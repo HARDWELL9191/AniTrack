@@ -17,7 +17,7 @@ import { EditMetadata } from "./metadata";
 import { Slideshow } from "./slideshow";
 import { EditLyrics, EditPlaylist, EditTimer, pickFile } from "./editors";
 import { Icon } from "./icons";
-import { type Sheet, ui, useModel, useUI } from "./state";
+import { type Sheet, ui, useModel, usePageShown, useUI } from "./state";
 
 export function Sheets() {
   const state = useUI();
@@ -597,7 +597,8 @@ function RemoteControl({ close }: { close: () => void }) {
   const api = model.api!;
   const { data, reload } = useLoad(() => api.get<SessionInfo[]>("/Sessions", { controllableByUserId: api.userId, activeWithinSeconds: 960 }), []);
   const [target, setTarget] = useState<string | null>(null);
-  useEffect(() => { const t = setInterval(reload, 3000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = usePageShown();
+  useEffect(() => { if (!shown) return; const t = setInterval(reload, 3000); return () => clearInterval(t); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   const sessions = (data ?? []).filter((s) => s.DeviceId !== api.deviceId && s.SupportsRemoteControl);
   const s = sessions.find((x) => x.Id === target) ?? sessions[0];
   const cmd = (path: string, query?: Record<string, string | number>) => api.post(`/Sessions/${s!.Id}/${path}`, undefined, query).catch((e) => model.fail(e));

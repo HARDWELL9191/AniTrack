@@ -22,7 +22,8 @@ use ort::value::Tensor;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 use store::VectorStore;
 use tokenizer::WordPiece;
 
@@ -99,11 +100,21 @@ struct Loaded {
     _env: ort::environment::Environment,
 }
 
+/// The model, and when it was last used.
+struct Model {
+    loaded: Option<Result<Loaded, String>>,
+    used: Instant,
+    /// Counts the starts, so an idle watch only ever lets go of the model it was started for.
+    start: u64,
+}
+
 pub struct Engine {
     paths: Paths,
     runtime: OnceLock<Result<Runtime, String>>,
     hardware: Mutex<Hardware>,
-    model: Mutex<Option<Result<Loaded, String>>>,
+    model: Arc<Mutex<Model>>,
+    /// How long the model stays in memory after its last use.
+    idle: Mutex<Duration>,
     status: Mutex<Status>,
     store: Mutex<VectorStore>,
 }
@@ -127,7 +138,8 @@ impl Engine {
             paths,
             runtime: OnceLock::new(),
             hardware: Mutex::new(Hardware::Auto),
-            model: Mutex::new(None),
+            model: Arc::new(Mutex::new(Model { loaded: None, used: Instant::now(), start: 0 })),
+            idle: Mutex::new(Duration::from_secs(60)),
             store: Mutex::new(store),
         }
     }
@@ -154,7 +166,8 @@ impl Engine {
             *current = hardware;
         }
         let mut guard = self.model.lock().unwrap_or_else(|p| p.into_inner());
-        if guard.take().is_some() {
+        guard.loaded = None;
+        if self.paths.resources.join("model.onnx").exists() {
             *self.status.lock().unwrap() = Status { backend: "cpu".into(), detail: "Ready (starts the first time it's needed)".into() };
         }
     }
@@ -168,23 +181,23 @@ impl Engine {
     }
 
     /// The running model, started on the chosen hardware if it isn't yet.
-    fn loaded(&self) -> Result<MutexGuard<'_, Option<Result<Loaded, String>>>, String> {
+    fn loaded(&self) -> Result<MutexGuard<'_, Model>, String> {
         // Another call is starting the model or embedding: wait a while, but never forever (the
         // app falls back to ranking without the AI and asks again later).
-        let started = std::time::Instant::now();
+        let started = Instant::now();
         let mut guard = loop {
             match self.model.try_lock() {
                 Ok(g) => break g,
                 Err(std::sync::TryLockError::Poisoned(p)) => break p.into_inner(),
                 Err(std::sync::TryLockError::WouldBlock) => {
-                    if started.elapsed() > std::time::Duration::from_secs(30) {
+                    if started.elapsed() > Duration::from_secs(30) {
                         return Err("The on-device AI is busy (still starting). Try again in a moment.".into());
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    std::thread::sleep(Duration::from_millis(100));
                 }
             }
         };
-        if guard.is_none() {
+        if guard.loaded.is_none() {
             let hardware = *self.hardware.lock().unwrap();
             let first = if hardware == Hardware::Gpu { "Starting…" } else { "Starting (the first start prepares the model for the NPU)…" };
             *self.status.lock().unwrap() = Status { backend: "cpu".into(), detail: first.into() };
@@ -194,9 +207,54 @@ impl Engine {
                 Err(e) => Status { backend: "off".into(), detail: format!("Couldn't start: {e}") },
             };
             *self.status.lock().unwrap() = status;
-            *guard = Some(loaded.map(|(l, _)| l));
+            guard.loaded = Some(loaded.map(|(l, _)| l));
+            guard.start += 1;
+            if matches!(guard.loaded, Some(Ok(_))) {
+                self.let_go_when_idle(guard.start);
+            }
         }
+        guard.used = Instant::now();
         Ok(guard)
+    }
+
+    /// Frees the model once it hasn't been used for a while (it's only needed for shows that have no
+    /// saved vector yet); the next use starts it again. The status keeps saying what it ran on.
+    fn let_go_when_idle(&self, start: u64) {
+        let (model, idle) = (self.model.clone(), *self.idle.lock().unwrap());
+        std::thread::spawn(move || {
+            let mut wait = idle;
+            loop {
+                std::thread::sleep(wait);
+                let mut guard = model.lock().unwrap_or_else(|p| p.into_inner());
+                if guard.loaded.is_none() || guard.start != start {
+                    return;
+                }
+                wait = idle.saturating_sub(guard.used.elapsed());
+                if wait.is_zero() {
+                    guard.loaded = None;
+                    trace("idle: model let go");
+                    // glibc keeps freed memory for itself otherwise.
+                    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+                    {
+                        extern "C" {
+                            fn malloc_trim(pad: usize) -> std::ffi::c_int;
+                        }
+                        unsafe { malloc_trim(0) };
+                    }
+                    return;
+                }
+            }
+        });
+    }
+
+    /// How long an unused model stays (from the next start on).
+    pub fn set_idle(&self, idle: Duration) {
+        *self.idle.lock().unwrap() = idle;
+    }
+
+    /// Whether the model is in memory right now.
+    pub fn running(&self) -> bool {
+        matches!(self.model.lock().unwrap_or_else(|p| p.into_inner()).loaded, Some(Ok(_)))
     }
 
     pub fn cached(&self, ids: &[i64]) -> HashMap<i64, Vec<f32>> {
@@ -223,7 +281,7 @@ impl Engine {
             return Ok(result);
         }
         let mut guard = self.loaded()?;
-        let loaded = match guard.as_mut().unwrap() {
+        let loaded = match guard.loaded.as_mut().unwrap() {
             Ok(l) => l,
             Err(e) => return Err(e.clone()),
         };
@@ -233,6 +291,7 @@ impl Engine {
             result.insert(id, v.clone());
             fresh.push((id, v));
         }
+        guard.used = Instant::now();
         self.store.lock().unwrap().append(&fresh);
         Ok(result)
     }

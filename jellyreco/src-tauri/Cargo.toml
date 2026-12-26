@@ -43,6 +43,8 @@ windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
   "Win32_System_Power",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Threading",
   "Win32_System_Registry",
   "Win32_System_LibraryLoader",
   "Win32_Graphics_Gdi",
@@ -64,6 +66,12 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+
+# tauri-plugin-http 2.10.0 with one change: the client for plain requests is kept for a minute instead of
+# loading the system's certificates for every request (search for "JellyReco:" in it). To update: copy the
+# new version over it and put those changes back.
+[patch.crates-io]
+tauri-plugin-http = { path = "vendor/tauri-plugin-http" }
 
 [profile.release]
 codegen-units = 1
