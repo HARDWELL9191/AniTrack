@@ -1,0 +1,403 @@
+diff --git a/meson.build b/meson.build
+index b15f31030627aaceaea0c536d168ddc628c5aa6c..831fcae8afd79708a2a864d9844a18ab7a830ff9 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1375,6 +1375,17 @@ if features['vulkan'] and features['x11']
+      sources += files('video/out/vulkan/context_xlib.c')
+ endif
+ 
++if host_machine.system() == 'darwin'
++    moltenvk = get_option('moltenvk').require(
++        features['vulkan'],
++        error_message: 'vulkan or moltenvk header could not be found!',
++    )
++    features += {'moltenvk': moltenvk.allowed()}
++    if features['vulkan'] and features['moltenvk']
++        sources += files('video/out/vulkan/context_moltenvk.m')
++    endif
++endif
++
+ features += {'vk-khr-display': vulkan.type_name() == 'internal' or
+                                cc.has_function('vkCreateDisplayPlaneSurfaceKHR', prefix: '#include <vulkan/vulkan_core.h>',
+                                                dependencies: [vulkan])}
+diff --git a/meson.options b/meson.options
+index 32110828feb666b09f1b2bd1a08b3347018771cd..f08768af127ef1ce82a27d224148865b7d72d534 100644
+--- a/meson.options
++++ b/meson.options
+@@ -107,6 +107,7 @@ option('gl-dxinterop-d3d9', type: 'feature', value: 'auto', description: 'OpenGL
+ option('ios-gl', type: 'feature', value: 'auto', description: 'iOS OpenGL ES interop support')
+ option('videotoolbox-gl', type: 'feature', value: 'auto', description: 'Videotoolbox with OpenGL')
+ option('videotoolbox-pl', type: 'feature', value: 'auto', description: 'Videotoolbox with libplacebo')
++option('moltenvk', type: 'feature', value: 'auto', description: 'Moltenvk context')
+ 
+ # macOS features
+ option('macos-10-15-4-features', type: 'feature', value: 'auto', description: 'macOS 10.15.4 SDK Features')
+diff --git a/options/options.c b/options/options.c
+index a43241455191197d70b2f4588a369691a07b4514..691f01e955bec6bf1597327a23ec35b4c6116aee 100644
+--- a/options/options.c
++++ b/options/options.c
+@@ -251,6 +251,7 @@ static const m_option_t mp_vo_opt_list[] = {
+ #if HAVE_EGL_ANDROID
+     {"android-surface-size", OPT_SIZE_BOX(android_surface_size)},
+ #endif
++    {"external-surface-size", OPT_SIZE_BOX(android_surface_size)},
+ #if HAVE_D3D11
+     {"d3d11-composition-size", OPT_SIZE_BOX(d3d11_composition_size)},
+ #endif
+diff --git a/player/command.c b/player/command.c
+index 981fe47a4d3f6dacc824ff598f7568d23dc2ec5e..38956be268fb159909d05034d450530943e11a52 100644
+--- a/player/command.c
++++ b/player/command.c
+@@ -458,6 +458,31 @@ static int mp_property_generic_option(void *ctx, struct m_property *prop,
+     return M_PROPERTY_NOT_IMPLEMENTED;
+ }
+ 
++// Return VO external-resize result synchronously through libmpv properties;
++// option bridge drops VOCTRL result.
++static int mp_property_external_surface_size(void *ctx,
++                                             struct m_property *prop,
++                                             int action, void *arg)
++{
++    MPContext *mpctx = ctx;
++    bool live = strcmp(prop->name, "external-surface-size-live") == 0;
++    struct m_property option = *prop;
++    option.name = "external-surface-size";
++    if (action != M_PROPERTY_SET)
++        return mp_property_generic_option(ctx, &option, action, arg);
++
++    int result = mp_property_generic_option(ctx, &option, action, arg);
++    if (result <= 0)
++        return result;
++
++    // Invoke exactly once, including equal sizes used to refresh color state.
++    // force_update on the option echoes through config caches and can rebuild
++    // the same swapchain again after this synchronous request has returned.
++    int resized = mpctx->video_out
++        ? vo_control(mpctx->video_out, VOCTRL_EXTERNAL_RESIZE, live ? &live : NULL) : VO_TRUE;
++    return resized > 0 ? M_PROPERTY_OK : M_PROPERTY_ERROR;
++}
++
+ /// Playback speed (RW)
+ static int mp_property_playback_speed(void *ctx, struct m_property *prop,
+                                       int action, void *arg)
+@@ -4755,6 +4780,8 @@ static const struct m_property mp_properties_base[] = {
+     {"window-id", mp_property_window_id},
+     {"display-swapchain", mp_property_vo_display_swapchain},
+     {"player-operation-mode", mp_property_player_operation_mode},
++    {"external-surface-size", mp_property_external_surface_size},
++    {"external-surface-size-live", mp_property_external_surface_size},
+ 
+     {"chapter-list", mp_property_list_chapters},
+     {"track-list", mp_property_list_tracks},
+@@ -8569,7 +8596,11 @@ void mp_option_run_callback(struct MPContext *mpctx, struct mp_option_callback *
+             queue_seek(mpctx, MPSEEK_RELATIVE, 0.0, MPSEEK_EXACT, 0);
+     }
+ 
+-    if (opt_ptr == &opts->vo->android_surface_size || opt_ptr == &opts->vo->d3d11_composition_size) {
++    // The embedding property owns its synchronous resize. Preserve the
++    // option callback for the Android and D3D11 surfaces.
++    if ((opt_ptr == &opts->vo->android_surface_size &&
++         strcmp(co->name, "external-surface-size") != 0) ||
++        opt_ptr == &opts->vo->d3d11_composition_size) {
+         if (mpctx->video_out)
+             vo_control(mpctx->video_out, VOCTRL_EXTERNAL_RESIZE, NULL);
+     }
+diff --git a/video/out/gpu/context.c b/video/out/gpu/context.c
+index 60c0641a70de2ace082dd4cf37f72a2424c8d824..a1e395278583ab983a62d5de82bce1f91669e419 100644
+--- a/video/out/gpu/context.c
++++ b/video/out/gpu/context.c
+@@ -50,6 +50,7 @@ extern const struct ra_ctx_fns ra_ctx_vulkan_xlib;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_android;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_display;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_mac;
++extern const struct ra_ctx_fns ra_ctx_vulkan_moltenvk;
+ 
+ /* Direct3D 11 */
+ extern const struct ra_ctx_fns ra_ctx_d3d11;
+@@ -93,6 +94,9 @@ static const struct ra_ctx_fns *const contexts[] = {
+ #if HAVE_X11
+     &ra_ctx_vulkan_xlib,
+ #endif
++#if HAVE_MOLTENVK
++     &ra_ctx_vulkan_moltenvk,
++#endif
+ #if HAVE_COCOA && HAVE_SWIFT
+     &ra_ctx_vulkan_mac,
+ #endif
+diff --git a/video/out/vo_gpu_next.c b/video/out/vo_gpu_next.c
+index b6d69308da5580050a147793267082f13cc84bf6..1ebdd64241d21096b7f60c67967d9d3fba67c4eb 100644
+--- a/video/out/vo_gpu_next.c
++++ b/video/out/vo_gpu_next.c
+@@ -1670,6 +1670,31 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+                     frame->current ? frame->current->params.stereo3d : 0, get_ref_luma(p));
+     stats_time_end(p->stats, "osd-update");
+     apply_crop(&target, p->dst, swframe.fbo->params.w, swframe.fbo->params.h);
++    // During an embedded live resize the viewport changes at display cadence,
++    // but the drawable pool stays valid. Render in normalized viewport space;
++    // Core Animation maps that canvas to the current view without cropping it.
++    // This keeps letterboxing, zoom/pan, and OSD placement correct even when
++    // the view's aspect ratio changes, without retiring pending video frames.
++    if (strcmp(p->ra_ctx->fns->name, "moltenvk") == 0 &&
++        vo->dwidth > 1 && vo->dheight > 1)
++    {
++        float sx = (float)swframe.fbo->params.w / vo->dwidth;
++        float sy = (float)swframe.fbo->params.h / vo->dheight;
++        target.crop.x0 *= sx;
++        target.crop.x1 *= sx;
++        target.crop.y0 *= sy;
++        target.crop.y1 *= sy;
++        for (int n = 0; n < target.num_overlays; n++) {
++            struct pl_overlay *overlay = &p->osd_state.overlays[n];
++            struct pl_overlay_part *parts = (struct pl_overlay_part *)overlay->parts;
++            for (int i = 0; i < overlay->num_parts; i++) {
++                parts[i].dst.x0 *= sx;
++                parts[i].dst.x1 *= sx;
++                parts[i].dst.y0 *= sy;
++                parts[i].dst.y1 *= sy;
++            }
++        }
++    }
+     update_tm_viz(&pars->color_map_params, &target);
+ 
+     struct pl_frame_mix mix = {0};
+@@ -2246,8 +2271,17 @@ static int control(struct vo *vo, uint32_t request, void *data)
+         return true;
+ 
+     case VOCTRL_EXTERNAL_RESIZE:
+-        reconfig(vo, NULL);
+-        return true;
++        if (data && *(bool *)data &&
++            strcmp(p->ra_ctx->fns->name, "moltenvk") == 0 &&
++            vo->opts->android_surface_size.w > 1 &&
++            vo->opts->android_surface_size.h > 1)
++        {
++            vo->dwidth = vo->opts->android_surface_size.w;
++            vo->dheight = vo->opts->android_surface_size.h;
++            resize(vo);
++            return VO_TRUE;
++        }
++        return reconfig(vo, NULL) >= 0 ? VO_TRUE : VO_FALSE;
+ 
+     case VOCTRL_LOAD_HWDEC_API:
+         ra_hwdec_ctx_load_fmt(&p->hwdec_ctx, vo->hwdec_devs, data);
+diff --git a/video/out/vulkan/common.h b/video/out/vulkan/common.h
+index e75cb228f8d99462ccecf7780098ea97ae7cfe02..afc17284773204563f4c90b4860758e61068d460 100644
+--- a/video/out/vulkan/common.h
++++ b/video/out/vulkan/common.h
+@@ -22,6 +22,9 @@
+ #if HAVE_WIN32_DESKTOP
+ #define VK_USE_PLATFORM_WIN32_KHR
+ #endif
++#if HAVE_MOLTENVK
++#include <MoltenVK/mvk_vulkan.h>
++#endif
+ #if HAVE_COCOA
+ #define VK_USE_PLATFORM_METAL_EXT
+ #endif
+diff --git a/video/out/vulkan/context.c b/video/out/vulkan/context.c
+index 892396f7d613fef51eca5e346481f9ebcaac6d31..d05290bc4c06cde3c899b42a100ff374b0acc0f9 100644
+--- a/video/out/vulkan/context.c
++++ b/video/out/vulkan/context.c
+@@ -18,6 +18,7 @@
+ #include "config.h"
+ 
+ #include <libavutil/uuid.h>
++#include <string.h>
+ 
+ #include "options/m_config.h"
+ #include "video/out/placebo/ra_pl.h"
+@@ -504,6 +505,11 @@ bool ra_vk_ctx_init(struct ra_ctx *ctx, struct mpvk_ctx *vk,
+                     struct ra_ctx_params params,
+                     VkPresentModeKHR preferred_mode)
+ {
++    bool is_moltenvk = false;
++#if HAVE_MOLTENVK
++    is_moltenvk = strcmp(ctx->fns->name, "moltenvk") == 0;
++#endif
++
+     struct ra_swapchain *sw = ctx->swapchain = talloc_zero(NULL, struct ra_swapchain);
+     sw->ctx = ctx;
+     sw->fns = &vulkan_swapchain;
+@@ -529,6 +535,11 @@ bool ra_vk_ctx_init(struct ra_ctx *ctx, struct mpvk_ctx *vk,
+         .present_mode = preferred_mode,
+         .swapchain_depth = ctx->vo->opts->swapchain_depth,
+         .alpha_bits = ctx->opts.want_alpha ? 8 : 0,
++        .disable_10bit_sdr = is_moltenvk,
++        // The host owns drawable extent changes. A moving layer can have
++        // different presentation bounds without invalidating its swapchain.
++        // Recreating on SUBOPTIMAL races external-surface-size on every frame.
++        .allow_suboptimal = is_moltenvk,
+     };
+ 
+     if (p->opts->swap_mode >= 0) // user override
+diff --git a/video/out/vulkan/context_moltenvk.m b/video/out/vulkan/context_moltenvk.m
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc73529d8e021bec51a44b3eb968fb885044011a
+--- /dev/null
++++ b/video/out/vulkan/context_moltenvk.m
+@@ -0,0 +1,165 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include <CoreGraphics/CoreGraphics.h>
++#include <QuartzCore/CAMetalLayer.h>
++#include <QuartzCore/CATransaction.h>
++#include <MoltenVK/mvk_vulkan.h>
++#include <limits.h>
++#include <math.h>
++
++#include "common.h"
++#include "context.h"
++#include "utils.h"
++
++struct priv {
++    struct mpvk_ctx vk;
++    CAMetalLayer *layer;
++    int last_successful_width;
++    int last_successful_height;
++};
++
++static void moltenvk_uninit(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    ra_vk_ctx_uninit(ctx);
++    mpvk_uninit(&p->vk);
++}
++
++static bool moltenvk_init(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv = talloc_zero(ctx, struct priv);
++    struct mpvk_ctx *vk = &p->vk;
++    int msgl = ctx->opts.probing ? MSGL_V : MSGL_ERR;
++
++    if (ctx->vo->opts->WinID == -1) {
++        MP_MSG(ctx, msgl, "WinID missing\n");
++        goto fail;
++    }
++
++    if (!mpvk_init(vk, ctx, VK_EXT_METAL_SURFACE_EXTENSION_NAME))
++        goto fail;
++
++    p->layer = (__bridge CAMetalLayer *)(intptr_t)ctx->vo->opts->WinID;
++    VkMetalSurfaceCreateInfoEXT info = {
++         .sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT,
++         .pLayer = p->layer,
++    };
++
++    struct ra_ctx_params params = {0};
++
++    VkInstance inst = vk->vkinst->instance;
++    VkResult res = vkCreateMetalSurfaceEXT(inst, &info, NULL, &vk->surface);
++    if (res != VK_SUCCESS) {
++        MP_MSG(ctx, msgl, "Failed creating MoltenVK surface\n");
++        goto fail;
++    }
++
++    if (!ra_vk_ctx_init(ctx, vk, params, VK_PRESENT_MODE_FIFO_KHR))
++        goto fail;
++
++    return true;
++fail:
++    moltenvk_uninit(ctx);
++    return false;
++}
++
++static bool size_to_extent(CGSize size, int *width, int *height)
++{
++    double rounded_width = size.width - remainder(size.width, 1.0);
++    double rounded_height = size.height - remainder(size.height, 1.0);
++    if (!isfinite(rounded_width) || !isfinite(rounded_height) ||
++        rounded_width <= 1 || rounded_height <= 1 ||
++        rounded_width > INT_MAX || rounded_height > INT_MAX)
++        return false;
++
++    *width = (int)rounded_width;
++    *height = (int)rounded_height;
++    return true;
++}
++
++static bool resize_swapchain(struct ra_ctx *ctx, int width, int height)
++{
++    // The VO thread has no UI run loop to commit an implicit transaction.
++    // Publish the replacement drawable pool and its layer state together.
++    [CATransaction begin];
++    [CATransaction setDisableActions:YES];
++    bool resized = ra_vk_ctx_resize(ctx, width, height);
++    [CATransaction commit];
++    return resized;
++}
++
++static bool moltenvk_reconfig(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    int rollback_width = p->last_successful_width;
++    int rollback_height = p->last_successful_height;
++
++    int width = ctx->vo->opts->android_surface_size.w;
++    int height = ctx->vo->opts->android_surface_size.h;
++
++    if (width <= 1 || height <= 1) {
++        CGSize previous_size = p->layer.drawableSize;
++        if (!size_to_extent(previous_size, &width, &height))
++            return false;
++    }
++
++    // libplacebo retires the old swapchain with its in-flight work. Draining
++    // the entire GPU here stalls playback at every live-resize update.
++    // MoltenVK installs drawableSize with the replacement swapchain.
++    if (resize_swapchain(ctx, width, height) &&
++        ctx->vo->dwidth == width && ctx->vo->dheight == height)
++    {
++        p->last_successful_width = ctx->vo->dwidth;
++        p->last_successful_height = ctx->vo->dheight;
++        return true;
++    }
++
++    // Roll back at same native boundary; host drawableSize writes can race
++    // active Vulkan swapchain.
++    if (rollback_width > 1 && rollback_height > 1) {
++        if (!resize_swapchain(ctx, rollback_width, rollback_height)) {
++            MP_WARN(ctx, "Failed restoring MoltenVK swapchain to %dx%d\n",
++                    rollback_width, rollback_height);
++            ctx->vo->dwidth = p->last_successful_width;
++            ctx->vo->dheight = p->last_successful_height;
++        } else {
++            p->last_successful_width = ctx->vo->dwidth;
++            p->last_successful_height = ctx->vo->dheight;
++            if (ctx->vo->dwidth == width && ctx->vo->dheight == height)
++                return true;
++
++            MP_WARN(ctx, "MoltenVK resize to %dx%d failed; restored %dx%d\n",
++                    width, height, ctx->vo->dwidth, ctx->vo->dheight);
++        }
++    }
++    return false;
++}
++
++static int moltenvk_control(struct ra_ctx *ctx, int *events, int request, void *arg)
++{
++    return VO_NOTIMPL;
++}
++
++const struct ra_ctx_fns ra_ctx_vulkan_moltenvk = {
++    .type           = "vulkan",
++    .name           = "moltenvk",
++    .reconfig       = moltenvk_reconfig,
++    .control        = moltenvk_control,
++    .init           = moltenvk_init,
++    .uninit         = moltenvk_uninit,
++};

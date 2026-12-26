@@ -1,5 +1,5 @@
 diff --git a/audio/out/ao_avfoundation.m b/audio/out/ao_avfoundation.m
-index 79b7898..5d5ca8e 100644
+index 79b789866d21ed9d8fb263ce930c74a452a450e6..5d5ca8e980b8bfa7488b2e7acd8996dd1792f355 100644
 --- a/audio/out/ao_avfoundation.m
 +++ b/audio/out/ao_avfoundation.m
 @@ -47,6 +47,8 @@
