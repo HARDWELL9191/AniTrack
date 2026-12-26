@@ -4,6 +4,8 @@
 pub mod ai;
 pub mod mpv;
 mod applog;
+#[cfg(target_os = "linux")]
+mod desktop;
 mod keep_awake;
 mod recovery;
 mod secure;
@@ -361,6 +363,16 @@ fn hide_pointer(window: tauri::WebviewWindow, hidden: bool) {
     let _ = (window, hidden);
 }
 
+/// Only Linux has this setting.
+#[cfg(not(target_os = "linux"))]
+mod desktop {
+    #[tauri::command]
+    pub async fn kde_adaptive_sync_off(on: Option<bool>) -> Result<Option<bool>, String> {
+        let _ = on;
+        Ok(None)
+    }
+}
+
 /// "windows" or "linux" (the page adapts a few platform details).
 #[tauri::command]
 fn platform() -> &'static str {
@@ -506,7 +518,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
-            accounts_save, power_saver, device_name, platform, hide_pointer, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake
+            accounts_save, power_saver, device_name, platform, hide_pointer, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake, desktop::kde_adaptive_sync_off
         ])
         .run(tauri::generate_context!())
         .expect("error while running JellyReco");

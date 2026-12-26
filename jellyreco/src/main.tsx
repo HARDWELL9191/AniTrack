@@ -122,6 +122,13 @@ if (native) {
   const check = () => void invoke<boolean>("power_saver").then((on) => { model.powerSaver = on; }).catch(() => {});
   check();
   setInterval(check, 30_000);
+  // KDE: adaptive sync off for JellyReco from the start (Settings > Playback switches it). Once per
+  // computer, so switching it off there lasts.
+  if (document.documentElement.classList.contains("platform-linux") && !localStorage.getItem("kde-adaptive-sync-set")) {
+    void invoke<boolean | null>("kde_adaptive_sync_off", { on: true })
+      .then((off) => { if (off !== null) localStorage.setItem("kde-adaptive-sync-set", "1"); })
+      .catch((e) => console.warn("KDE adaptive sync:", e));
+  }
   // A video file opened with the app (or dropped on the exe): play it with mpv directly.
   void listen<string>("open-file", (e) => void playLocalFile(e.payload));
   // The file the app was started with ("Open with JellyReco" when it wasn't running yet).
