@@ -73,11 +73,16 @@ export function PlayerOverlay() {
   // Linux: the pointer goes with the controls by the app's own hand (lib.rs, hide_pointer), and is
   // back when they are, or when the player closes.
   const bare = !visible && !panel;
+  const hiddenPointer = useRef(false);
+  hiddenPointer.current = bare;
+  useEffect(() => () => { hiddenPointer.current = false; }, []); // the player closed: always back
   useEffect(() => {
     if (!bare || !document.documentElement.classList.contains("platform-linux") || !("__TAURI_INTERNALS__" in window)) return;
     const set = (hidden: boolean) => void invoke("hide_pointer", { hidden }).catch(() => {});
     set(true);
-    return () => set(false);
+    // Shown again, and looked at twice more: WebKit's own late "none" can arrive with that first
+    // mouse move, and after a short nudge there's no further move to undo it.
+    return () => { set(false); for (const ms of [120, 400]) setTimeout(() => { if (!hiddenPointer.current) set(false); }, ms); };
   }, [bare]);
 
   const show = (icon: string, text?: string) => setFlash({ icon, text, key: Date.now() });

@@ -346,10 +346,14 @@ fn hide_pointer(window: tauri::WebviewWindow, hidden: bool) {
         let view = wv.inner();
         let Some(surface) = view.window() else { return };
         let display = view.display();
-        surface.set_cursor(gtk::gdk::Cursor::from_name(&display, if hidden { "none" } else { "default" }).as_ref());
+        let none = gtk::gdk::Cursor::from_name(&display, "none");
         if hidden {
+            surface.set_cursor(none.as_ref());
             view.set_has_tooltip(false);
             view.trigger_tooltip_query();
+        } else if none.is_some() && surface.cursor() == none {
+            // Only while it's hidden: a hand or arrow the page has set since stays.
+            surface.set_cursor(gtk::gdk::Cursor::from_name(&display, "default").as_ref());
         }
         display.flush();
     });
