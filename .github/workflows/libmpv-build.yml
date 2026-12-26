@@ -68,7 +68,6 @@ jobs:
           for s in iphoneos iphonesimulator macosx; do echo "$s $(xcrun --sdk $s --show-sdk-version) $(xcrun --sdk $s --show-sdk-build-version)"; done
           python3 --version
           git --version
-          make --version | head -1
           zip -v | grep "This is Zip"
           df -h .
 
@@ -88,7 +87,7 @@ jobs:
         run: |
           set -o pipefail
           START=$(date +%s)
-          make build ARGS="--slices $MPV_SLICES" 2>&1 | tee ../build.log
+          python3 Build/mpvbuild build --slices "$MPV_SLICES" 2>&1 | tee ../build.log
           echo "Build took $(( ($(date +%s) - START) / 60 )) min"
 
 
