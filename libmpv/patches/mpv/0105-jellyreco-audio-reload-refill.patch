@@ -1,8 +1,8 @@
 diff --git a/player/audio.c b/player/audio.c
-index 7abb038..e04f595 100644
+index 40aba205194d385d9f9c7672063d92fb825ba3fa..22334e4e3b30777e4cf7e6e79eae9bc7ddadda17 100644
 --- a/player/audio.c
 +++ b/player/audio.c
-@@ -801,11 +801,23 @@ void reload_audio_output(struct MPContext *mpctx)
+@@ -823,11 +823,23 @@ void reload_audio_output(struct MPContext *mpctx)
          return;
  
      bool pcm_fallback = ao_query_and_reset_events(mpctx->ao, AO_EVENT_PCM_FALLBACK);

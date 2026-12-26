@@ -1,0 +1,13 @@
+diff --git a/libavcodec/hevc/hevcdec.c b/libavcodec/hevc/hevcdec.c
+index 6dc2dc0eecf0ca7e0a36f559dba6439b4c3cb75c..01eb6da98f4dbc4d5111e97ed5660f77f937452b 100644
+--- a/libavcodec/hevc/hevcdec.c
++++ b/libavcodec/hevc/hevcdec.c
+@@ -3996,7 +3996,7 @@ static int decode_nal_units(HEVCContext *s, const uint8_t *buf, int length)
+     if (rpu_nal) {
+         if (s->rpu_buf) {
+             av_buffer_unref(&s->rpu_buf);
+-            av_log(s->avctx, AV_LOG_WARNING, "Multiple Dolby Vision RPUs found in one AU. Skipping previous.\n");
++            av_log(s->avctx, AV_LOG_VERBOSE, "Multiple Dolby Vision RPUs found in one AU. Skipping previous.\n");
+         }
+ 
+         s->rpu_buf = av_buffer_alloc(rpu_nal->raw_size - 2);

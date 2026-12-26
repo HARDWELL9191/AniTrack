@@ -1,8 +1,8 @@
 diff --git a/options/options.c b/options/options.c
-index 385dac5..0e7444a 100644
+index b4326cec9032348fdcb416c94186b863b1eb531e..420dd772afd630eed893931b1c1f503cfcf6fed4 100644
 --- a/options/options.c
 +++ b/options/options.c
-@@ -305,6 +305,10 @@ const struct m_sub_options mp_subtitle_sub_opts = {
+@@ -311,6 +311,10 @@ const struct m_sub_options mp_subtitle_sub_opts = {
          {"stretch-dvd-subs", OPT_BOOL(stretch_dvd_subs)},
          {"stretch-image-subs-to-screen", OPT_BOOL(stretch_image_subs)},
          {"image-subs-video-resolution", OPT_BOOL(image_subs_video_res)},
@@ -13,7 +13,7 @@ index 385dac5..0e7444a 100644
          {"sub-fix-timing", OPT_BOOL(sub_fix_timing)},
          {"sub-fix-timing-threshold", OPT_INT(sub_fix_timing_threshold)},
          {"sub-fix-timing-keep", OPT_INT(sub_fix_timing_keep)},
-@@ -354,6 +358,8 @@ const struct m_sub_options mp_subtitle_sub_opts = {
+@@ -359,6 +363,8 @@ const struct m_sub_options mp_subtitle_sub_opts = {
      .size = sizeof(OPT_BASE_STRUCT),
      .defaults = &(OPT_BASE_STRUCT){
          .sub_speed = 1.0,
@@ -23,10 +23,10 @@ index 385dac5..0e7444a 100644
          .sub_fix_timing_threshold = 210,
          .sub_fix_timing_keep = 400,
 diff --git a/options/options.h b/options/options.h
-index 5154e4a..b7ff8de 100644
+index a14197602c064b30d86461e9c94e3943446b4566..52f4f45ec147915a0b8c0f355c6c84bd4cb74d0f 100644
 --- a/options/options.h
 +++ b/options/options.h
-@@ -102,6 +102,9 @@ struct mp_subtitle_opts {
+@@ -103,6 +103,9 @@ struct mp_subtitle_opts {
      bool stretch_dvd_subs;
      bool stretch_image_subs;
      bool image_subs_video_res;
@@ -37,7 +37,7 @@ index 5154e4a..b7ff8de 100644
      int sub_fix_timing_threshold;
      int sub_fix_timing_keep;
 diff --git a/sub/sd_lavc.c b/sub/sd_lavc.c
-index 5cbc6d0..bd4daff 100644
+index ce9416e8dae049e06f62001b5aaddaf0bd8f3d54..8d006e553a215bf8bd85e88055b486981833e8fd 100644
 --- a/sub/sd_lavc.c
 +++ b/sub/sd_lavc.c
 @@ -41,6 +41,9 @@ struct sub {
@@ -50,7 +50,7 @@ index 5cbc6d0..bd4daff 100644
      int count;
      struct mp_image *data;
      int bound_w, bound_h;
-@@ -200,6 +203,8 @@ static void read_sub_bitmaps(struct sd *sd, struct sub *sub)
+@@ -205,6 +208,8 @@ static void read_sub_bitmaps(struct sd *sd, struct sub *sub)
      AVSubtitle *avsub = &sub->avsub;
  
      MP_TARRAY_GROW(priv, sub->inbitmaps, avsub->num_rects);
@@ -59,10 +59,10 @@ index 5cbc6d0..bd4daff 100644
  
      packer_set_size(priv->packer, avsub->num_rects);
  
-@@ -294,6 +299,26 @@ static void read_sub_bitmaps(struct sd *sd, struct sub *sub)
-         memcpy(pal, data[1], r->nb_colors * 4);
-         convert_pal(pal, 256, opts->sub_gray);
- 
+@@ -315,6 +320,25 @@ static void read_sub_bitmaps(struct sd *sd, struct sub *sub)
+         int hli_y0 = hlr.y0 - r->y;
+         int hli_x1 = hlr.x1 - r->x;
+         int hli_y1 = hlr.y1 - r->y;
 +        // First and last rows with a pixel that is more than faintly visible.
 +        int ink0 = -1, ink1 = -1;
 +        for (int y = 0; y < b->h; y++) {
@@ -82,11 +82,10 @@ index 5cbc6d0..bd4daff 100644
 +        }
 +        sub->ink_y0[i] = ink0 + extend;
 +        sub->ink_y1[i] = ink1 + extend;
-+
+ 
          for (int y = -padding; y < b->h + padding; y++) {
              uint32_t *out = (uint32_t*)((char*)b->bitmap + y * b->stride);
-             int start = 0;
-@@ -507,7 +532,21 @@ static struct sub_bitmaps *get_bitmaps(struct sd *sd, struct mp_osd_res d,
+@@ -551,7 +575,21 @@ static struct sub_bitmaps *get_bitmaps(struct sd *sd, struct mp_osd_res d,
          h = MPMAX(priv->video_params.h, current->src_h);
      }
  
@@ -109,7 +108,7 @@ index 5cbc6d0..bd4daff 100644
          float offset = (100.0f - shared_opts->sub_pos[sd->order]) / 100.0f * h;
  
          for (int n = 0; n < res->num_parts; n++) {
-@@ -541,6 +580,43 @@ static struct sub_bitmaps *get_bitmaps(struct sd *sd, struct mp_osd_res d,
+@@ -585,6 +623,43 @@ static struct sub_bitmaps *get_bitmaps(struct sd *sd, struct mp_osd_res d,
          }
      }
  

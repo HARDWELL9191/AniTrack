@@ -1,0 +1,39 @@
+diff --git a/video/out/vo_gpu_next.c b/video/out/vo_gpu_next.c
+index e05b76fa840df27f56ec2518fc796a20d8b3a8d9..26114355d8cd2ab2459404d5a5eca5f844c67c44 100644
+--- a/video/out/vo_gpu_next.c
++++ b/video/out/vo_gpu_next.c
+@@ -20,6 +20,10 @@
+ #include <sys/stat.h>
+ #include <time.h>
+ 
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++
+ #include <libplacebo/colorspace.h>
+ #include <libplacebo/options.h>
+ #include <libplacebo/renderer.h>
+@@ -960,6 +964,14 @@ static bool upload_planes_sw(struct vo *vo, pl_gpu gpu, struct mp_image *mpi,
+     if (!planes)
+         return false;
+ 
++    bool async_upload = gpu->limits.callbacks;
++#if defined(__APPLE__) && TARGET_OS_SIMULATOR
++    // Metal Simulator cannot share arbitrary CPU frame allocations through
++    // XPC. Synchronous uploads copy them into a Metal-owned staging buffer.
++    // Direct-rendered frames already backed by a GPU buffer stay zero-copy.
++    async_upload = false;
++#endif
++
+     frame->num_planes = planes;
+     for (int n = 0; n < planes; n++) {
+         struct pl_plane *plane = &frame->planes[n];
+@@ -981,7 +993,7 @@ static bool upload_planes_sw(struct vo *vo, pl_gpu gpu, struct mp_image *mpi,
+             data[n].pixels = NULL;
+         }
+         // Keep the image alive until it's fully read.
+-        if (gpu->limits.callbacks) {
++        if (async_upload || (buf && gpu->limits.callbacks)) {
+             data[n].callback = talloc_free;
+             data[n].priv = mp_image_new_ref(mpi);
+         }

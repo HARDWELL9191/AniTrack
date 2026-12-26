@@ -1,8 +1,8 @@
 diff --git a/options/options.c b/options/options.c
-index 0e7444a..1bea2f3 100644
+index 420dd772afd630eed893931b1c1f503cfcf6fed4..baf33b6b7ee26ab48d3503b81cded3bc4996b27d 100644
 --- a/options/options.c
 +++ b/options/options.c
-@@ -345,6 +345,7 @@ const struct m_sub_options mp_subtitle_sub_opts = {
+@@ -350,6 +350,7 @@ const struct m_sub_options mp_subtitle_sub_opts = {
          {"sub-scale-by-window", OPT_BOOL(sub_scale_by_window)},
          {"sub-scale-with-window", OPT_BOOL(sub_scale_with_window)},
          {"sub-ass-scale-with-window", OPT_BOOL(ass_scale_with_window)},
@@ -10,7 +10,7 @@ index 0e7444a..1bea2f3 100644
          {"sub", OPT_SUBSTRUCT(sub_style, sub_style_conf)},
          {"sub-clear-on-seek", OPT_BOOL(sub_clear_on_seek)},
          {"teletext-page", OPT_INT(teletext_page), M_RANGE(-1, 999), .flags = UPDATE_SUB_FILT},
-@@ -360,6 +361,7 @@ const struct m_sub_options mp_subtitle_sub_opts = {
+@@ -365,6 +366,7 @@ const struct m_sub_options mp_subtitle_sub_opts = {
          .sub_speed = 1.0,
          .sub_image_bottom = -1.0,
          .sub_image_top = -1.0,
@@ -19,22 +19,22 @@ index 0e7444a..1bea2f3 100644
          .sub_fix_timing_threshold = 210,
          .sub_fix_timing_keep = 400,
 diff --git a/options/options.h b/options/options.h
-index b7ff8de..aa18cfa 100644
+index 52f4f45ec147915a0b8c0f355c6c84bd4cb74d0f..2464ea8e64982bcd355ea6563dab9388b7c687a7 100644
 --- a/options/options.h
 +++ b/options/options.h
-@@ -112,6 +112,7 @@ struct mp_subtitle_opts {
+@@ -113,6 +113,7 @@ struct mp_subtitle_opts {
      bool sub_scale_by_window;
      bool sub_scale_with_window;
      bool ass_scale_with_window;
 +    bool ass_force_font;
      struct osd_style_opts *sub_style;
-     float sub_scale;
      bool sub_scale_signs;
+     float sub_gauss;
 diff --git a/sub/sd_ass.c b/sub/sd_ass.c
-index 3510884..65eedd7 100644
+index aa4e67cbe5d9d2182cfe15536b87bdbb401c0caa..bf96d5c123c002f685d3abe94985154b1388c817 100644
 --- a/sub/sd_ass.c
 +++ b/sub/sd_ass.c
-@@ -672,10 +672,12 @@ static void configure_ass(struct sd *sd, struct mp_osd_res *dim,
+@@ -685,10 +685,12 @@ static void configure_ass(struct sd *sd, struct mp_osd_res *dim,
      ass_set_shaper(priv, opts->sub_shaper);
      int set_force_flags = 0;
      if (total_override) {
