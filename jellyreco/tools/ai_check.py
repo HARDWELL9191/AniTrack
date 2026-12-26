@@ -58,6 +58,11 @@ def main(exe, res, scratch):
             sys.exit(f"::error::after switching to {sw['picked']} the model didn't run the same ({sw['detail']}, {same:.5f})")
     if out["switched"][-1]["backend"] != "cpu":
         sys.exit("::error::picking the processor didn't run on the processor: " + out["switched"][-1]["detail"])
+    idle = out["idle"]
+    same = cos(idle["vector"], vecs[0])
+    print(f"memory: {idle['before']:.0f} MB, model running {idle['running']:.0f} MB, let go {idle['idle']:.0f} MB; same vector after: {same:.5f}")
+    if not idle["let_go"] or not idle["back"] or same < 0.995:
+        sys.exit(f"::error::the idle model wasn't let go, or didn't come back the same: {idle['let_go']}, {idle['back']}, {same:.5f}")
     summary = ", ".join(f"{i}-{j} {s:.3f}" for (i, j), s in sims.items())
     print(f"::notice::AI check passed ({out['backend']}: {out['detail']}). Similarities: {summary}")
 

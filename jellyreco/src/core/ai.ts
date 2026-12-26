@@ -3,7 +3,6 @@
 // GPU, then the CPU. This file is the TypeScript side: what to embed and the vector math.
 
 import type { AiHardware } from "./settings";
-import type { Item } from "./types";
 
 export interface EngineStatus {
   /** "npu" (every layer on the NPU), "npu+cpu" (NPU with CPU help), "gpu", "cpu", or "off". */
@@ -48,14 +47,6 @@ class NoEmbedder implements Embedder {
 let embedder: Embedder = new NoEmbedder();
 export const setEmbedder = (e: Embedder) => (embedder = e);
 export const getEmbedder = () => embedder;
-
-/** What gets embedded: title, genres, tags and ~500 characters of overview. */
-export function embeddingText(i: Item): string {
-  const genres = (i.Genres ?? []).join(", ");
-  const tags = (i.Tags ?? []).slice(0, 8).join(", ");
-  const overview = (i.Overview ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
-  return `${i.Name ?? ""}. ${genres}. ${tags}. ${overview}`;
-}
 
 export function normalized(v: Float32Array): Float32Array {
   let sum = 0;

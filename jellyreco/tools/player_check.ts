@@ -83,6 +83,8 @@ const api = new Jellyfin(server, "player-check", "CI");
 const signedIn = await api.authenticate(user, password);
 api.token = signedIn.AccessToken ?? null; api.userId = signedIn.User?.Id ?? null;
 const p = new PlayerController(() => api, () => settings);
+let screenKeptOn = false;
+p.onKeepAwake = (on) => { screenKeptOn = on; };
 p.onError = (m) => console.log("     note:", m);
 const until = async (what: string, ok: () => boolean, seconds = 60) => { for (let i = 0; i < seconds * 10; i++) { if (ok()) return true; await sleep(100); } check(false, `timed out: ${what} (at ${p.state.position}, ${p.state.playMethod}, error ${JSON.stringify(p.state.error)})`); return false; };
 const playing = () => until("playing", () => !p.state.loading && p.state.tracks.length > 0 && p.state.position > 0);
@@ -173,9 +175,15 @@ check(await until("episode 2", () => p.state.item?.Id === eps[1].Id && p.state.p
 (p as any).sessionStart = (p as any).lastInput = Date.now() - 2 * 3600_000;
 await p.seek(p.state.duration - 2);
 check(await until("the question", () => p.state.stillWatching, 30) && p.state.item?.Id === eps[1].Id, "\"Are you still watching?\" comes instead of episode 3");
+await sleep(500);
+check(!screenKeptOn, "while it waits for an answer, the screen may turn off");
 await p.keepWatching();
 check(await until("episode 3", () => p.state.item?.Id === eps[2].Id && p.state.position > 0, 30) && !p.state.stillWatching, "\"Keep watching\" plays episode 3");
-await p.close();
+check(screenKeptOn, "a playing video keeps the screen on");
+await p.togglePause(); await sleep(700);
+check(!screenKeptOn, "a paused one doesn't");
+await p.close(); await sleep(300);
+check(!screenKeptOn, "nor a closed player");
 
 console.log("\nCinema mode");
 const realIntros = api.intros.bind(api);

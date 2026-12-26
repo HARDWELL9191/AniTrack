@@ -195,7 +195,6 @@ img { display: block; }
 .bubble-age { background: rgba(0, 0, 0, 0.55); }
 .score { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 650; }
 .score-good { color: var(--good); }
-.score-ok { color: var(--ok); }
 .score-low { color: var(--low); }
 .match { display: inline-flex; gap: 4px; align-items: center; color: var(--pink); font-weight: 650; font-size: 13px; }
 .chip { display: inline-flex; align-items: center; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 550; }
@@ -310,7 +309,6 @@ img { display: block; }
 .detail-heading h1 { font-size: 32px; font-weight: 780; line-height: 1.15; }
 .detail-badges { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .detail-actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.status-label { display: inline-flex; gap: 8px; align-items: center; font-weight: 650; }
 .detail-columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
 .detail-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .detail-side { display: flex; flex-direction: column; gap: 20px; position: sticky; top: 16px; }

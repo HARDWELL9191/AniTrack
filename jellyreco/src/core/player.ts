@@ -234,9 +234,10 @@ export class PlayerController {
   private patch(p: Partial<PlayerState>) {
     this.state = { ...this.state, ...p };
     // The screen stays on while a video plays, like mpv does on its own window (Windows); on
-    // Linux the app has to ask the desktop itself (keep_awake.rs).
+    // Linux the app has to ask the desktop itself (keep_awake.rs). Not while "Are you still watching?"
+    // waits for an answer: nobody may be there.
     const st = this.state;
-    const awake = st.active && !st.paused && !st.ended && !st.isAudio && !st.error;
+    const awake = st.active && !st.paused && !st.ended && !st.stillWatching && !st.isAudio && !st.error;
     if (awake !== this.awake) { this.awake = awake; this.onKeepAwake?.(awake); }
     this.emit();
   }
