@@ -27,7 +27,7 @@ enum DiskCache {
     }
 
     /// Reads and decodes off the main thread.
-    static func loadInBackground<T: Decodable>(_ type: T.Type, name: String) async -> T? {
+    static func loadInBackground<T: Decodable & SendableMetatype>(_ type: T.Type, name: String) async -> T? {
         await withCheckedContinuation { continuation in
             queue.async { continuation.resume(returning: load(type, name: name)) }
         }
@@ -48,11 +48,4 @@ enum DiskCache {
         }
     }
 
-    static func clearAll() {
-        queue.async {
-            let fm = FileManager.default
-            guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
-            for file in files where ["json", "bin"].contains(file.pathExtension) { try? fm.removeItem(at: file) }
-        }
-    }
 }
