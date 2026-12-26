@@ -1,0 +1,41 @@
+{
+  "name": "AniReco",
+  "subtitle": "An AniList client for iPhone with AI picks from your own list.",
+  "description": "Official source for AniReco. Add it in AltStore to install AniReco and get every new build as an update.",
+  "iconURL": "https://raw.githubusercontent.com/HARDWELL9191/AniTrack/altstore-anireco/icon.png",
+  "website": "https://github.com/HARDWELL9191/AniTrack/tree/main",
+  "tintColor": "#3D99FF",
+  "nsfw": false,
+  "featuredApps": [
+    "com.tim.anireco"
+  ],
+  "apps": [
+    {
+      "name": "AniReco",
+      "bundleIdentifier": "com.tim.anireco",
+      "developerName": "Tim",
+      "subtitle": "AniList client with AI recommendations.",
+      "localizedDescription": "Your AniList lists and AI anime picks on iPhone.\n\n• For You: picks based on what you watched and how you rated it\n• Your lists, with one row per show, filters and sorting\n• Changes are saved straight to your AniList account\n\nRequires an AniList account for your lists. iOS 26 or later.",
+      "iconURL": "https://raw.githubusercontent.com/HARDWELL9191/AniTrack/altstore-anireco/icon.png",
+      "tintColor": "#3D99FF",
+      "category": "entertainment",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "93",
+          "date": "2026-12-26T08:28:26Z",
+          "localizedDescription": "• Animations run at your iPhone's full refresh rate (up to 120 Hz).\n• Not for me: sorting works there too.",
+          "downloadURL": "https://github.com/HARDWELL9191/AniTrack/releases/download/anireco-latest/AniReco.ipa",
+          "size": 2839568,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
