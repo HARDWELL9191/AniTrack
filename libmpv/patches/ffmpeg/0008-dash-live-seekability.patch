@@ -1,0 +1,12 @@
+diff --git a/libavformat/dashdec.c b/libavformat/dashdec.c
+index c8a6d47cbdbe82eb7c6919474a9711d1c2bbe17f..82d72b584e6a2b7b7425d497f85198c669bd8bf8 100644
+--- a/libavformat/dashdec.c
++++ b/libavformat/dashdec.c
+@@ -2206,6 +2206,7 @@ static int dash_read_header(AVFormatContext *s)
+     if (!c->is_live) {
+         s->duration = (int64_t) c->media_presentation_duration * AV_TIME_BASE;
+     } else {
++        s->ctx_flags |= AVFMTCTX_UNSEEKABLE;
+         av_dict_set(&c->avio_opts, "seekable", "0", 0);
+     }
+ 

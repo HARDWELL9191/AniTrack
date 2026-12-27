@@ -1,0 +1,20 @@
+diff --git a/player/loadfile.c b/player/loadfile.c
+index d4427dff116d7bff3080aa990740ac717a53918c..91c62d27e5afdc54899f58b60b540688a1e96578 100644
+--- a/player/loadfile.c
++++ b/player/loadfile.c
+@@ -2016,7 +2016,14 @@ static void play_current_file(struct MPContext *mpctx)
+             if (track->stream && track->stream->dependent_track &&
+                 !track->selected)
+                 continue;
+-            reselect_demux_stream(mpctx, track, false);
++            if (track->stream && track->demuxer == mpctx->demuxer) {
++                // A refresh seek on initial selection can skip data in raw
++                // formats. Start from the primary demuxer's packet queue.
++                demuxer_select_track(track->demuxer, track->stream,
++                                     MP_NOPTS_VALUE, track->selected);
++            } else {
++                reselect_demux_stream(mpctx, track, false);
++            }
+         }
+     }
+ 

@@ -1,8 +1,8 @@
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index e8e7d3076ec909c9fa9f402b2766d515f69c1e47..6e7f5ade69daddc906a6385094319c1d6ad3e281 100644
+index cf55cdcc67db9bb31bf0c8d0dc23e32f017f7fb8..1afb2d3b8e465f6df952550a319c8709c655b78c 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
-@@ -3208,8 +3208,26 @@ static bool validate_native_dovi_frame(struct vo *vo, struct mp_image *mpi,
+@@ -3369,8 +3369,26 @@ static bool validate_native_dovi_frame(struct vo *vo, struct mp_image *mpi,
          report_unsupported_dovi(vo, "P7 conversion was not explicitly enabled for this output");
          return false;
      }

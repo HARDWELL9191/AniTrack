@@ -1,0 +1,44 @@
+diff --git a/audio/out/ao_avfoundation.m b/audio/out/ao_avfoundation.m
+index 936229905c3d71f407d2aaab080b3dff12e283d3..02dbec0add7290b73d96e7bc86da2fb3cf5cb42c 100644
+--- a/audio/out/ao_avfoundation.m
++++ b/audio/out/ao_avfoundation.m
+@@ -1036,6 +1036,16 @@ static void pcm_check_renderer(struct ao *ao)
+     bool awaiting_renderer = remaining > 0 || (p->pcm_requesting && !p->pcm_source_eof);
+     ao_set_pcm_waiting(ao, p->pcm_waiting_for_start || (awaiting_renderer && parked >= PCM_WAIT_NS));
+     if (failed || parked >= p->pcm_lookahead_ns + PCM_STALL_NS) {
++        // JellyReco: tried once a second for as long as it takes (see
++        // reload_audio_output()): a call can hold the audio session for a while.
++        static _Atomic int64_t last_recovery_ns;
++        int64_t now = mp_time_ns();
++        int64_t last = atomic_load(&last_recovery_ns);
++        if (last && now - last < MP_TIME_S_TO_NS(1)) {
++            pcm_schedule(p, MP_TIME_S_TO_NS(1) - (now - last));
++            return;
++        }
++        atomic_store(&last_recovery_ns, now);
+         // Preserve the last observed audible position for the core's refresh seek.
+         MP_WARN(ao, "PCM renderer %s; reopening audio output\n", failed ? "failed" : "stalled");
+         ao_update_streaming_clock(ao, remaining, 0, true);
+diff --git a/player/audio.c b/player/audio.c
+index 410f5754860eeb45a2ef90a0bd3059d1c8cf902a..a1b4b1e7c93e16ba4183d43e21fd1a4c67680e89 100644
+--- a/player/audio.c
++++ b/player/audio.c
+@@ -1029,14 +1029,10 @@ void reload_audio_output(struct MPContext *mpctx)
+     bool pcm_fallback = ao_query_and_reset_events(mpctx->ao, AO_EVENT_PCM_FALLBACK);
+     bool pcm_recovery = ao_query_and_reset_events(mpctx->ao, AO_EVENT_PCM_RECOVERY);
+     double audible = playing_audio_pts(mpctx);
+-    if (pcm_recovery && mpctx->ao_chain && !retry_pcm_output(mpctx->ao_chain, audible)) {
+-        MP_ERR(mpctx, "PCM renderer failed again without playback progress.\n");
+-        ao_reset(mpctx->ao);
+-        mpctx->error_playing = MPV_ERROR_AO_INIT_FAILED;
+-        mpctx->stop_play = PT_ERROR;
+-        mp_wakeup_core(mpctx);
+-        return;
+-    }
++    // JellyReco: failing again without progress doesn't stop the video. The output
++    // asks at most once a second.
++    if (pcm_recovery && mpctx->ao_chain && !retry_pcm_output(mpctx->ao_chain, audible))
++        MP_WARN(mpctx, "PCM renderer failed again without playback progress; trying again.\n");
+     // A route flush can discard several seconds, including the entire tail.
+     // Seek while the old renderer clock still identifies the audible sample.
+     if (mpctx->demuxer && mpctx->demuxer->seekable) {

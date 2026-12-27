@@ -1,0 +1,37 @@
+diff --git a/player/command.c b/player/command.c
+index 2ac27e9818f929554c36e1116b38f606664e0b8b..decce7e94276412a60ab1024d1111712457abb8b 100644
+--- a/player/command.c
++++ b/player/command.c
+@@ -6920,6 +6920,10 @@ static void cmd_sub_text_cues(void *p)
+ 
+     codec = talloc_strdup(cmd, codec);
+     char *url = talloc_strdup(cmd, track->demuxer->filename);
++    // The session gives this independent open its own error and cancellation
++    // lifetime. Leave filesystem paths and network URLs exactly as supplied.
++    if (cmd->abort->client_work_type && strncmp(url, "mpvui://", 8) == 0)
++        url = talloc_asprintf_append(url, "#%" PRIu64, cmd->abort->client_work_id);
+     int stream_index = track->stream->index;
+     bool rebase = !track->is_external && mpctx->opts->rebase_start_time;
+     struct demuxer_params params = {
+diff --git a/stream/stream_cb.c b/stream/stream_cb.c
+index 27e04a90b75a3b21ef5d705310fa4eeda1a25da5..11dd441d01a7ee99f3cfa45cbd287c9a79ec3ba5 100644
+--- a/stream/stream_cb.c
++++ b/stream/stream_cb.c
+@@ -48,12 +48,16 @@ static int64_t get_size(stream_t *s)
+ static void s_close(stream_t *s)
+ {
+     struct priv *p = s->priv;
++    // Unlink under the parent lock and wait for an in-flight cancel_fn
++    // before close_fn releases the client's cookie.
++    if (p->cancel)
++        mp_cancel_set_parent(p->cancel, NULL);
+     p->info.close_fn(p->info.cookie);
+ }
+ 
+ static int open_cb(stream_t *stream)
+ {
+-    struct priv *p = talloc_ptrtype(stream, p);
++    struct priv *p = talloc_zero(stream, struct priv);
+     stream->priv = p;
+ 
+     bstr bproto = mp_split_proto(bstr0(stream->url), NULL);

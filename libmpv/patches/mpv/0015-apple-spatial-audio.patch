@@ -241,25 +241,41 @@ index dd8bfaf9eff77e612a36b199c3dbeee660ea8c30..79b789866d21ed9d8fb263ce930c74a4
          {"compressed-lead", OPT_DOUBLE(opt_compressed_lead), M_RANGE(1, 30)},
          {0}
 diff --git a/player/audio.c b/player/audio.c
-index 1c433dcfe87ff26a222c9e7e94fa161e4e4eedcf..40aba205194d385d9f9c7672063d92fb825ba3fa 100644
+index 1c433dcfe87ff26a222c9e7e94fa161e4e4eedcf..787030fd14b16f7aed764f9b68f41e85988f6499 100644
 --- a/player/audio.c
 +++ b/player/audio.c
-@@ -48,12 +48,31 @@ enum {
+@@ -48,12 +48,47 @@ enum {
  
  static void ao_process(struct mp_filter *f);
  
-+static bool native_compressed_needs_pcm(struct MPContext *mpctx)
++static bool audio_processing_needs_pcm(struct MPContext *mpctx)
 +{
 +    struct MPOpts *opts = mpctx->opts;
++    return opts->playback_speed != 1 || opts->playback_pitch != 1 ||
++           (opts->af_settings && opts->af_settings[0].name) ||
++           opts->softvol_volume > 100 || audio_get_gain(mpctx) > 1;
++}
++
++static bool native_audio_processing_requested(struct MPContext *mpctx)
++{
++    struct ao_opts *opts = mpctx->opts->ao_opts;
++    struct m_obj_settings *drivers = opts ? opts->audio_driver_list : NULL;
++    // The Apple host requests "avfoundation,". Permit its automatic fallback,
++    // but do not infer the selected output for automatic or mixed driver lists.
++    return drivers && drivers[0].name &&
++           strcmp(drivers[0].name, "avfoundation") == 0 &&
++           (!drivers[1].name || (!drivers[1].name[0] && !drivers[2].name)) &&
++           audio_processing_needs_pcm(mpctx);
++}
++
++static bool native_compressed_needs_pcm(struct MPContext *mpctx)
++{
 +    if (!mpctx->ao || strcmp(ao_get_name(mpctx->ao), "avfoundation") != 0)
 +        return false;
 +    int rate, format;
 +    struct mp_chmap channels;
 +    ao_get_format(mpctx->ao, &rate, &format, &channels);
-+    return af_fmt_is_spdif(format) &&
-+        (opts->playback_speed != 1 || opts->playback_pitch != 1 ||
-+         (opts->af_settings && opts->af_settings[0].name) ||
-+         opts->softvol_volume > 100 || audio_get_gain(mpctx) > 1);
++    return af_fmt_is_spdif(format) && audio_processing_needs_pcm(mpctx);
 +}
 +
  static void update_speed_filters(struct MPContext *mpctx)
@@ -276,7 +292,7 @@ index 1c433dcfe87ff26a222c9e7e94fa161e4e4eedcf..40aba205194d385d9f9c7672063d92fb
      double pitch = mpctx->opts->playback_pitch;
      double speed = mpctx->opts->playback_speed;
      double resample = mpctx->speed_factor_a;
-@@ -189,6 +208,10 @@ void audio_update_volume(struct MPContext *mpctx)
+@@ -189,6 +224,10 @@ void audio_update_volume(struct MPContext *mpctx)
      if (!ao_c || !ao_c->ao)
          return;
  
@@ -287,7 +303,7 @@ index 1c433dcfe87ff26a222c9e7e94fa161e4e4eedcf..40aba205194d385d9f9c7672063d92fb
      float gain = audio_get_gain(mpctx);
      ao_set_gain(ao_c->ao, gain);
  }
-@@ -450,6 +473,12 @@ static int reinit_audio_filters_and_output(struct MPContext *mpctx)
+@@ -450,6 +489,12 @@ static int reinit_audio_filters_and_output(struct MPContext *mpctx)
                               mpctx, mpctx->encode_lavc_ctx, out_rate,
                               out_format, out_channels);
  
@@ -300,7 +316,26 @@ index 1c433dcfe87ff26a222c9e7e94fa161e4e4eedcf..40aba205194d385d9f9c7672063d92fb
      int ao_rate = 0;
      int ao_format = 0;
      struct mp_chmap ao_channels = {0};
-@@ -794,6 +823,12 @@ void reload_audio_output(struct MPContext *mpctx)
+@@ -533,8 +578,16 @@ int init_audio_decoder(struct MPContext *mpctx, struct track *track)
+     if (!track->dec)
+         goto init_error;
+ 
+-    if (track->ao_c)
+-        mp_decoder_wrapper_set_spdif_flag(track->dec, true);
++    if (track->ao_c) {
++        // Starting a native compressed decoder/output only to discard it for
++        // already-requested processing adds avoidable initialization work.
++        bool passthrough = !native_audio_processing_requested(mpctx);
++        track->ao_c->spdif_passthrough = passthrough;
++        track->ao_c->spdif_failed = !passthrough;
++        mp_decoder_wrapper_set_spdif_flag(track->dec, passthrough);
++        if (!passthrough)
++            MP_VERBOSE(mpctx, "native audio processing starts with decoded PCM\n");
++    }
+ 
+     if (!mp_decoder_wrapper_reinit(track->dec))
+         goto init_error;
+@@ -794,6 +847,12 @@ void reload_audio_output(struct MPContext *mpctx)
          return;
  
      bool pcm_fallback = ao_query_and_reset_events(mpctx->ao, AO_EVENT_PCM_FALLBACK);
@@ -313,7 +348,7 @@ index 1c433dcfe87ff26a222c9e7e94fa161e4e4eedcf..40aba205194d385d9f9c7672063d92fb
      ao_reset(mpctx->ao);
      uninit_audio_out(mpctx);
      reinit_audio_filters(mpctx); // mostly to issue refresh seek
-@@ -818,6 +853,8 @@ void reload_audio_output(struct MPContext *mpctx)
+@@ -818,6 +877,8 @@ void reload_audio_output(struct MPContext *mpctx)
              ao_c->spdif_passthrough = !pcm_fallback;
              ao_c->spdif_failed = pcm_fallback;
              mp_decoder_wrapper_set_spdif_flag(ao_c->track->dec, !pcm_fallback);

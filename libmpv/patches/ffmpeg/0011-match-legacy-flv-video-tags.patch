@@ -1,0 +1,15 @@
+diff --git a/libavformat/flvdec.c b/libavformat/flvdec.c
+index 5e742c8decd8aa88847435f76e1df176e33cc82e..35fe513ce1269996b5ba5423a042840dbcda4b62 100644
+--- a/libavformat/flvdec.c
++++ b/libavformat/flvdec.c
+@@ -409,6 +409,10 @@ static int flv_same_video_codec(AVCodecParameters *vpar, uint32_t flv_codecid)
+         return vpar->codec_id == AV_CODEC_ID_VP9;
+     case FLV_CODECID_H263:
+         return vpar->codec_id == AV_CODEC_ID_FLV1;
++    case FLV_CODECID_REALH263:
++        return vpar->codec_id == AV_CODEC_ID_H263;
++    case FLV_CODECID_MPEG4:
++        return vpar->codec_id == AV_CODEC_ID_MPEG4;
+     case FLV_CODECID_SCREEN:
+         return vpar->codec_id == AV_CODEC_ID_FLASHSV;
+     case FLV_CODECID_SCREEN2:

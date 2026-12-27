@@ -1,5 +1,5 @@
 diff --git a/options/options.c b/options/options.c
-index b4326cec9032348fdcb416c94186b863b1eb531e..420dd772afd630eed893931b1c1f503cfcf6fed4 100644
+index b7cc00388c0a618068782507aba30bdf1fbf897f..4a487361c4cabff9a2c368afcdc32d6e6e668193 100644
 --- a/options/options.c
 +++ b/options/options.c
 @@ -311,6 +311,10 @@ const struct m_sub_options mp_subtitle_sub_opts = {
@@ -23,7 +23,7 @@ index b4326cec9032348fdcb416c94186b863b1eb531e..420dd772afd630eed893931b1c1f503c
          .sub_fix_timing_threshold = 210,
          .sub_fix_timing_keep = 400,
 diff --git a/options/options.h b/options/options.h
-index a14197602c064b30d86461e9c94e3943446b4566..52f4f45ec147915a0b8c0f355c6c84bd4cb74d0f 100644
+index 10110d92fa962e2d379caa1a49e3f752def8921e..7c776af70e82d07298eafca4de1ac08a966db40c 100644
 --- a/options/options.h
 +++ b/options/options.h
 @@ -103,6 +103,9 @@ struct mp_subtitle_opts {

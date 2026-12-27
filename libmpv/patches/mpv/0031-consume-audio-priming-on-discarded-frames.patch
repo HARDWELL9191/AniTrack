@@ -1,0 +1,25 @@
+diff --git a/audio/decode/ad_lavc.c b/audio/decode/ad_lavc.c
+index 92b7af856ca46d56922650235c506e242d28de9d..b9f8f3ed9d040189d390d5edeeefe889339c505c 100644
+--- a/audio/decode/ad_lavc.c
++++ b/audio/decode/ad_lavc.c
+@@ -216,9 +216,6 @@ static int receive_frame(struct mp_filter *da, struct mp_frame *out)
+         MP_ERR(da, "Error decoding audio.\n");
+     }
+ 
+-    if (priv->avframe->flags & AV_FRAME_FLAG_DISCARD)
+-        av_frame_unref(priv->avframe);
+-
+     if (!priv->avframe->buf[0])
+         return ret;
+ 
+@@ -271,7 +268,9 @@ static int receive_frame(struct mp_filter *da, struct mp_frame *out)
+     // Strip possibly bogus float values like Infinity, NaN, denormalized
+     mp_aframe_sanitize_float(mpframe);
+ 
+-    if (mp_aframe_get_size(mpframe) > 0) {
++    // Discarded preroll still consumes the codec delay and skip-samples side data.
++    if (!(priv->avframe->flags & AV_FRAME_FLAG_DISCARD) &&
++        mp_aframe_get_size(mpframe) > 0) {
+         *out = MAKE_FRAME(MP_FRAME_AUDIO, mpframe);
+     } else {
+         talloc_free(mpframe);

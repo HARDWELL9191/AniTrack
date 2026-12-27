@@ -1,0 +1,27 @@
+diff --git a/stream/stream_lavf.c b/stream/stream_lavf.c
+index 67723c27a0ea09636412a3dfa8810717ea597c21..9d487170b2c0762b48133827d706de4f08d028e9 100644
+--- a/stream/stream_lavf.c
++++ b/stream/stream_lavf.c
+@@ -161,6 +161,12 @@ void mp_setup_av_network_options(AVDictionary **dict, const char *target_fmt,
+         mp_get_config_group(temp, global, &mp_network_conf);
+ 
+     // HTTP specific options (other protocols ignore them)
++    // HLS opens its own segments. Give those requests the same partial-read
++    // recovery as direct streams before applying user options.
++    if (!target_fmt || strcmp(target_fmt, "hls") == 0) {
++        av_dict_set(dict, "reconnect", "1", 0);
++        av_dict_set(dict, "reconnect_delay_max", "7", 0);
++    }
+     if (opts->useragent)
+         av_dict_set(dict, "user_agent", opts->useragent, 0);
+     if (opts->cookies_enabled) {
+@@ -386,9 +392,6 @@ static int open_f(stream_t *stream)
+         filename = talloc_asprintf(temp, "https://%.*s", BSTR_P(b_filename));
+     }
+ 
+-    av_dict_set(&dict, "reconnect", "1", 0);
+-    av_dict_set(&dict, "reconnect_delay_max", "7", 0);
+-
+     mp_setup_av_network_options(&dict, NULL, stream->global, stream->log);
+ 
+ #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION

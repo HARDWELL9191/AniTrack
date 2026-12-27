@@ -1,0 +1,47 @@
+diff --git a/libavformat/dashdec.c b/libavformat/dashdec.c
+index 82d72b584e6a2b7b7425d497f85198c669bd8bf8..ad1a3e3ef72fbf611342a7a57b21b2c1a91c4e8e 100644
+--- a/libavformat/dashdec.c
++++ b/libavformat/dashdec.c
+@@ -1565,7 +1565,8 @@ static void move_timelines(struct representation *rep_src, struct representation
+         rep_dest->last_seq_no = calc_max_seg_no(rep_dest, c);
+         rep_src->timelines = NULL;
+         rep_src->n_timelines = 0;
+-        rep_dest->cur_seq_no = rep_src->cur_seq_no;
++        if (!rep_dest->n_fragments)
++            rep_dest->cur_seq_no = rep_src->cur_seq_no;
+     }
+ }
+ 
+@@ -1573,13 +1574,10 @@ static void move_segments(struct representation *rep_src, struct representation
+ {
+     if (rep_dest && rep_src ) {
+         free_fragment_list(rep_dest);
+-        if (rep_src->start_number > (rep_dest->start_number + rep_dest->n_fragments))
+-            rep_dest->cur_seq_no = 0;
+-        else {
+-            rep_dest->cur_seq_no += rep_src->start_number - rep_dest->start_number;
+-            if (rep_dest->cur_seq_no < 0)
+-                rep_dest->cur_seq_no = 0;
+-        }
++        /* Keep the absolute media sequence. A fragment from the previous
++         * manifest may still be in flight when another track refreshes. */
++        rep_dest->start_number = rep_src->start_number;
++        rep_dest->first_seq_no = rep_src->first_seq_no;
+         rep_dest->fragments    = rep_src->fragments;
+         rep_dest->n_fragments  = rep_src->n_fragments;
+         rep_dest->parent  = rep_src->parent;
+@@ -1699,8 +1697,12 @@ static struct fragment *get_current_fragment(struct representation *pls)
+     int reload_count = 0;
+ 
+     while (( !ff_check_interrupt(c->interrupt_callback)&& pls->n_fragments > 0)) {
+-        if (pls->cur_seq_no >= 0 && pls->cur_seq_no < pls->n_fragments) {
+-            seg_ptr = pls->fragments[pls->cur_seq_no];
++        /* The refreshed list can expire segments, but its first sequence is
++         * not necessarily zero. Translate the absolute cursor at fetch time. */
++        int64_t index = FFMAX(pls->cur_seq_no, pls->first_seq_no) - pls->first_seq_no;
++        if (index < pls->n_fragments) {
++            pls->cur_seq_no = pls->first_seq_no + index;
++            seg_ptr = pls->fragments[index];
+             seg = av_mallocz(sizeof(struct fragment));
+             if (!seg) {
+                 return NULL;

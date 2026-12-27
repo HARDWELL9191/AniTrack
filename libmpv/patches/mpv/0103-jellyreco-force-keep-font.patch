@@ -1,5 +1,5 @@
 diff --git a/options/options.c b/options/options.c
-index 420dd772afd630eed893931b1c1f503cfcf6fed4..baf33b6b7ee26ab48d3503b81cded3bc4996b27d 100644
+index 4a487361c4cabff9a2c368afcdc32d6e6e668193..cdfd815482905fe4e4f1021dae037a1fcef705aa 100644
 --- a/options/options.c
 +++ b/options/options.c
 @@ -350,6 +350,7 @@ const struct m_sub_options mp_subtitle_sub_opts = {
@@ -19,7 +19,7 @@ index 420dd772afd630eed893931b1c1f503cfcf6fed4..baf33b6b7ee26ab48d3503b81cded3bc
          .sub_fix_timing_threshold = 210,
          .sub_fix_timing_keep = 400,
 diff --git a/options/options.h b/options/options.h
-index 52f4f45ec147915a0b8c0f355c6c84bd4cb74d0f..2464ea8e64982bcd355ea6563dab9388b7c687a7 100644
+index 7c776af70e82d07298eafca4de1ac08a966db40c..2b308ce040ab8fd1cb8d6b5eb80eab7e337d254f 100644
 --- a/options/options.h
 +++ b/options/options.h
 @@ -113,6 +113,7 @@ struct mp_subtitle_opts {
@@ -31,10 +31,10 @@ index 52f4f45ec147915a0b8c0f355c6c84bd4cb74d0f..2464ea8e64982bcd355ea6563dab9388
      bool sub_scale_signs;
      float sub_gauss;
 diff --git a/sub/sd_ass.c b/sub/sd_ass.c
-index aa4e67cbe5d9d2182cfe15536b87bdbb401c0caa..bf96d5c123c002f685d3abe94985154b1388c817 100644
+index 66e4ee56d1d046d6fc128a1cb80018fb9dc811b2..01ad5596e0cb0f8f2e16d12e62c7da2be0731c67 100644
 --- a/sub/sd_ass.c
 +++ b/sub/sd_ass.c
-@@ -685,10 +685,12 @@ static void configure_ass(struct sd *sd, struct mp_osd_res *dim,
+@@ -706,10 +706,12 @@ static void configure_ass(struct sd *sd, struct mp_osd_res *dim,
      ass_set_shaper(priv, opts->sub_shaper);
      int set_force_flags = 0;
      if (total_override) {

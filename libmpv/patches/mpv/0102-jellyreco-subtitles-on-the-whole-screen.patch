@@ -1,0 +1,68 @@
+diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
+index f622b662a3ba7b50338de06c4db13a91d0ae373f..3fc478ffc9f0289a37ed6075bf66eb3557759025 100644
+--- a/video/out/vo_avfoundation.m
++++ b/video/out/vo_avfoundation.m
+@@ -81,6 +81,9 @@ struct avfoundation_opts {
+     bool pip_active;
+     int64_t osd_layer;
+     int osd_display_width, osd_display_height;
++    // The separate layer covers the whole display area (osd-display-width/height)
++    // instead of the picture: subtitles keep their size and may use the borders.
++    bool osd_window;
+     int queue_lead_ms;
+     int presentation;
+     int osd_max_height;
+@@ -399,7 +402,8 @@ static bool should_use_inline_osd_layer(struct priv *p)
+ // them. Subtitles have no surrounding window margin.
+ static bool should_use_frame_space_osd(struct priv *p)
+ {
+-    return true;
++    return !(p->opts->osd_window && p->opts->osd_display_width > 0 &&
++             p->opts->osd_display_height > 0 && should_use_inline_osd_layer(p));
+ }
+ 
+ static bool should_apply_video_geometry(struct vo *vo)
+@@ -825,8 +829,17 @@ static void update_avfoundation_geometry(struct vo *vo)
+     // Host owns geometry/videoGravity. Never sync-enter main queue from VO:
+     // libmpv teardown may wait here. Frame-space OSD needs no UI reads during
+     // rotation, detach, or PiP resize; sample dimensions stay fixed.
+-    vo->dwidth = vo->params ? vo->params->w : 1;
+-    vo->dheight = vo->params ? vo->params->h : 1;
++    struct priv *p = vo->priv;
++    if (should_use_frame_space_osd(p)) {
++        vo->dwidth = vo->params ? vo->params->w : 1;
++        vo->dheight = vo->params ? vo->params->h : 1;
++    } else {
++        int w = p->opts->osd_display_width, h = p->opts->osd_display_height;
++        int max = p->opts->osd_max_height;
++        double shrink = max > 0 && h > max ? max / (double)h : 1.0;
++        vo->dwidth = MPMAX((int)lrint(w * shrink), 1);
++        vo->dheight = MPMAX((int)lrint(h * shrink), 1);
++    }
+     vo->monitor_par = 1.0;
+ }
+ 
+@@ -1029,6 +1042,7 @@ static void update_avfoundation_options(struct vo *vo)
+     bool old_pip_composite_osd = p->opts->pip_composite_osd;
+     bool old_pip_active = p->opts->pip_active;
+     int old_osd_display_width = p->opts->osd_display_width;
++    bool old_osd_window = p->opts->osd_window;
+     int old_osd_display_height = p->opts->osd_display_height;
+     int old_queue_lead_ms = p->opts->queue_lead_ms;
+     int old_osd_max_height = p->opts->osd_max_height;
+@@ -1048,6 +1062,7 @@ static void update_avfoundation_options(struct vo *vo)
+     bool osd_scale_changed = old_osd_max_height != p->opts->osd_max_height ||
+         old_osd_video_res != p->opts->osd_video_res ||
+         old_osd_display_width != p->opts->osd_display_width ||
++        old_osd_window != p->opts->osd_window ||
+         old_osd_display_height != p->opts->osd_display_height;
+ 
+     bool luminance_changed = old_subtitle_luminance != p->opts->subtitle_luminance;
+@@ -4104,6 +4119,7 @@ static const struct m_option avfoundation_options[] = {
+     {"pip-active", OPT_BOOL(pip_active)},
+     {"osd-layer", OPT_INT64(osd_layer)},
+     {"osd-display-width", OPT_INT(osd_display_width), M_RANGE(0, 16384)},
++    {"osd-window", OPT_BOOL(osd_window)},
+     {"osd-display-height", OPT_INT(osd_display_height), M_RANGE(0, 16384)},
+     {"queue-lead-ms", OPT_INT(queue_lead_ms), M_RANGE(0, 1000)},
+     {"presentation", OPT_CHOICE(presentation,

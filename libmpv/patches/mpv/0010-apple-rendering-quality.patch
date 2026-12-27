@@ -221,7 +221,7 @@ index 0f9d5a99660ab7868f3ebd8f0c0cb929f6a14370..d595248738821857dc3b36fcd066ade7
  
  static void handle_sstep(struct MPContext *mpctx)
 diff --git a/video/decode/vd_lavc.c b/video/decode/vd_lavc.c
-index cca5e829d05807c849b83a2f9ff824a58481b3d1..4267ca0812587d1ca9dc8974a1164459def307ed 100644
+index 507f63fef256c480f81b4a72c3ec04070c767ea1..9fd9802ec169e1aa25fc5bdf92f06493c4339aa1 100644
 --- a/video/decode/vd_lavc.c
 +++ b/video/decode/vd_lavc.c
 @@ -36,6 +36,7 @@
@@ -232,7 +232,7 @@ index cca5e829d05807c849b83a2f9ff824a58481b3d1..4267ca0812587d1ca9dc8974a1164459
  #include "common/codecs.h"
  
  #include "video/fmt-conversion.h"
-@@ -756,6 +757,8 @@ static void init_avctx(struct mp_filter *vd)
+@@ -757,6 +758,8 @@ static void init_avctx(struct mp_filter *vd)
      AVCodecContext *avctx = ctx->avctx;
      if (!ctx->avctx)
          goto error;
@@ -241,7 +241,7 @@ index cca5e829d05807c849b83a2f9ff824a58481b3d1..4267ca0812587d1ca9dc8974a1164459
      avctx->codec_type = AVMEDIA_TYPE_VIDEO;
      avctx->codec_id = lavc_codec->id;
      avctx->pkt_timebase = ctx->codec_timebase;
-@@ -942,6 +945,7 @@ static void uninit_avctx(struct mp_filter *vd)
+@@ -943,6 +946,7 @@ static void uninit_avctx(struct mp_filter *vd)
      av_buffer_unref(&ctx->cached_hw_frames_ctx);
  
      avcodec_free_context(&ctx->avctx);

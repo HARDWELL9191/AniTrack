@@ -1,0 +1,15 @@
+diff --git a/libavformat/aiffdec.c b/libavformat/aiffdec.c
+index 2a14d0b95cc2a49a9cdf82ca9c40b71bae1c15b2..397eaa488ca29a9599d756767b6c46aee41e342b 100644
+--- a/libavformat/aiffdec.c
++++ b/libavformat/aiffdec.c
+@@ -166,7 +166,9 @@ static int get_aiff_header(AVFormatContext *s, int64_t size,
+             break;
+         case AV_CODEC_ID_ADPCM_G726LE:
+             par->bits_per_coded_sample = 5;
+-            av_fallthrough;
++            /* Each five-byte group holds eight complete G.726 codewords. */
++            par->block_align = 5 * channels;
++            break;
+         case AV_CODEC_ID_ADPCM_IMA_WS:
+         case AV_CODEC_ID_ADPCM_G722:
+         case AV_CODEC_ID_MACE6:

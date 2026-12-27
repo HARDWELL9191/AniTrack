@@ -24,7 +24,7 @@ permissions:
 env:
   # The newest Xcode on GitHub's image (its default is older). Its exact build is in libmpv/sources.json.
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
-  MPVUI_REF: "0.13.0"
+  MPVUI_REF: "0.14.0"
   MPVUI_COMMIT: "9b2073c"
   # Slices the app needs: iOS device + iOS simulator (arm64 and x86_64, like the published artifact).
   MPV_SLICES: "ios,isimulator"

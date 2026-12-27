@@ -1,0 +1,15 @@
+diff --git a/demux/demux.c b/demux/demux.c
+index 32903c3ef0e9f3a4586111fbf613fd29a8d91c65..aa4b80873a0328931291c88008fb1cd203e4912d 100644
+--- a/demux/demux.c
++++ b/demux/demux.c
+@@ -4066,6 +4066,10 @@ static void switch_to_fresh_cache_range(struct demux_internal *in)
+ {
+     if (!in->seekable_cache && in->current_range) {
+         clear_cached_range(in, in->current_range);
++        // Match switch_current_range(). Once the queues are empty there
++        // is no track refresh overlap. Keep the first packet of each stream.
++        for (int n = 0; n < in->num_streams; n++)
++            in->streams[n]->ds->refreshing = false;
+         return;
+     }
+ 

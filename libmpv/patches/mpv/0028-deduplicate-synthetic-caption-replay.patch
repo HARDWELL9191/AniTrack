@@ -1,0 +1,127 @@
+diff --git a/sub/sd_ass.c b/sub/sd_ass.c
+index aa4e67cbe5d9d2182cfe15536b87bdbb401c0caa..66e4ee56d1d046d6fc128a1cb80018fb9dc811b2 100644
+--- a/sub/sd_ass.c
++++ b/sub/sd_ass.c
+@@ -49,6 +49,7 @@ struct sd_ass_priv {
+     bool ass_configured;
+     bool is_converted;
+     bool is_webvtt;
++    bool is_cea608;
+     struct lavc_conv *converter;
+     struct sd_filter **filters;
+     int num_filters;
+@@ -77,6 +78,7 @@ struct seen_packet {
+     int64_t sig;
+     double pts;
+     int animated; // -1 is unknown
++    char *caption;
+ };
+ 
+ #undef OPT_BASE_STRUCT
+@@ -407,6 +409,7 @@ static int init(struct sd *sd)
+         if (!ctx->converter)
+             return -1;
+         ctx->is_webvtt = lavc_conv_is_webvtt(ctx->converter);
++        ctx->is_cea608 = strcmp(sd->codec->codec, "eia_608") == 0;
+     }
+ 
+     assobjects_init(sd);
+@@ -530,26 +533,34 @@ static inline uint64_t hash_data(const unsigned char *data, size_t len)
+     return hash;
+ }
+ 
+-// Test if the packet with the given file position and pts was already consumed.
++// Synthetic caption frames have no byte position. Compare their output as
++// well as the presentation time, after feeding the stateful decoder.
+ // Return false if the packet is new (and add it to the internal list), and
+ // return true if it was already seen. Packets without a file position are
+ // identified by a hash of their contents instead.
+-static bool check_packet_seen(struct sd *sd, struct demux_packet *packet)
++static bool check_packet_seen(struct sd *sd, struct demux_packet *packet,
++                              const char *caption)
+ {
+     struct sd_ass_priv *priv = sd->priv;
+-    int64_t sig = packet->pos >= 0 ? packet->pos
+-                                   : hash_data(packet->buffer, packet->len);
++    int64_t sig = packet->pos;
++    if (sig < 0 && !caption)
++        sig = hash_data(packet->buffer, packet->len);
+     int a = 0;
+     int b = priv->num_seen_packets;
+     while (a < b) {
+         int mid = a + (b - a) / 2;
+         struct seen_packet *seen_packet = &priv->seen_packets[mid];
+-        if (sig == seen_packet->sig && packet->pts == seen_packet->pts) {
++        int order = (sig > seen_packet->sig) - (sig < seen_packet->sig);
++        if (!order)
++            order = (packet->pts > seen_packet->pts) - (packet->pts < seen_packet->pts);
++        if (!order && (caption || seen_packet->caption))
++            order = strcmp(caption ? caption : "",
++                           seen_packet->caption ? seen_packet->caption : "");
++        if (!order) {
+             packet->seen_pos = mid;
+             return true;
+         }
+-        if (sig > seen_packet->sig ||
+-            (sig == seen_packet->sig && packet->pts > seen_packet->pts)) {
++        if (order > 0) {
+             a = mid + 1;
+         } else {
+             b = mid;
+@@ -557,7 +568,9 @@ static bool check_packet_seen(struct sd *sd, struct demux_packet *packet)
+     }
+     packet->seen_pos = a;
+     MP_TARRAY_INSERT_AT(priv, priv->seen_packets, priv->num_seen_packets, a,
+-                        (struct seen_packet){sig, packet->pts, -1});
++                        (struct seen_packet){.sig = sig, .pts = packet->pts, .animated = -1});
++    if (caption)
++        priv->seen_packets[a].caption = talloc_strdup(priv->seen_packets, caption);
+     return false;
+ }
+ 
+@@ -571,7 +584,8 @@ static void decode(struct sd *sd, struct demux_packet *packet)
+     packet->sub_duration = packet->duration;
+ 
+     if (ctx->converter) {
+-        if (!sd->opts->sub_clear_on_seek && check_packet_seen(sd, packet))
++        if (!sd->opts->sub_clear_on_seek && (packet->pos >= 0 || !ctx->is_cea608) &&
++            check_packet_seen(sd, packet, NULL))
+             return;
+ 
+         double sub_pts = 0;
+@@ -587,11 +601,18 @@ static void decode(struct sd *sd, struct demux_packet *packet)
+ 
+         for (int n = 0; r && r[n]; n++) {
+             struct demux_packet pkt2 = {
++                .pos = -1,
+                 .pts = sub_pts,
+                 .duration = sub_duration,
+                 .buffer = r[n],
+                 .len = strlen(r[n]),
+             };
++            if (ctx->is_cea608 && !sd->opts->sub_clear_on_seek && packet->pos < 0) {
++                // The converter generates a new ASS read order after a seek.
++                const char *read_order_end = strchr(r[n], ',');
++                if (read_order_end && check_packet_seen(sd, &pkt2, read_order_end + 1))
++                    continue;
++            }
+             filter_and_add(sd, &pkt2, webvtt_settings);
+         }
+         for (int n = track->n_events - 1; n >= 0; n--) {
+@@ -614,7 +635,7 @@ static void decode(struct sd *sd, struct demux_packet *packet)
+         // Note that for this packet format, libass has an internal mechanism
+         // for discarding duplicate (already seen) packets but we check this
+         // anyways for our purposes for ASS subtitles.
+-        packet->seen = check_packet_seen(sd, packet);
++        packet->seen = check_packet_seen(sd, packet, NULL);
+         filter_and_add(sd, packet, NULL);
+     }
+ }
+@@ -1171,6 +1192,7 @@ static void reset(struct sd *sd)
+     if (sd->opts->sub_clear_on_seek || ctx->clear_once) {
+         ass_flush_events(ctx->ass_track);
+         clear_text_event_metadata(ctx);
++        TA_FREEP(&ctx->seen_packets);
+         ctx->num_seen_packets = 0;
+         sd->preload_ok = false;
+         ctx->clear_once = false;

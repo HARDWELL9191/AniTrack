@@ -1,10 +1,5 @@
-Subject: [PATCH] Query Apple volume locality without disk-space APIs
-
-Use the volume locality resource property to identify network-backed media.
-The previous fstatfs call accessed a required-reason API whose approved
-reasons do not cover filesystem type detection.
-
 diff --git a/stream/stream_file.c b/stream/stream_file.c
+index c66b33b508c088205bb62c4bc2d558f141e28d12..5d4755888994f758b05a6d13c0bd874c0f2d22b8 100644
 --- a/stream/stream_file.c
 +++ b/stream/stream_file.c
 @@ -38,7 +38,10 @@
@@ -19,7 +14,7 @@ diff --git a/stream/stream_file.c b/stream/stream_file.c
  #include <sys/param.h>
  #include <sys/mount.h>
  #endif
-@@ -198,7 +201,29 @@
+@@ -198,7 +201,29 @@ char *mp_file_get_path(void *talloc_ctx, bstr url)
      }
  }
  

@@ -1,0 +1,59 @@
+diff --git a/player/command.c b/player/command.c
+index 2285fbc1e5b294442db1c69f56be737684a1989b..ecacc377b0c4bdaebee01668fb3cc571d8545df7 100644
+--- a/player/command.c
++++ b/player/command.c
+@@ -468,6 +468,12 @@ static int mp_property_native_video_statistics(void *ctx, struct m_property *pro
+         return M_PROPERTY_UNAVAILABLE;
+     struct m_sub_property props[] = {
+         {"osd-mode", SUB_PROP_INT(stats.osd_mode)},
++        {"hdr10plus-state", SUB_PROP_INT(stats.hdr10plus_state),
++            .unavailable = !stats.enqueue_count},
++        {"first-enqueue-ns", SUB_PROP_INT64(stats.first_enqueue_ns),
++            .unavailable = !stats.enqueue_count},
++        {"enqueue-count", SUB_PROP_INT64(stats.enqueue_count)},
++        {"inline-osd-count", SUB_PROP_INT64(stats.inline_osd_count)},
+         {"pixel-buffer-copies", SUB_PROP_INT64(stats.pixel_buffer_copies)},
+         {"sample-build-count", SUB_PROP_INT64(stats.sample_build_count)},
+         {"last-sample-build-ns", SUB_PROP_INT64(stats.last_sample_build_ns)},
+diff --git a/video/out/vo.h b/video/out/vo.h
+index 3a3b0f7e1ea4c40eba412e468198f6b2d9210ae2..264e42780469f56529d2904522480d6ec05101cb 100644
+--- a/video/out/vo.h
++++ b/video/out/vo.h
+@@ -146,6 +146,12 @@ struct voctrl_native_video_statistics {
+     // Last enqueued frame: 0 = pending, 1 = separate, 2 = composited,
+     // 3 = preserved Dolby Vision cannot include the requested subtitle.
+     int osd_mode;
++    // Evidence from frames submitted to AVFoundation, separate from attempts
++    // to build samples and from actual display presentation.
++    int hdr10plus_state;
++    int64_t first_enqueue_ns;
++    int64_t enqueue_count;
++    int64_t inline_osd_count;
+     int64_t pixel_buffer_copies;
+     int64_t sample_build_count;
+     int64_t last_sample_build_ns;
+diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
+index 05748eec38e612e820d05ed7ed7989f3354e35f4..7b809c3963282355551568ea3be9e429dcd0d582 100644
+--- a/video/out/vo_avfoundation.m
++++ b/video/out/vo_avfoundation.m
+@@ -3550,6 +3550,10 @@ static bool enqueue_video_sample(struct vo *vo, CMSampleBufferRef buf)
+ 
+     sample_buffer_renderer_enqueue(p->displayLayer, buf);
+     p->last_video_enqueue_ns = mp_time_ns();
++    if (!p->video_statistics.enqueue_count)
++        p->video_statistics.first_enqueue_ns = p->last_video_enqueue_ns;
++    p->video_statistics.enqueue_count++;
++    p->video_statistics.hdr10plus_state = p->hdr10plus_state;
+     return true;
+ }
+ 
+@@ -3645,6 +3649,9 @@ static void flip_page(struct vo *vo)
+                 osd_enqueued = enqueue_osd_sample(vo, osd_buf);
+                 p->perf.enqueue_ns += mp_time_ns() - t;
+                 if (osd_enqueued) {
++                    if (should_use_inline_osd_layer(p) && p->has_subtitle &&
++                        p->cachedSubtitleBuffer)
++                        p->video_statistics.inline_osd_count++;
+                     p->osd_needs_enqueue = false;
+                     p->osd_clear_pending = false;
+                     // Lead from OSD/video enqueue to intended presentation,

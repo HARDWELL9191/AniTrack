@@ -1,9 +1,9 @@
 diff --git a/video/decode/hwdec_recovery.h b/video/decode/hwdec_recovery.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..d24b40c5d22de7baee17f81920d676ef644d9456
+index 0000000000000000000000000000000000000000..f9d249371f6303b49483e991e4d4ee7a028d4ef3
 --- /dev/null
 +++ b/video/decode/hwdec_recovery.h
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,99 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -26,18 +26,21 @@ index 0000000000000000000000000000000000000000..d24b40c5d22de7baee17f81920d676ef
 +
 +#include <stdbool.h>
 +#include <limits.h>
++#include <stdint.h>
 +
-+// Previously working native HEVC gets two keyframe recovery attempts. Ceiling
-+// counts decode errors, not frames/time; also bounds keyframe-free streams.
++// Previously working native HEVC gets two keyframe recovery attempts, bounded
++// by consecutive errors and elapsed time at the next decoding opportunity.
 +// Explicit software-fallback=yes/no/N bypasses grace.
 +#define MP_HWDEC_RECOVERY_KEYFRAMES 2
 +#define MP_HWDEC_RECOVERY_MAX_ERRORS 240
++#define MP_HWDEC_RECOVERY_MAX_NS INT64_C(2000000000)
 +#define MP_HWDEC_FALLBACK_DEFAULT 3
 +
 +struct mp_hwdec_recovery {
 +    int errors;
 +    int keyframes;
 +    bool had_frame;
++    int64_t first_error_ns;
 +};
 +
 +static inline int mp_hwdec_fallback_threshold(int option)
@@ -65,9 +68,25 @@ index 0000000000000000000000000000000000000000..d24b40c5d22de7baee17f81920d676ef
 +        state->keyframes++;
 +}
 +
-+static inline bool mp_hwdec_recovery_error(struct mp_hwdec_recovery *state,
-+                                           int option, bool eligible)
++// No independent timer runs while paused or waiting for input. Check after a
++// decode attempt too, since accepted packets can yield no frame and no error.
++static inline bool mp_hwdec_recovery_expired(const struct mp_hwdec_recovery *state,
++                                            int option, bool eligible,
++                                            int64_t now_ns)
 +{
++    return option == -1 && eligible && state->had_frame &&
++           state->errors >= MP_HWDEC_FALLBACK_DEFAULT &&
++           now_ns >= state->first_error_ns &&
++           (uint64_t)now_ns - (uint64_t)state->first_error_ns >=
++               MP_HWDEC_RECOVERY_MAX_NS;
++}
++
++static inline bool mp_hwdec_recovery_error(struct mp_hwdec_recovery *state,
++                                          int option, bool eligible,
++                                          int64_t now_ns)
++{
++    if (state->errors == 0)
++        state->first_error_ns = now_ns;
 +    // Saturate counters; disabled fallback supports unbounded playback.
 +    if (state->errors < INT_MAX)
 +        state->errors++;
@@ -79,23 +98,25 @@ index 0000000000000000000000000000000000000000..d24b40c5d22de7baee17f81920d676ef
 +        return true;
 +
 +    return state->keyframes >= MP_HWDEC_RECOVERY_KEYFRAMES ||
-+           state->errors >= MP_HWDEC_RECOVERY_MAX_ERRORS;
++           state->errors >= MP_HWDEC_RECOVERY_MAX_ERRORS ||
++           mp_hwdec_recovery_expired(state, option, eligible, now_ns);
 +}
 +
 +#endif
 diff --git a/video/decode/vd_lavc.c b/video/decode/vd_lavc.c
-index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a58481b3d1 100644
+index 2eb993336360011cd9790dacc266ad9f994dc5f8..507f63fef256c480f81b4a72c3ec04070c767ea1 100644
 --- a/video/decode/vd_lavc.c
 +++ b/video/decode/vd_lavc.c
-@@ -55,6 +55,7 @@
+@@ -55,6 +55,8 @@
  #include "video/out/vo.h"
  
  #include "options/m_option.h"
++#include "osdep/timer.h"
 +#include "hwdec_recovery.h"
  
  static void init_avctx(struct mp_filter *vd);
  static void uninit_avctx(struct mp_filter *vd);
-@@ -163,7 +164,7 @@ const struct m_sub_options hwdec_conf = {
+@@ -163,7 +165,7 @@ const struct m_sub_options hwdec_conf = {
          {"hwdec-image-format", OPT_IMAGEFORMAT(hwdec_image_format),
              .flags = UPDATE_VO},
          {"hwdec-software-fallback", OPT_CHOICE(software_fallback,
@@ -104,7 +125,7 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
              .flags = UPDATE_HWDEC},
          {"hwdec-threads", OPT_INT(hwdec_threads), M_RANGE(0, DBL_MAX)},
          {"vd-lavc-software-fallback", OPT_REPLACED("hwdec-software-fallback")},
-@@ -171,7 +172,7 @@ const struct m_sub_options hwdec_conf = {
+@@ -171,7 +173,7 @@ const struct m_sub_options hwdec_conf = {
      },
      .size = sizeof(struct hwdec_opts),
      .defaults = &(const struct hwdec_opts){
@@ -113,7 +134,7 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
          .hwdec_api = (char *[]){"no", NULL,},
          .hwdec_codecs = "h264,vc1,hevc,vp8,vp9,av1,prores,prores_raw,ffv1,dpx,apv",
          .hwdec_extra_frames = -1,
-@@ -243,7 +244,7 @@ typedef struct lavc_ctx {
+@@ -243,7 +245,7 @@ typedef struct lavc_ctx {
      AVBufferRef *hwdec_dev;
  
      bool hwdec_request_reinit;
@@ -122,7 +143,7 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
  
      struct mp_image_pool *hwdec_swpool;
  
-@@ -909,6 +910,7 @@ static void reset_avctx(struct mp_filter *vd)
+@@ -909,6 +911,7 @@ static void reset_avctx(struct mp_filter *vd)
      // Wait for the first keyframe after reset to ensure the decoder state is
      // valid. Seeking should already jump to a keyframe, so this is safe.
      ctx->wait_for_keyframe = ctx->use_hwdec ? HWDEC_WAIT_KEYFRAME_COUNT : 0;
@@ -130,7 +151,7 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
  }
  
  static void flush_all(struct mp_filter *vd)
-@@ -944,7 +946,6 @@ static void uninit_avctx(struct mp_filter *vd)
+@@ -944,7 +947,6 @@ static void uninit_avctx(struct mp_filter *vd)
      av_buffer_unref(&ctx->hwdec_dev);
  
      ctx->hwdec_failed = false;
@@ -138,7 +159,7 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
      ctx->max_delay_queue = 0;
      ctx->hw_probing = false;
      ctx->hwdec = (struct hwdec_info){0};
-@@ -1203,6 +1204,18 @@ static void prepare_decoding(struct mp_filter *vd)
+@@ -1203,6 +1205,18 @@ static void prepare_decoding(struct mp_filter *vd)
          reset_avctx(vd);
  }
  
@@ -157,7 +178,7 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
  static void handle_err(struct mp_filter *vd)
  {
      vd_ffmpeg_ctx *ctx = vd->priv;
-@@ -1212,9 +1225,9 @@ static void handle_err(struct mp_filter *vd)
+@@ -1212,9 +1226,9 @@ static void handle_err(struct mp_filter *vd)
              ctx->use_hwdec ? " (hardware decoding)" : "");
  
      if (ctx->use_hwdec) {
@@ -166,11 +187,11 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
 -            ctx->hwdec_failed = true;
 +        ctx->hwdec_failed |= mp_hwdec_recovery_error(&ctx->hwdec_recovery,
 +                                hwdec_opts->software_fallback,
-+                                can_recover_hwdec(vd));
++                                can_recover_hwdec(vd), mp_time_ns());
      }
  }
  
-@@ -1252,8 +1265,13 @@ static int send_packet(struct mp_filter *vd, struct demux_packet *pkt)
+@@ -1252,8 +1266,13 @@ static int send_packet(struct mp_filter *vd, struct demux_packet *pkt)
      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
          return ret;
  
@@ -185,7 +206,7 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
      {
          pkt = pkt ? demux_copy_packet(vd->packet_pool, pkt) : NULL;
          MP_TARRAY_APPEND(ctx, ctx->sent_packets, ctx->num_sent_packets, pkt);
-@@ -1327,7 +1345,13 @@ static int decode_frame(struct mp_filter *vd)
+@@ -1327,7 +1346,13 @@ static int decode_frame(struct mp_filter *vd)
          return AVERROR_BUG;
      }
  
@@ -200,7 +221,22 @@ index 2eb993336360011cd9790dacc266ad9f994dc5f8..cca5e829d05807c849b83a2f9ff824a5
  
      mpi->pts = mp_pts_from_av(ctx->pic->pts, &ctx->codec_timebase);
      mpi->dts = mp_pts_from_av(ctx->pic->pkt_dts, &ctx->codec_timebase);
-@@ -1394,8 +1418,9 @@ static int receive_frame(struct mp_filter *vd, struct mp_frame *out_frame)
+@@ -1345,6 +1370,14 @@ static int receive_frame(struct mp_filter *vd, struct mp_frame *out_frame)
+ 
+     int ret = decode_frame(vd);
+ 
++    // Successful output clears recovery debt in decode_frame(). Check stalls
++    // here as well as errors, without waking a paused or input-starved decoder.
++    if (ctx->use_hwdec && ctx->hwdec_opts->software_fallback == -1 &&
++        ctx->hwdec_recovery.errors >= MP_HWDEC_FALLBACK_DEFAULT)
++        ctx->hwdec_failed |= mp_hwdec_recovery_expired(&ctx->hwdec_recovery,
++                                ctx->hwdec_opts->software_fallback,
++                                can_recover_hwdec(vd), mp_time_ns());
++
+     if (ctx->hwdec_failed) {
+         // Failed hardware decoding? Try the next one, and eventually software.
+         struct demux_packet **pkts = ctx->sent_packets;
+@@ -1394,8 +1427,9 @@ static int receive_frame(struct mp_filter *vd, struct mp_frame *out_frame)
          res = sw;
          if (!res) {
              MP_ERR(vd, "Could not copy back hardware decoded frame.\n");

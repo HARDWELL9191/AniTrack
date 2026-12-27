@@ -1,0 +1,16 @@
+diff --git a/demux/demux_lavf.c b/demux/demux_lavf.c
+index 85fa184a9806f068069247a678a221081edad58e..b368942052c4965460cc1d36e726c5dd6583b41d 100644
+--- a/demux/demux_lavf.c
++++ b/demux/demux_lavf.c
+@@ -1981,6 +1981,11 @@ static void demux_seek_lavf(demuxer_t *demuxer, double seek_pts, int flags)
+         }
+     }
+ 
++    // FFmpeg's DASH demuxer discards exhausted representations. Restore the
++    // player's selection so a seek can reopen them.
++    if (strcmp(priv->avif->name, "dash") == 0)
++        select_tracks(demuxer, 0);
++
+     int r = av_seek_frame(priv->avfc, seek_stream, seek_pts_av, avsflags);
+     if (r < 0 && (avsflags & AVSEEK_FLAG_BACKWARD)) {
+         // When seeking before the beginning of the file, and seeking fails,
