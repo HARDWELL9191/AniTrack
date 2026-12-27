@@ -345,7 +345,7 @@ struct ForYouView: View {
                         onNext: { aniNext(from: safe, library) },
                         onDismiss: {
                             handled += 1
-                            withAnimation(.snappy) { anilist.dismiss(shown.media) }
+                            withAnimation(.snappy) { anilist.turnDown(shown.media) }
                             preloadAniList(at: safe)
                         },
                         onWatched: {

@@ -621,7 +621,7 @@ struct AnimeListsView: View {
             // AniReco: swipe left removes the show (every season), swipe right marks it completed.
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) {
-                    Task { await anilist.removeFromPlanning(r.entry.mediaId) }
+                    Task { await anilist.removeFromList(r.entry.mediaId) }
                 } label: { Label("Remove", systemImage: "trash") }
             }
             .swipeActions(edge: .leading, allowsFullSwipe: true) {

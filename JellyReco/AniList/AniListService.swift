@@ -157,8 +157,6 @@ final class AniListService {
         clearState(keepAccount: true)
     }
 
-    /// Forgets everything of the current AniList account in memory (saved picks stay on disk,
-    /// per AniList account, so logging back in is instant).
     #if DEBUG
     /// UI tests only: a made-up AniList list, as if signed in (no account, no writes).
     func injectForTesting(entries list: [ListEntry]) {
@@ -173,6 +171,8 @@ final class AniListService {
     func injectFinishedForTesting(_ shows: [FinishedShow]) { finished = shows }
     #endif
 
+    /// Forgets everything of the current AniList account in memory (saved picks stay on disk,
+    /// per AniList account, so logging back in is instant).
     private func clearState(keepAccount: Bool = false) {
         if !keepAccount { accountKey = nil }
         useToken(nil)
@@ -263,8 +263,10 @@ final class AniListService {
                     result.append(entry)
                 }
             }
-            // A "Not for me" entry never appears in your lists or shapes your taste.
-            if !notForMe.isEmpty { result.removeAll { notForMe[$0.mediaId] == $0.id } }
+            // Not for me and watched: on both. Only Not for me: not on your lists.
+            // (Turned down while on Planning, and AniList doesn't know yet: neither.)
+            ensureNotForMeLoaded()
+            result.removeAll { $0.status == .PLANNING && (notForMe[$0.mediaId] == $0.id || pendingNotForMe.contains($0.mediaId)) }
             entries = result
             listError = nil
             DiskCache.saveInBackground(result, name: cacheName("list"))
@@ -472,6 +474,9 @@ final class AniListService {
         return true
     }
 
+    /// Your list as picks learn from it: something you watched and marked Not for me isn't a show you liked.
+    private var tasteEntries: [ListEntry] { entries.filter { !dismissed.contains($0.mediaId) } }
+
     private func feedCacheName(_ key: String) -> String { cacheName("feed-\(Self.safe(key))") }
 
     /// Saved picks are reused unless your list changed or they're over 3 days old (AniReco's rule).
@@ -482,9 +487,10 @@ final class AniListService {
             guard force else { return }
             if generationTasks[key] != nil { return }
         }
+        let account = accountKey
         let task = Task {
             await self.performGenerate(library, category, force: force)
-            self.generationTasks[key] = nil
+            if self.accountKey == account { self.generationTasks[key] = nil }
         }
         generationTasks[key] = task
         await task.value
@@ -493,9 +499,10 @@ final class AniListService {
     func loadMore(_ library: AniListLibrary, _ category: AnimeCategory?) async {
         let key = Self.feedKey(library, category)
         if let running = moreTasks[key] { await running.value; return }
+        let account = accountKey
         let task = Task {
             await self.performLoadMore(library, category)
-            self.moreTasks[key] = nil
+            if self.accountKey == account { self.moreTasks[key] = nil }
         }
         moreTasks[key] = task
         await task.value
@@ -520,7 +527,7 @@ final class AniListService {
             return
         }
         let options = recommendationOptions(library, category)
-        let fingerprint = Recommender.fingerprint(entries: entries, options: options)
+        let fingerprint = Recommender.fingerprint(entries: tasteEntries, options: options)
         let mustRebuild = force || forceRebuild.contains(key)
         forceRebuild.remove(key)
         if !mustRebuild {
@@ -537,7 +544,7 @@ final class AniListService {
         let account = viewer?.id
         var found: [Recommendation] = []
         do {
-            let (picks, usedAI, _) = try await Recommender.run(entries: entries, client: client, options: options)
+            let (picks, usedAI, _) = try await Recommender.run(entries: tasteEntries, client: client, options: options)
             guard viewer?.id == account, !Task.isCancelled else { loadingFeeds.remove(key); return }
             let owned = ownedIndex()
             found = picks.filter { stillWanted($0.media, library, owned: owned) }
@@ -573,7 +580,7 @@ final class AniListService {
         while emptyRounds < 3 {
             round += 1
             do {
-                let (more, ai, _) = try await Recommender.run(entries: entries, client: client, options: options,
+                let (more, ai, _) = try await Recommender.run(entries: tasteEntries, client: client, options: options,
                                                              round: round, exclude: shown)
                 guard viewer?.id == account, !Task.isCancelled else { return }
                 let fresh = more.filter { !shown.contains($0.id) }
@@ -667,15 +674,18 @@ final class AniListService {
         if let progress { vars["progress"] = max(0, progress) }
         if let scoreRaw { vars["scoreRaw"] = min(100, max(0, scoreRaw)) }
         ensureNotForMeLoaded()
-        let wasNotForMe = notForMeEntries[media.id] != nil
-        if wasNotForMe {
-            // Same AniList entry: turn it back into a normal, visible one.
-            vars["private"] = false
-            vars["hiddenFromStatusLists"] = false
-            vars["customLists"] = [String]()
+        // Not for me until now, the same AniList entry: planned moves it to Planning; watched puts it on
+        // that list as well (you watched it and didn't like it: it's on both).
+        let planned = status == .PLANNING
+        if let notForMe = notForMeEntries[media.id] {
+            if entry(for: media.id) == nil {
+                vars["private"] = false
+                vars["hiddenFromStatusLists"] = false
+            }
+            if planned { vars["customLists"] = try await stateOf(notForMe).lists }
         }
         let saved = try await client.run(Queries.saveEntry, variables: vars, as: SaveEntryData.self).entry
-        if wasNotForMe || dismissed.contains(media.id) {
+        if planned && dismissed.contains(media.id) {
             notForMeEntries[media.id] = nil
             pendingNotForMe.remove(media.id)
             dismissed.remove(media.id)
@@ -911,13 +921,15 @@ final class AniListService {
         if !failed.isEmpty { model?.errorMessage = "\(failed.count) couldn't be saved on AniList. They're still on the list: try again." }
     }
 
-    /// Off your Planning list (and its other seasons'), as AniReco's "Remove".
-    func removeFromPlanning(_ mediaId: Int) async {
+    /// Off your AniList list with every season of the show, watched ones and their scores too: a show is
+    /// one thing here (as AniReco's "Remove").
+    func removeFromList(_ mediaId: Int) async {
         guard let entry = entry(for: mediaId) else { return }
         entries.removeAll { $0.id == entry.id }
         do {
             _ = try await client.run(Queries.deleteEntry, variables: ["id": entry.id], as: DeleteEntryData.self)
-            updateOtherSeasons(of: entry.media, .removed)
+            stillNotForMe([mediaId])
+            updateOtherSeasons(of: entry.media, .removed(whole: true))
         } catch {
             if !entries.contains(where: { $0.id == entry.id }) { entries.append(entry) }
             model?.errorMessage = "Couldn't update your AniList: \(error.localizedDescription)"
@@ -939,7 +951,7 @@ final class AniListService {
 
     // MARK: Whole show (AniReco): AniList keeps one entry per season; the app treats a show as one.
 
-    enum ShowChange: Equatable { case planned, watched, removed, scored(Int) }
+    enum ShowChange { case planned, watched, removed(whole: Bool), scored(Int) }
 
     private func otherSeasons(of media: Media) async -> [Media] {
         guard media.isSeason else { return [] }
@@ -968,14 +980,16 @@ final class AniListService {
                 written.append((saved, season, status))
             }
             var removedEntries: [Int: ListEntry] = [:]
-            if change == .removed {
-                for season in seasons { if let e = entry(for: season.id) { removedEntries[season.id] = e } }
+            var removing = false
+            if case .removed(let whole) = change {
+                removing = true
+                for season in seasons { if let e = entry(for: season.id), whole || e.status == .PLANNING { removedEntries[season.id] = e } }
                 let ids = Set(removedEntries.values.map(\.id))
                 if !ids.isEmpty { entries.removeAll { ids.contains($0.id) } }
             }
             for season in seasons {
                 guard viewer?.id == account, !Task.isCancelled else { break }
-                let current = entry(for: season.id) ?? removedEntries[season.id]
+                let current = entry(for: season.id)
                 do {
                     var wrote = true
                     switch change {
@@ -993,9 +1007,9 @@ final class AniListService {
                             try await write(season, .COMPLETED, progress: season.episodes ?? current?.progress, score: nil)
                         }
                     case .removed:
-                        if let current {
-                            _ = try await client.run(Queries.deleteEntry, variables: ["id": current.id], as: DeleteEntryData.self)
-                            removed.insert(current.id)
+                        if let gone = removedEntries[season.id] {
+                            _ = try await client.run(Queries.deleteEntry, variables: ["id": gone.id], as: DeleteEntryData.self)
+                            removed.insert(gone.id)
                         } else { wrote = false }
                     case .scored(let score):
                         if let current, current.scoreValue == 0, score > 0 {
@@ -1012,9 +1026,10 @@ final class AniListService {
                 for (saved, season, status) in written { Self.apply(saved, media: season, status: status, to: &list) }
                 list.removeAll { removed.contains($0.id) }
                 entries = list
+                stillNotForMe(removedEntries.filter { removed.contains($0.value.id) }.map(\.key))
                 removeKnownFromFeeds()
             }
-            if failed && change == .removed && viewer?.id == account { await refreshList() }
+            if failed && removing && viewer?.id == account { await refreshList() }
             if failed {
                 model?.errorMessage = "Couldn't update every season of \(media.displayTitle(language)) on AniList. Try again in a moment."
             }
@@ -1039,8 +1054,17 @@ final class AniListService {
 
     private var notForMeKey: String { "anilist-notForMe-\(viewer?.id ?? 0)" }
 
-    /// "Not for me" on a pick: off every feed now, onto AniList's private list in the background.
-    func dismiss(_ media: Media) {
+    /// "Not for me" on any anime. Planned: it moves from Planning to Not for me. Watched: it's on both lists.
+    func turnDown(_ media: Media) {
+        if let entry = entry(for: media.id), entry.status == .PLANNING {
+            entries.removeAll { $0.id == entry.id }
+            updateOtherSeasons(of: media, .removed(whole: false))
+        }
+        dismiss(media)
+    }
+
+    /// Off every feed now, onto AniList's private list in the background.
+    private func dismiss(_ media: Media) {
         ensureNotForMeLoaded()
         notForMeMedia[media.id] = notForMeMedia[media.id] ?? media
         dismissed.insert(media.id)
@@ -1062,7 +1086,12 @@ final class AniListService {
         saveNotForMeState()
         guard let entryId = notForMeEntries[mediaId] else { return }
         do {
-            _ = try await client.run(Queries.deleteEntry, variables: ["id": entryId], as: DeleteEntryData.self)
+            let now = try await stateOf(entryId)
+            if now.onlyNotForMe {
+                _ = try await client.run(Queries.deleteEntry, variables: ["id": entryId], as: DeleteEntryData.self)
+            } else {   // watched too: it only leaves Not for me, and stays on your list with its score
+                _ = try await client.run(Queries.saveEntry, variables: ["mediaId": mediaId, "customLists": now.lists], as: SaveEntryData.self)
+            }
             notForMeEntries[mediaId] = nil
             saveNotForMeState()
         } catch {
@@ -1070,6 +1099,22 @@ final class AniListService {
             saveNotForMeState()
             model?.errorMessage = "Couldn't update AniList. Try again in a moment."
         }
+    }
+
+    /// An entry as it is on AniList now: its other custom lists, and whether it's there for Not for me alone.
+    private func stateOf(_ entryId: Int) async throws -> (lists: [String], onlyNotForMe: Bool) {
+        guard let s = try await client.run(Queries.entryState, variables: ["id": entryId], as: EntryStateData.self).state else { throw AniListError.empty }
+        let lists = (s.customLists ?? []).filter { $0.enabled && $0.name != Self.notForMeList }.map(\.name)
+        return (lists, s.status == .PLANNING && s.hiddenFromStatusLists == true)
+    }
+
+    /// Taken off your list, but also Not for me: that stays (AniList deleted the entry both were in).
+    private func stillNotForMe(_ mediaIds: [Int]) {
+        let out = mediaIds.filter { dismissed.contains($0) }
+        guard !out.isEmpty else { return }
+        for id in out { notForMeEntries[id] = nil; pendingNotForMe.insert(id) }
+        saveNotForMeState()
+        syncNotForMe()
     }
 
     /// The "Not for me" shows, newest knowledge first (for the Not for me screen).
@@ -1102,7 +1147,6 @@ final class AniListService {
     private func mergeNotForMe(remote: [Int: Int]) {
         ensureNotForMeLoaded()
         pendingNotForMe.subtract(remote.keys)
-        pendingNotForMe = pendingNotForMe.filter { entry(for: $0) == nil }
         notForMeEntries = remote
         dismissed = Set(remote.keys).union(pendingNotForMe)
         saveNotForMeState()
@@ -1112,26 +1156,47 @@ final class AniListService {
     /// Uploads pending dismissals one by one, gently. Safe to call any time.
     private func syncNotForMe() {
         guard isLoggedIn, !pendingNotForMe.isEmpty, notForMeSync == nil else { return }
+        let account = viewer?.id
         notForMeSync = Task {
-            defer { notForMeSync = nil }
+            // (Cancelled: another account is in use, and this isn't its task any more.)
+            defer { if !Task.isCancelled { notForMeSync = nil } }
             guard await ensureNotForMeListExists() else { return }
             var first = true
+            // One at a time until none is left (also what you turn down meanwhile).
             while let mediaId = pendingNotForMe.first {
                 if !first { try? await Task.sleep(nanoseconds: Self.writeSpacing) }
                 first = false
-                if Task.isCancelled { break }
-                // Added to your list meanwhile: it's not a dismissal any more.
-                if entry(for: mediaId) != nil || !dismissed.contains(mediaId) {
+                guard !Task.isCancelled, viewer?.id == account else { return }
+                // Undone or planned meanwhile: it's not a dismissal any more.
+                if !dismissed.contains(mediaId) {
                     pendingNotForMe.remove(mediaId)
                     continue
                 }
                 do {
-                    let saved = try await client.run(Queries.saveNotForMe,
-                                                     variables: ["mediaId": mediaId, "lists": [Self.notForMeList]],
-                                                     as: NotForMeData.self).entry
-                    notForMeEntries[saved.mediaId] = saved.id
+                    let entryId: Int
+                    if let mine = entry(for: mediaId) {
+                        // On your list (watched…): it keeps its place, its score and its other custom lists.
+                        let lists = try await stateOf(mine.id).lists + [Self.notForMeList]
+                        entryId = try await client.run(Queries.saveEntry, variables: ["mediaId": mediaId, "customLists": lists],
+                                                       as: SaveEntryData.self).entry.id
+                    } else {
+                        entryId = try await client.run(Queries.saveNotForMe,
+                                                       variables: ["mediaId": mediaId, "lists": [Self.notForMeList]],
+                                                       as: NotForMeData.self).entry.id
+                    }
+                    guard !Task.isCancelled, viewer?.id == account else { return }
+                    notForMeEntries[mediaId] = entryId
                     pendingNotForMe.remove(mediaId)
                     saveNotForMeState()
+                    if dismissed.contains(mediaId) { continue }
+                    // Undone, or planned again, while it went up: AniList gets that too.
+                    try? await Task.sleep(nanoseconds: Self.writeSpacing)
+                    guard !Task.isCancelled, viewer?.id == account else { return }
+                    if let back = entry(for: mediaId), back.status == .PLANNING {
+                        try await save(media: back.media, status: back.status, progress: back.progress, scoreRaw: nil)
+                    } else {
+                        await undoNotForMe(mediaId)
+                    }
                 } catch {
                     break   // offline or rate limited: the rest goes up on the next refresh
                 }
@@ -1143,15 +1208,18 @@ final class AniListService {
     /// Adds "Not for me" to your AniList custom lists, keeping every list you already have.
     private func ensureNotForMeListExists() async -> Bool {
         if notForMeListReady { return true }
+        let account = viewer?.id
         guard let data = try? await client.run(Queries.listOptions, as: ListOptionsData.self),
               let current = data.viewer?.mediaListOptions?.animeList?.customLists else {
             return false   // couldn't read your lists: never risk overwriting them
         }
+        guard !Task.isCancelled, viewer?.id == account else { return false }
         if current.contains(Self.notForMeList) { notForMeListReady = true; return true }
         guard let updated = try? await client.run(Queries.updateCustomLists,
                                                   variables: ["lists": current + [Self.notForMeList]],
                                                   as: UpdateUserListsData.self),
-              updated.user?.mediaListOptions?.animeList?.customLists?.contains(Self.notForMeList) == true else {
+              updated.user?.mediaListOptions?.animeList?.customLists?.contains(Self.notForMeList) == true,
+              !Task.isCancelled, viewer?.id == account else {
             return false
         }
         notForMeListReady = true

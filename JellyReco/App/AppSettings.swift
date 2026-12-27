@@ -4,62 +4,6 @@ import SwiftUI
 
 // MARK: - Option enums
 
-/// How mpv draws the picture. Both play every file directly.
-enum PlayerEngine: String, CaseIterable, Identifiable, Codable {
-    /// Apple's native video layer: Picture in Picture, AirPlay, Dolby Vision, lowest battery use.
-    /// Falls back to the Metal renderer automatically for anything the native layer can't show.
-    case automatic
-    /// mpv's own Metal renderer (libplacebo): best scaling and HDR tone mapping, no PiP.
-    case mpv
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .automatic: return "Native (recommended)"
-        case .mpv: return "High-quality renderer"
-        }
-    }
-    var footnote: String {
-        switch self {
-        case .automatic: return "mpv decodes every file directly; Apple's video layer shows it, with Picture in Picture, AirPlay and Dolby Vision. Files it can't show switch to the high-quality renderer by themselves."
-        case .mpv: return "mpv's libplacebo renderer for everything: sharper scaling and HDR tone mapping, but no Picture in Picture."
-        }
-    }
-}
-
-enum GestureAction: String, CaseIterable, Identifiable, Codable {
-    case none, brightness, volume, scrub, speed, audioOffset, subtitleOffset
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .none: return "None"
-        case .brightness: return "Brightness"
-        case .volume: return "Volume"
-        case .scrub: return "Scrub"
-        case .speed: return "Playback speed"
-        case .audioOffset: return "Audio offset"
-        case .subtitleOffset: return "Subtitle offset"
-        }
-    }
-}
-
-enum DoubleTapAction: String, CaseIterable, Identifiable, Codable {
-    case jump, playPause, none
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .jump: return "Jump back / forward (sides)"
-        case .playPause: return "Play / pause"
-        case .none: return "None"
-        }
-    }
-}
-
-enum LongPressAction: String, CaseIterable, Identifiable, Codable {
-    case speed2x, none
-    var id: String { rawValue }
-    var label: String { self == .speed2x ? "Hold for 2× speed" : "None" }
-}
-
 enum TimestampStyle: String, CaseIterable, Identifiable, Codable {
     case remaining, total
     var id: String { rawValue }
@@ -155,15 +99,9 @@ final class AppSettings {
     var showFavoriteIndicator: Bool { didSet { save(showFavoriteIndicator, "showFavoriteIndicator") } }
 
     // Home
-    var homeShowContinue: Bool { didSet { save(homeShowContinue, "homeShowContinue") } }
-    var homeShowNextUp: Bool { didSet { save(homeShowNextUp, "homeShowNextUp") } }
-    var homeMergeNextUp: Bool { didSet { save(homeMergeNextUp, "homeMergeNextUp") } }
-    var homeShowLatest: Bool { didSet { save(homeShowLatest, "homeShowLatest") } }
-    var homeShowPicks: Bool { didSet { save(homeShowPicks, "homeShowPicks") } }
     var nextUpRewatching: Bool { didSet { save(nextUpRewatching, "nextUpRewatching") } }
     /// 0 = no limit.
     var nextUpMaxDays: Int { didSet { save(nextUpMaxDays, "nextUpMaxDays") } }
-    var hiddenLatestLibraries: Set<String> { didSet { save(Array(hiddenLatestLibraries), "hiddenLatestLibraries") } }
 
     // Library
     var libraryLayout: LibraryLayout { didSet { save(libraryLayout.rawValue, "libraryLayout") } }
@@ -175,12 +113,9 @@ final class AppSettings {
     var layoutOverrides: [String: String] { didSet { save(layoutOverrides, "layoutOverrides") } }
 
     // Item pages
-    var showMissingEpisodes: Bool { didSet { save(showMissingEpisodes, "showMissingEpisodes") } }
-    var landscapeEpisodeThumbs: Bool { didSet { save(landscapeEpisodeThumbs, "landscapeEpisodeThumbs") } }
     var hideSpoilers: Bool { didSet { save(hideSpoilers, "hideSpoilers") } }
 
     // Player
-    var playerEngine: PlayerEngine { didSet { save(playerEngine.rawValue, "playerEngine") } }
     var hardwareDecoding: Bool { didSet { save(hardwareDecoding, "hardwareDecoding") } }
     var resumeOffset: Int { didSet { save(resumeOffset, "resumeOffset") } }          // seconds back on resume
     var jumpBackward: Int { didSet { save(jumpBackward, "jumpBackward") } }
@@ -189,23 +124,9 @@ final class AppSettings {
     var autoPlayNext: Bool { didSet { save(autoPlayNext, "autoPlayNext") } }
     var nextUpCountdown: Int { didSet { save(nextUpCountdown, "nextUpCountdown") } }
     var stillWatchingAfter: Int { didSet { save(stillWatchingAfter, "stillWatchingAfter") } }   // episodes, 0 = off
-    var autoSkipIntro: Bool { didSet { save(autoSkipIntro, "autoSkipIntro") } }
-    var autoSkipRecap: Bool { didSet { save(autoSkipRecap, "autoSkipRecap") } }
-    var autoSkipOutro: Bool { didSet { save(autoSkipOutro, "autoSkipOutro") } }
-    var showSkipButtons: Bool { didSet { save(showSkipButtons, "showSkipButtons") } }
     /// What to do in each media segment, as in the desktop client: "ask" (skip button),
     /// "skip" (automatically), "skipOnce" (the first time in a playback), "none".
-    var segmentActions: [String: String] {
-        didSet {
-            save(segmentActions, "segmentActions")
-            // Older builds and the desktop's iPhone sync read these.
-            if !isApplyingRemote {
-                autoSkipIntro = segmentActions["Intro"] == "skip"
-                autoSkipRecap = segmentActions["Recap"] == "skip"
-                autoSkipOutro = segmentActions["Outro"] == "skip"
-            }
-        }
-    }
+    var segmentActions: [String: String] { didSet { save(segmentActions, "segmentActions") } }
     static let segmentTypes: [(type: String, label: String)] = [
         ("Intro", "Intro"), ("Recap", "Recap"), ("Outro", "Credits"), ("Preview", "Preview"), ("Commercial", "Ads"),
     ]
@@ -221,33 +142,15 @@ final class AppSettings {
     var pipAutomatically: Bool { didSet { save(pipAutomatically, "pipAutomatically") } }
     var backgroundAudio: Bool { didSet { save(backgroundAudio, "backgroundAudio") } }
 
-    // Gestures
-    var gestureLeftVertical: GestureAction { didSet { save(gestureLeftVertical.rawValue, "gestureLeftVertical") } }
-    var gestureRightVertical: GestureAction { didSet { save(gestureRightVertical.rawValue, "gestureRightVertical") } }
-    var gestureHorizontal: GestureAction { didSet { save(gestureHorizontal.rawValue, "gestureHorizontal") } }
-    var doubleTap: DoubleTapAction { didSet { save(doubleTap.rawValue, "doubleTap") } }
-    var longPress: LongPressAction { didSet { save(longPress.rawValue, "longPress") } }
-    var pinchToFill: Bool { didSet { save(pinchToFill, "pinchToFill") } }
-
     // Audio & subtitles
-    var preferredAudioLanguage: String { didSet { save(preferredAudioLanguage, "preferredAudioLanguage") } }
-    var preferredSubtitleLanguage: String { didSet { save(preferredSubtitleLanguage, "preferredSubtitleLanguage") } }
-    var subtitlesByDefault: Bool { didSet { save(subtitlesByDefault, "subtitlesByDefault") } }
-    var preferSignsAndSongs: Bool { didSet { save(preferSignsAndSongs, "preferSignsAndSongs") } }
     var subtitleSize: Double { didSet { save(subtitleSize, "subtitleSize") } }       // 0.6 ... 2.0
     var subtitleColor: SubtitleColor { didSet { save(subtitleColor.rawValue, "subtitleColor") } }
     var subtitleBackground: SubtitleBackground { didSet { save(subtitleBackground.rawValue, "subtitleBackground") } }
     var subtitleBold: Bool { didSet { save(subtitleBold, "subtitleBold") } }
     var subtitlePosition: Int { didSet { save(subtitlePosition, "subtitlePosition") } } // 0...100 (mpv sub-pos)
-    var overrideASSStyles: Bool { didSet { save(overrideASSStyles, "overrideASSStyles") } }
     /// Styled (ASS/SSA) subtitles: mpv's sub-ass-override "no", "scale", "force" or "strip", or
     /// "forcefonts" (force, keeping each style's own font; see PlaybackController.mpvASSOverride).
-    var subtitleASSMode: String {
-        didSet {
-            save(subtitleASSMode, "subtitleASSMode")
-            if !isApplyingRemote { overrideASSStyles = subtitleASSMode == "force" || subtitleASSMode == "forcefonts" }
-        }
-    }
+    var subtitleASSMode: String { didSet { save(subtitleASSMode, "subtitleASSMode") } }
     /// Outline thickness for plain text subtitles (mpv sub-border-size).
     var subtitleOutlineSize: Double { didSet { save(subtitleOutlineSize, "subtitleOutlineSize") } }
     var stereoDownmix: Bool { didSet { save(stereoDownmix, "stereoDownmix") } }
@@ -321,14 +224,8 @@ final class AppSettings {
         showPlayedIndicator = b("showPlayedIndicator", true)
         showFavoriteIndicator = b("showFavoriteIndicator", true)
 
-        homeShowContinue = b("homeShowContinue", true)
-        homeShowNextUp = b("homeShowNextUp", true)
-        homeMergeNextUp = b("homeMergeNextUp", false)
-        homeShowLatest = b("homeShowLatest", true)
-        homeShowPicks = b("homeShowPicks", true)
         nextUpRewatching = b("nextUpRewatching", false)
         nextUpMaxDays = i("nextUpMaxDays", 365)
-        hiddenLatestLibraries = set("hiddenLatestLibraries")
 
         libraryLayout = e("libraryLayout", LibraryLayout.grid)
         libraryPosterStyle = e("libraryPosterStyle", PosterStyle.portrait)
@@ -338,11 +235,8 @@ final class AppSettings {
         showRandomButton = b("showRandomButton", true)
         layoutOverrides = d.dictionary(forKey: "layoutOverrides") as? [String: String] ?? [:]
 
-        showMissingEpisodes = b("showMissingEpisodes", false)
-        landscapeEpisodeThumbs = b("landscapeEpisodeThumbs", true)
         hideSpoilers = b("hideSpoilers", false)
 
-        playerEngine = e("playerEngine", PlayerEngine.automatic)
         hardwareDecoding = b("hardwareDecoding", true)
         resumeOffset = i("resumeOffset", 3)
         jumpBackward = i("jumpBackward", 10)
@@ -356,10 +250,6 @@ final class AppSettings {
         autoPlayNext = b("autoPlayNext", true)
         nextUpCountdown = i("nextUpCountdown", 10)
         stillWatchingAfter = i("stillWatchingAfter", 0)
-        autoSkipIntro = b("autoSkipIntro", false)
-        autoSkipRecap = b("autoSkipRecap", false)
-        autoSkipOutro = b("autoSkipOutro", false)
-        showSkipButtons = b("showSkipButtons", true)
         do {
             // Desktop defaults; earlier builds' toggles carry over.
             let ask = b("showSkipButtons", true) ? "ask" : "none"
@@ -372,6 +262,8 @@ final class AppSettings {
             ]
             if let saved = d.dictionary(forKey: "segmentActions") as? [String: String] {
                 for (k, v) in saved where ["ask", "skip", "skipOnce", "none"].contains(v) { actions[k] = v }
+            } else if Self.oldKeys.contains(where: { d.object(forKey: $0) != nil }) {
+                d.set(actions, forKey: "segmentActions")   // from now on kept (and synced) the new way
             }
             segmentActions = actions
         }
@@ -384,23 +276,12 @@ final class AppSettings {
         pipAutomatically = b("pipAutomatically", true)
         backgroundAudio = b("backgroundAudio", false)
 
-        gestureLeftVertical = e("gestureLeftVertical", GestureAction.brightness)
-        gestureRightVertical = e("gestureRightVertical", GestureAction.volume)
-        gestureHorizontal = e("gestureHorizontal", GestureAction.scrub)
-        doubleTap = e("doubleTap", DoubleTapAction.jump)
-        longPress = e("longPress", LongPressAction.speed2x)
-        pinchToFill = b("pinchToFill", true)
 
-        preferredAudioLanguage = s("preferredAudioLanguage", "")
-        preferredSubtitleLanguage = s("preferredSubtitleLanguage", "")
-        subtitlesByDefault = b("subtitlesByDefault", true)
-        preferSignsAndSongs = b("preferSignsAndSongs", false)
         subtitleSize = db("subtitleSize", 1.0)
         subtitleColor = e("subtitleColor", SubtitleColor.white)
         subtitleBackground = e("subtitleBackground", SubtitleBackground.outline)
         subtitleBold = b("subtitleBold", true)
         subtitlePosition = i("subtitlePosition", 100)
-        overrideASSStyles = b("overrideASSStyles", false)
         subtitleASSMode = { let v = s("subtitleASSMode", b("overrideASSStyles", false) ? "force" : "scale")
             return ["no", "scale", "force", "forcefonts", "strip"].contains(v) ? v : "scale" }()
         subtitleOutlineSize = db("subtitleOutlineSize", 3)
@@ -436,21 +317,20 @@ final class AppSettings {
     /// Everything that's a preference (not a cache or a per-device thing like Face ID).
     static let syncedKeys: Set<String> = [
         "appearance", "showPosterLabels", "showRatingBadges", "showProgressIndicator", "showUnplayedIndicator",
-        "showPlayedIndicator", "showFavoriteIndicator", "homeShowContinue", "homeShowNextUp", "homeMergeNextUp",
-        "homeShowLatest", "homeShowPicks", "nextUpRewatching", "nextUpMaxDays", "hiddenLatestLibraries",
-        "libraryLayout", "libraryPosterStyle", "gridColumns", "rememberLayoutPerLibrary", "showLetterPicker",
-        "showRandomButton", "layoutOverrides", "showMissingEpisodes", "landscapeEpisodeThumbs", "hideSpoilers",
-        "playerEngine", "hardwareDecoding", "resumeOffset", "jumpBackward", "jumpForward", "defaultSpeed",
-        "autoPlayNext", "nextUpCountdown", "stillWatchingAfter", "autoSkipIntro", "autoSkipRecap", "autoSkipOutro",
-        "showSkipButtons", "timestampStyle", "showChaptersOnSlider", "trickplayPreviews", "startInLandscape",
-        "pipAutomatically", "backgroundAudio", "gestureLeftVertical", "gestureRightVertical", "gestureHorizontal",
-        "doubleTap", "longPress", "pinchToFill", "preferredAudioLanguage", "preferredSubtitleLanguage",
-        "subtitlesByDefault", "preferSignsAndSongs", "subtitleSize", "subtitleColor", "subtitleBackground",
-        "subtitleBold", "subtitlePosition", "overrideASSStyles", "stereoDownmix", "transcodeFallback",
-        "segmentActions", "onlineSkipDatabase", "defaultAspect", "subtitleASSMode", "subtitleOutlineSize",
-        "useOnDeviceAI", "recoSource", "includeWatchingAsLiked", "learnFromLibrary", "anilistMarkFinished",
-        "anilistClientId", "anilistHideChinese", "anilistIncludeUnreleased", "anilistTitleLanguage",
+        "showPlayedIndicator", "showFavoriteIndicator", "nextUpRewatching", "nextUpMaxDays", "libraryLayout",
+        "libraryPosterStyle", "gridColumns", "rememberLayoutPerLibrary", "showLetterPicker", "showRandomButton",
+        "layoutOverrides", "hideSpoilers", "hardwareDecoding", "resumeOffset", "jumpBackward", "jumpForward",
+        "defaultSpeed", "autoPlayNext", "nextUpCountdown", "stillWatchingAfter", "timestampStyle",
+        "showChaptersOnSlider", "trickplayPreviews", "startInLandscape", "pipAutomatically", "backgroundAudio",
+        "subtitleSize", "subtitleColor", "subtitleBackground", "subtitleBold", "subtitlePosition",
+        "stereoDownmix", "transcodeFallback", "segmentActions", "onlineSkipDatabase", "defaultAspect",
+        "subtitleASSMode", "subtitleOutlineSize", "useOnDeviceAI", "recoSource", "includeWatchingAsLiked",
+        "learnFromLibrary", "anilistMarkFinished", "anilistClientId", "anilistHideChinese",
+        "anilistIncludeUnreleased", "anilistTitleLanguage",
     ]
+
+    /// What versions before `segmentActions` and `subtitleASSMode` saved: still read, no longer written.
+    private static let oldKeys: Set<String> = ["showSkipButtons", "autoSkipIntro", "autoSkipRecap", "autoSkipOutro", "overrideASSStyles"]
 
     /// Current synced settings as JSON.
     func exportJSON() -> String? {
@@ -468,7 +348,7 @@ final class AppSettings {
         defer { isApplyingRemote = false }
         // Only values UserDefaults can hold: a null (or anything else another writer put there)
         // made UserDefaults throw and crashed the app.
-        for (key, value) in dict where Self.syncedKeys.contains(key)
+        for (key, value) in dict where (Self.syncedKeys.contains(key) || Self.oldKeys.contains(key))
             && PropertyListSerialization.propertyList(value, isValidFor: .binary) {
             d.set(value, forKey: key)
         }
@@ -484,44 +364,36 @@ final class AppSettings {
         autoPlayNext = value
     }
 
-    /// Re-reads every property from UserDefaults (after importing).
+    /// Re-reads every synced setting from UserDefaults (after importing, or after a reset).
     private func reloadFromDefaults() {
         let fresh = AppSettings()
-        appearance = fresh.appearance; showPosterLabels = fresh.showPosterLabels; showRatingBadges = fresh.showRatingBadges
-        showProgressIndicator = fresh.showProgressIndicator; showUnplayedIndicator = fresh.showUnplayedIndicator
-        showPlayedIndicator = fresh.showPlayedIndicator; showFavoriteIndicator = fresh.showFavoriteIndicator
-        homeShowContinue = fresh.homeShowContinue; homeShowNextUp = fresh.homeShowNextUp; homeMergeNextUp = fresh.homeMergeNextUp
-        homeShowLatest = fresh.homeShowLatest; homeShowPicks = fresh.homeShowPicks; nextUpRewatching = fresh.nextUpRewatching
-        nextUpMaxDays = fresh.nextUpMaxDays; hiddenLatestLibraries = fresh.hiddenLatestLibraries
-        libraryLayout = fresh.libraryLayout; libraryPosterStyle = fresh.libraryPosterStyle; gridColumns = fresh.gridColumns
+        appearance = fresh.appearance; showPosterLabels = fresh.showPosterLabels
+        showRatingBadges = fresh.showRatingBadges; showProgressIndicator = fresh.showProgressIndicator
+        showUnplayedIndicator = fresh.showUnplayedIndicator; showPlayedIndicator = fresh.showPlayedIndicator
+        showFavoriteIndicator = fresh.showFavoriteIndicator; nextUpRewatching = fresh.nextUpRewatching
+        nextUpMaxDays = fresh.nextUpMaxDays; libraryLayout = fresh.libraryLayout
+        libraryPosterStyle = fresh.libraryPosterStyle; gridColumns = fresh.gridColumns
         rememberLayoutPerLibrary = fresh.rememberLayoutPerLibrary; showLetterPicker = fresh.showLetterPicker
         showRandomButton = fresh.showRandomButton; layoutOverrides = fresh.layoutOverrides
-        showMissingEpisodes = fresh.showMissingEpisodes; landscapeEpisodeThumbs = fresh.landscapeEpisodeThumbs
-        hideSpoilers = fresh.hideSpoilers
-        playerEngine = fresh.playerEngine; hardwareDecoding = fresh.hardwareDecoding; resumeOffset = fresh.resumeOffset
-        jumpBackward = fresh.jumpBackward; jumpForward = fresh.jumpForward; defaultSpeed = fresh.defaultSpeed
-        autoPlayNext = fresh.autoPlayNext; nextUpCountdown = fresh.nextUpCountdown; stillWatchingAfter = fresh.stillWatchingAfter
-        autoSkipIntro = fresh.autoSkipIntro; autoSkipRecap = fresh.autoSkipRecap; autoSkipOutro = fresh.autoSkipOutro
-        showSkipButtons = fresh.showSkipButtons; timestampStyle = fresh.timestampStyle
-        segmentActions = fresh.segmentActions; defaultAspect = fresh.defaultAspect
-        onlineSkipDatabase = fresh.onlineSkipDatabase
-        showChaptersOnSlider = fresh.showChaptersOnSlider; trickplayPreviews = fresh.trickplayPreviews
-        startInLandscape = fresh.startInLandscape; pipAutomatically = fresh.pipAutomatically
-        backgroundAudio = fresh.backgroundAudio
-        gestureLeftVertical = fresh.gestureLeftVertical; gestureRightVertical = fresh.gestureRightVertical
-        gestureHorizontal = fresh.gestureHorizontal; doubleTap = fresh.doubleTap; longPress = fresh.longPress
-        pinchToFill = fresh.pinchToFill
-        preferredAudioLanguage = fresh.preferredAudioLanguage; preferredSubtitleLanguage = fresh.preferredSubtitleLanguage
-        subtitlesByDefault = fresh.subtitlesByDefault; preferSignsAndSongs = fresh.preferSignsAndSongs
-        subtitleSize = fresh.subtitleSize; subtitleColor = fresh.subtitleColor; subtitleBackground = fresh.subtitleBackground
-        subtitleBold = fresh.subtitleBold; subtitlePosition = fresh.subtitlePosition
-        overrideASSStyles = fresh.overrideASSStyles; stereoDownmix = fresh.stereoDownmix
+        hideSpoilers = fresh.hideSpoilers; hardwareDecoding = fresh.hardwareDecoding
+        resumeOffset = fresh.resumeOffset; jumpBackward = fresh.jumpBackward; jumpForward = fresh.jumpForward
+        defaultSpeed = fresh.defaultSpeed; autoPlayNext = fresh.autoPlayNext
+        nextUpCountdown = fresh.nextUpCountdown; stillWatchingAfter = fresh.stillWatchingAfter
+        timestampStyle = fresh.timestampStyle; showChaptersOnSlider = fresh.showChaptersOnSlider
+        trickplayPreviews = fresh.trickplayPreviews; startInLandscape = fresh.startInLandscape
+        pipAutomatically = fresh.pipAutomatically; backgroundAudio = fresh.backgroundAudio
+        subtitleSize = fresh.subtitleSize; subtitleColor = fresh.subtitleColor
+        subtitleBackground = fresh.subtitleBackground; subtitleBold = fresh.subtitleBold
+        subtitlePosition = fresh.subtitlePosition; stereoDownmix = fresh.stereoDownmix
+        transcodeFallback = fresh.transcodeFallback; segmentActions = fresh.segmentActions
+        onlineSkipDatabase = fresh.onlineSkipDatabase; defaultAspect = fresh.defaultAspect
         subtitleASSMode = fresh.subtitleASSMode; subtitleOutlineSize = fresh.subtitleOutlineSize
-        transcodeFallback = fresh.transcodeFallback
-        useOnDeviceAI = fresh.useOnDeviceAI; recoSource = fresh.recoSource; includeWatchingAsLiked = fresh.includeWatchingAsLiked
-        learnFromLibrary = fresh.learnFromLibrary; anilistMarkFinished = fresh.anilistMarkFinished
-        anilistClientId = fresh.anilistClientId; anilistHideChinese = fresh.anilistHideChinese
-        anilistIncludeUnreleased = fresh.anilistIncludeUnreleased; anilistTitleLanguage = fresh.anilistTitleLanguage
+        useOnDeviceAI = fresh.useOnDeviceAI; recoSource = fresh.recoSource
+        includeWatchingAsLiked = fresh.includeWatchingAsLiked; learnFromLibrary = fresh.learnFromLibrary
+        anilistMarkFinished = fresh.anilistMarkFinished; anilistClientId = fresh.anilistClientId
+        anilistHideChinese = fresh.anilistHideChinese
+        anilistIncludeUnreleased = fresh.anilistIncludeUnreleased
+        anilistTitleLanguage = fresh.anilistTitleLanguage
     }
 
     func layout(for libraryId: String) -> LibraryLayout {
@@ -536,33 +408,14 @@ final class AppSettings {
     }
 
     func resetPlayer() {
-        for key in ["playerEngine", "hardwareDecoding", "resumeOffset", "jumpBackward", "jumpForward", "defaultSpeed",
-                    "autoPlayNext", "nextUpCountdown", "stillWatchingAfter", "autoSkipIntro", "autoSkipRecap",
-                    "autoSkipOutro", "showSkipButtons", "timestampStyle", "showChaptersOnSlider", "trickplayPreviews",
-                    "startInLandscape", "pipAutomatically", "backgroundAudio", "gestureLeftVertical",
-                    "gestureRightVertical", "gestureHorizontal", "doubleTap", "longPress", "pinchToFill",
-                    "subtitleSize", "subtitleColor", "subtitleBackground", "subtitleBold", "subtitlePosition",
-                    "overrideASSStyles", "stereoDownmix", "segmentActions", "defaultAspect", "subtitleASSMode",
-                    "subtitleOutlineSize", "onlineSkipDatabase"] {
-            d.removeObject(forKey: key)
-        }
-        let fresh = AppSettings()
-        playerEngine = fresh.playerEngine; hardwareDecoding = fresh.hardwareDecoding
-        resumeOffset = fresh.resumeOffset; jumpBackward = fresh.jumpBackward; jumpForward = fresh.jumpForward
-        defaultSpeed = fresh.defaultSpeed; autoPlayNext = fresh.autoPlayNext; nextUpCountdown = fresh.nextUpCountdown
-        stillWatchingAfter = fresh.stillWatchingAfter; autoSkipIntro = fresh.autoSkipIntro
-        autoSkipRecap = fresh.autoSkipRecap; autoSkipOutro = fresh.autoSkipOutro; showSkipButtons = fresh.showSkipButtons
-        timestampStyle = fresh.timestampStyle; showChaptersOnSlider = fresh.showChaptersOnSlider
-        trickplayPreviews = fresh.trickplayPreviews; startInLandscape = fresh.startInLandscape
-        pipAutomatically = fresh.pipAutomatically; backgroundAudio = fresh.backgroundAudio
-        gestureLeftVertical = fresh.gestureLeftVertical; gestureRightVertical = fresh.gestureRightVertical
-        gestureHorizontal = fresh.gestureHorizontal; doubleTap = fresh.doubleTap; longPress = fresh.longPress
-        pinchToFill = fresh.pinchToFill; subtitleSize = fresh.subtitleSize; subtitleColor = fresh.subtitleColor
-        subtitleBackground = fresh.subtitleBackground; subtitleBold = fresh.subtitleBold
-        subtitlePosition = fresh.subtitlePosition; overrideASSStyles = fresh.overrideASSStyles
-        stereoDownmix = fresh.stereoDownmix
-        segmentActions = fresh.segmentActions; defaultAspect = fresh.defaultAspect
-        onlineSkipDatabase = fresh.onlineSkipDatabase
-        subtitleASSMode = fresh.subtitleASSMode; subtitleOutlineSize = fresh.subtitleOutlineSize
+        for key in [
+            "hardwareDecoding", "resumeOffset", "jumpBackward", "jumpForward", "defaultSpeed", "autoPlayNext",
+            "nextUpCountdown", "stillWatchingAfter", "timestampStyle", "showChaptersOnSlider",
+            "trickplayPreviews", "startInLandscape", "pipAutomatically", "backgroundAudio", "subtitleSize",
+            "subtitleColor", "subtitleBackground", "subtitleBold", "subtitlePosition", "stereoDownmix",
+            "segmentActions", "defaultAspect", "subtitleASSMode", "subtitleOutlineSize", "onlineSkipDatabase",
+        ] { d.removeObject(forKey: key) }
+        for key in Self.oldKeys { d.removeObject(forKey: key) }
+        reloadFromDefaults()
     }
 }

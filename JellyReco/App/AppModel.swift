@@ -620,7 +620,7 @@ final class AppModel {
         // AniList picks go on (and off) your AniList Planning list, never into the server's copy.
         if let id = t.anilistId {
             if anilist.isPlanned(id) {
-                await anilist.removeFromPlanning(id)
+                await anilist.removeFromList(id)
             } else if let media = await anilist.media(id: id) {
                 await anilist.planToWatch(media)
             }
@@ -646,7 +646,7 @@ final class AppModel {
 
     func removeFromMyList(_ entry: MyListEntry) async {
         if let id = entry.external?.anilistId {   // off your AniList Planning list
-            await anilist.removeFromPlanning(id)
+            await anilist.removeFromList(id)
             return
         }
         myList.removeAll { $0.id == entry.id }
@@ -685,7 +685,7 @@ final class AppModel {
             if !on {
                 await anilist.undoNotForMe(id)
             } else if let media = await anilist.media(id: id) {
-                anilist.dismiss(media)
+                anilist.turnDown(media)
             }
             return
         }
@@ -759,7 +759,7 @@ final class AppModel {
                 if index > 0 || !toPlan.isEmpty { try? await Task.sleep(nanoseconds: 700_000_000) }
                 do {
                     guard let media = try await anilist.find(t) else { continue }
-                    if anilist.entry(for: media.id) == nil { anilist.dismiss(media) }
+                    if anilist.entry(for: media.id) == nil { anilist.turnDown(media) }
                     externalNotForMe.removeAll { $0.id == t.id }
                     saveExternal(.notforme)
                 } catch {

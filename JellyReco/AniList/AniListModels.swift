@@ -598,6 +598,13 @@ struct NotForMeData: Decodable {
     enum CodingKeys: String, CodingKey { case entry = "SaveMediaListEntry" }
 }
 
+struct EntryStateData: Decodable {
+    struct Custom: Decodable { let name: String; let enabled: Bool }
+    struct State: Decodable { let status: ListStatus?; let hiddenFromStatusLists: Bool?; let customLists: [Custom]? }
+    let state: State?
+    enum CodingKeys: String, CodingKey { case state = "MediaList" }
+}
+
 struct DeleteEntryData: Decodable {
     let result: DeletedResult?
     enum CodingKeys: String, CodingKey { case result = "DeleteMediaListEntry" }

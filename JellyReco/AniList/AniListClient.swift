@@ -42,6 +42,7 @@ final class AniListClient {
                            as type: T.Type,
                            waitOnRateLimit: Bool = true) async throws -> T {
         var attempt = 0
+        let token = self.token   // whose request this is, also when it has to wait and the account changes meanwhile
         while true {
             attempt += 1
             var request = URLRequest(url: Self.endpoint)
@@ -316,6 +317,13 @@ enum Queries {
         id
         mediaId
       }
+    }
+    """
+
+    /// How an entry is on AniList right now, and which of your custom lists it's in.
+    static let entryState = """
+    query ($id: Int) {
+      MediaList(id: $id) { id status hiddenFromStatusLists customLists(asArray: true) }
     }
     """
 
