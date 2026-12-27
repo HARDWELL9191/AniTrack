@@ -1,0 +1,43 @@
+{
+  "buildRecordPath" : "Libmpv.xcframework/build-record.json",
+  "dependencies" : [
+
+  ],
+  "nativeInputFingerprint" : "161547f4a2214b14d5813da9295c406cb2f8ebd9cd20986f73787b95b7bcce97",
+  "products" : [
+    {
+      "archive" : "Libmpv.xcframework.zip",
+      "framework" : "Libmpv",
+      "module" : "Libmpv",
+      "sha256" : "3254516aefc39ac04f294617dd4e356e68069a6740d44aaef9b02677a6a8573d",
+      "slices" : [
+        {
+          "architectures" : [
+            "arm64"
+          ],
+          "id" : "ios",
+          "machOPlatform" : 2,
+          "minimumOS" : "16.0",
+          "platform" : "ios",
+          "sdk" : "iphoneos",
+          "variant" : ""
+        },
+        {
+          "architectures" : [
+            "arm64",
+            "x86_64"
+          ],
+          "id" : "isimulator",
+          "machOPlatform" : 7,
+          "minimumOS" : "16.0",
+          "platform" : "ios",
+          "sdk" : "iphonesimulator",
+          "variant" : "simulator"
+        }
+      ],
+      "target" : "Libmpv-GPL",
+      "url" : "https://github.com/LePips/MPVUI/releases/download/artifacts-161547f4a2214b14d5813da9295c406cb2f8ebd9cd20986f73787b95b7bcce97/Libmpv.xcframework.zip"
+    }
+  ],
+  "releaseID" : "artifacts-161547f4a2214b14d5813da9295c406cb2f8ebd9cd20986f73787b95b7bcce97"
+}
