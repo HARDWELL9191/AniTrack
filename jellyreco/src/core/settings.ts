@@ -2,6 +2,7 @@
 // (audio/subtitle language, subtitle mode, autoplay next episode...) live in the user's Jellyfin
 // configuration and are edited in Settings → Playback, like jellyfin-web.
 
+import { keep } from "./keep.ts";
 import type { SegmentType } from "./types";
 
 export type SegmentAction = "none" | "ask" | "skipOnce" | "skip";
@@ -174,7 +175,7 @@ export interface Settings {
   /** First dropdown: a library id, "all", or "" = the library named "Anime" (else all). */
   forYouLibrary: string;
   /** Shows and movies you're partway through count as liked (the iPhone's "includeWatchingAsLiked"). */
-  includeWatchingAsLiked: boolean; // TMDB rating floor (0 = any)
+  includeWatchingAsLiked: boolean;
   /** What's on the server counts as your kind of thing, also unwatched. null: only for the server's
    *  administrator (who chose what's on it), not for the other people using it. */
   learnFromLibrary: boolean | null;
@@ -407,7 +408,7 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(s: Settings) {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage full or blocked */ }
+  keep(KEY, JSON.stringify(s));
 }
 
 export const BITRATES: { value: number; label: string }[] = [

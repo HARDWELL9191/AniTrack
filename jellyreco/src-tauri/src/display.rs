@@ -170,60 +170,6 @@ pub mod pace {
         });
     }
 
-    /// JELLYRECO_DEBUG_SMOOTH=1: while the page moves, how many of its pictures reach the window a second, how
-    /// evenly, and how long the main thread needs for each. Printed every two seconds.
-    pub fn measure(view: &impl IsA<gtk::Widget>) {
-        use std::time::Instant;
-        if std::env::var_os("JELLYRECO_DEBUG_SMOOTH").is_none() {
-            return;
-        }
-        struct Seen {
-            since: Instant,
-            last: Option<Instant>,
-            gaps: Vec<f64>,
-            work: f64,
-        }
-        let seen = std::rc::Rc::new(std::cell::RefCell::new(Seen { since: Instant::now(), last: None, gaps: vec![], work: 0.0 }));
-        view.connect_draw(move |v, _| {
-            let Some(clock) = v.frame_clock() else { return gtk::glib::Propagation::Proceed };
-            let start = Instant::now();
-            let seen = seen.clone();
-            let (scale, w, h) = (v.scale_factor(), v.allocated_width(), v.allocated_height());
-            // After the whole window has been painted and handed over.
-            let id = std::rc::Rc::new(Cell::new(None));
-            let own = id.clone();
-            id.set(Some(clock.connect_after_paint(move |clock| {
-                if let Some(id) = own.take() {
-                    clock.disconnect(id);
-                }
-                let mut s = seen.borrow_mut();
-                let now = Instant::now();
-                if let Some(last) = s.last.replace(start) {
-                    let gap = (start - last).as_secs_f64() * 1000.0;
-                    if gap < 100.0 {
-                        s.gaps.push(gap);
-                        s.work += (now - start).as_secs_f64() * 1000.0;
-                    }
-                }
-                if s.since.elapsed().as_secs() >= 2 {
-                    if s.gaps.len() > 20 {
-                        s.gaps.sort_by(f64::total_cmp);
-                        let n = s.gaps.len();
-                        let mean = s.gaps.iter().sum::<f64>() / n as f64;
-                        eprintln!(
-                            "[smooth] {:.0} pictures a second (monitor {:.0} Hz), usual gap {:.1} ms, slowest 5 % {:.1} ms, {:.1} ms of work each, {}x{} at {scale}x",
-                            1000.0 / mean, RATE.load(Relaxed) as f64 / 1000.0, s.gaps[n / 2], s.gaps[n * 95 / 100], s.work / n as f64, w * scale, h * scale
-                        );
-                    }
-                    s.gaps.clear();
-                    s.work = 0.0;
-                    s.since = now;
-                }
-            })));
-            gtk::glib::Propagation::Proceed
-        });
-    }
-
     type TexParameter = unsafe extern "C" fn(u32, i32, u32, *mut i32);
 
     /// GTK's way of asking the graphics card about a picture, and what's there while the layer isn't being drawn.

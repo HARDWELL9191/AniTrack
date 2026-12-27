@@ -70,6 +70,10 @@ jobs:
         run: node tools/show_groups_check.ts
       - name: Which sound track and subtitle a video starts with (same cases as the iPhone app)
         run: node tools/track_check.ts
+      - name: My List and settings changed on two devices, without a connection, and with a full storage
+        run: |
+          node tools/storage_check.ts
+          node tools/keep_check.ts
       # Skip intro / recap / credits from the open databases (TheIntroDB, IntroDB) when the server has
       # no media segments: addresses, answers and merging, plus one live lookup in each (reported only).
       - name: Skip databases (TheIntroDB, IntroDB)
@@ -94,6 +98,8 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx vite build --ssr tools/player_check.ts --outDir .check
+          npx vite build --ssr tools/anilist_lists_check.ts --outDir .check --emptyOutDir false
+          node .check/anilist_lists_check.js
           tools/player_check.sh "$RUNNER_TEMP/pc"
       - uses: actions/upload-artifact@v7
         if: always()

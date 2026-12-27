@@ -11,7 +11,7 @@ import { applyShared, loadSettings, mergeServerSettings, saveSettings, type Sett
 import { anilistIdsOf } from "./series";
 import { AccountStorage } from "./storage";
 import { Tmdb } from "./tmdb";
-import { isSpecialEpisode, isSpecialsSeason, type Item, type User } from "./types";
+import { isSpecialEpisode, isSpecialsSeason, type Item, type User, type UserConfiguration } from "./types";
 
 export type Tab = "home" | "forYou" | "search" | "favorites" | "library" | "animeLists" | "movieList" | "showList" | "notForMe" | "settings" | "dashboard";
 
@@ -42,7 +42,13 @@ export class AppModel {
   user: User | null = null;
   server: SavedServer | null = null;
   views: Item[] = [];
+  /** The libraries were asked for (so an empty list means there are none). */
+  viewsLoaded = false;
   didBootstrap = false;
+  /** Something of this account couldn't be read yet: again once the server answers (see `reconnected`). */
+  private incomplete = false;
+  /** Signing in to another server or account, over the one that's open. */
+  addingAccount = false;
   tab: Tab = "home";
   libraryId: string | null = null;
   toasts: Toast[] = [];
@@ -182,11 +188,8 @@ export class AppModel {
         await this.persist();
       } else {
         // Offline: open signed in anyway so the user sees an error per screen, not a login page.
-        this.api = api;
-        this.server = server;
-        this.user = { Id: account.userId, Name: account.name, HasPassword: true, HasConfiguredPassword: true, PrimaryImageTag: account.imageTag };
-        this.claimTmdbKey();
-        this.anilist.syncAccount();
+        this.open(server, api, { Id: account.userId, Name: account.name, HasPassword: true, HasConfiguredPassword: true, PrimaryImageTag: account.imageTag });
+        this.incomplete = true;
         this.errorMessage = `Can't reach ${server.name} right now. ${(e as Error).message}`;
       }
     }
@@ -211,22 +214,26 @@ export class AppModel {
     } catch { /* storage blocked */ }
   }
 
-  private async enter(server: SavedServer, api: Jellyfin, user: User) {
+  /** This account from here on: nothing of another one's stays (lists, libraries, taste). */
+  private open(server: SavedServer, api: Jellyfin, user: User) {
     this.api = api;
     this.user = user;
     this.server = server;
+    this.addingAccount = false;
+    this.incomplete = false;
     this.claimTmdbKey();
-    server.lastUserId = user.Id;
     this.tab = "home";
     this.libraryId = null;
+    this.views = [];
+    this.viewsLoaded = false;
     this.dismissed = new Set();
+    this.watchedCache.clear();
     this.reco.reset();
     this.discovery.reset();
     this.anilist.syncAccount();
     const storage = new AccountStorage(api);
     this.storage = storage;
-    await this.persist();
-    void storage.load().then(() => {
+    storage.onFirstLoad = () => {
       if (this.storage !== storage) return;
       // What's saved for your account wins: this app's settings, then the ones shared with the iPhone.
       const before = JSON.stringify(sharedPart(this.settings));
@@ -242,18 +249,56 @@ export class AppModel {
       this.reco.rebuild();
       this.notify();
       void this.migrateAnimeLists();
-    }).catch((e) => this.fail(e, "Couldn't load My List"));
+    };
+  }
+
+  private async enter(server: SavedServer, api: Jellyfin, user: User) {
+    this.open(server, api, user);
+    this.followAccount(user.Configuration);
+    server.lastUserId = user.Id;
+    await this.persist();
+    void this.storage!.load().catch((e) => { if (this.api !== api) return; this.incomplete = true; this.fail(e, "Couldn't load My List"); });
     void api.reportCapabilities().catch(() => {});
     await this.loadViews();
     this.notify();
   }
 
+  /** The connection to the server is there (again): what couldn't be loaded without it, now. */
+  async reconnected() {
+    const api = this.api, storage = this.storage;
+    if (!api || !storage || !this.incomplete) return;
+    const user = await api.me().catch(() => null);
+    if (!user || this.api !== api) return;
+    this.incomplete = false;
+    this.user = user;
+    this.followAccount(user.Configuration);
+    void api.reportCapabilities().catch(() => {});
+    await Promise.all([storage.load().catch(() => { this.incomplete = true; }), this.loadViews()]);
+    if (this.api === api) this.dataChanged();
+  }
+
+  /** "Play the next episode automatically" is your account's: switched on another device, it's switched
+   *  here too. (Only when it changed there, so this app's own Up next choice stays otherwise.) */
+  followAccount(config?: UserConfiguration | null) {
+    if (typeof config?.EnableNextEpisodeAutoPlay !== "boolean" || !this.server || !this.user) return;
+    const on = config.EnableNextEpisodeAutoPlay, key = `autoplay-seen-${this.server.id}|${this.user.Id}`;
+    let before: string | null = null;
+    try { before = localStorage.getItem(key); localStorage.setItem(key, String(on)); } catch { /* storage blocked */ }
+    if (before === String(on) || (before === null && on) || (this.settings.autoNext !== "off") === on) return;
+    this.updateSettings({ autoNext: on ? "smart" : "off" });
+  }
+
   async loadViews() {
-    if (!this.api) return;
+    const api = this.api;
+    if (!api) return;
     try {
-      const r = await this.api.views();
+      const r = await api.views();
+      if (this.api !== api) return;
       this.views = r.Items;
+      this.viewsLoaded = true;
     } catch (e) {
+      if (this.api !== api) return;
+      this.incomplete = true;
       this.fail(e, "Couldn't load your libraries");
     }
     this.notify();
@@ -296,7 +341,8 @@ export class AppModel {
 
   async switchAccount(server: SavedServer, userId: string) {
     const account = server.accounts.find((a) => a.userId === userId);
-    if (!account) return;
+    if (!account || (this.server === server && this.user?.Id === userId && this.storage?.loaded)) return;
+    await this.player?.close(); // what's playing belongs to the account you leave
     await this.resume(server, account);
     this.notify();
   }
@@ -304,6 +350,7 @@ export class AppModel {
   async signOut(expired = false) {
     const api = this.api;
     const server = this.server;
+    await this.player?.shutdown(); // while the server still takes where you stopped
     if (api && !expired) await api.logout().catch(() => {});
     if (server && this.user) server.accounts = server.accounts.filter((a) => a.userId !== this.user!.Id);
     this.api = null;
@@ -314,21 +361,27 @@ export class AppModel {
     this.reco.reset();
     this.discovery.reset();
     this.anilist.syncAccount();
-    await this.player?.shutdown();
     await this.persist();
     this.notify();
   }
 
+  /** Removes a server from this computer; its sign-ins end on the server too. */
   async forgetServer(id: string) {
+    const server = this.servers.find((s) => s.id === id);
     this.servers = this.servers.filter((s) => s.id !== id);
+    this.anilistTokens = Object.fromEntries(Object.entries(this.anilistTokens).filter(([k]) => !k.startsWith(`${id}|`)));
     await this.persist();
     this.notify();
+    for (const a of server?.accounts ?? []) void new Jellyfin(server!.url, this.deviceId, this.deviceName, a.token, a.userId).logout().catch(() => {});
   }
 
   async refreshUser() {
-    if (!this.api) return;
+    const api = this.api;
+    if (!api) return;
     try {
-      this.user = await this.api.me();
+      const user = await api.me();
+      if (this.api !== api) return;
+      this.user = user;
       this.notify();
     } catch (e) {
       this.fail(e);

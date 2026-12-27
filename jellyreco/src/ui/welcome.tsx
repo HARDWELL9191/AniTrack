@@ -2,7 +2,7 @@
 // Saved servers and accounts are listed first, so switching is one click.
 
 import { useEffect, useRef, useState } from "react";
-import type { Jellyfin } from "../core/api";
+import { ApiError, type Jellyfin } from "../core/api";
 import type { SavedServer } from "../core/model";
 import type { User } from "../core/types";
 import darkIcon from "../assets/app-icon-dark.png";
@@ -65,6 +65,7 @@ export function WelcomePage() {
         )}
         {step.kind === "quick" && <Quick step={step} setError={setError} back={() => void openServer(step.api.server)} />}
         {error && <p className="footnote error">{error}</p>}
+        {model.signedIn && <button className="text-button" onClick={() => { model.addingAccount = false; model.notify(); }}>Cancel</button>}
       </div>
     </div>
   );
@@ -164,21 +165,27 @@ function Password({ step, setError, onQuick, back }: { step: Extract<Step, { kin
 
 function Quick({ step, setError, back }: { step: Extract<Step, { kind: "quick" }>; setError: (e: string | null) => void; back: () => void }) {
   const model = useModel();
-  const done = useRef(false);
+  const busy = useRef(false);
   useEffect(() => {
     const t = setInterval(async () => {
-      if (done.current) return;
+      if (busy.current) return;
+      busy.current = true;
       try {
         const s = await step.api.quickConnectState(step.secret);
         if (s.Authenticated) {
-          done.current = true;
           const r = await step.api.quickConnectAuthenticate(step.secret);
-          if (r.AccessToken && r.User) await model.signedInWith(step.api, step.server, r.AccessToken, r.User);
+          if (!r.AccessToken || !r.User) throw new Error("The server didn't sign you in.");
+          clearInterval(t);
+          await model.signedInWith(step.api, step.server, r.AccessToken, r.User);
         }
+        setError(null);
       } catch (e) {
-        done.current = true;
-        setError((e as Error).message);
-      }
+        // The code ran out or was turned down: that's it. The network failing for a moment: keep asking.
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+          clearInterval(t);
+          setError(e.status === 404 ? "This code has expired. Go back and try again." : e.message);
+        } else setError((e as Error).message);
+      } finally { busy.current = false; }
     }, 3000);
     return () => clearInterval(t);
   }, [step, model, setError]);

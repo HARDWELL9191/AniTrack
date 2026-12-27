@@ -67,7 +67,8 @@ const TYPE_LABELS: Record<string, string> = {
   Audio: "Songs", BoxSet: "Collections", Book: "Books", AudioBook: "Audiobooks", Person: "People", Video: "Videos", Photo: "Photos", PhotoAlbum: "Photo albums", Trailer: "Trailers",
 };
 
-export function LibraryOptionsEditor({ contentType, isNew, value, onChange }: { contentType: string | null | undefined; isNew: boolean; value: LibraryOptions; onChange: (v: LibraryOptions) => void }) {
+/** `onFilled`: the options as they are before you change anything (with the lists the server leaves out). */
+export function LibraryOptionsEditor({ contentType, isNew, value, onChange, onFilled }: { contentType: string | null | undefined; isNew: boolean; value: LibraryOptions; onChange: (v: LibraryOptions) => void; onFilled?: (v: LibraryOptions) => void }) {
   const model = useModel();
   const api = model.api!;
   const type = contentType && contentType !== "mixed" ? contentType : "";
@@ -105,6 +106,7 @@ export function LibraryOptionsEditor({ contentType, isNew, value, onChange }: { 
       if (i >= 0) types[i] = cur; else types.push(cur);
     }
     o.TypeOptions = types;
+    onFilled?.(o);
     if (JSON.stringify(o) !== JSON.stringify(value)) onChange(o);
   }, [avail]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -134,7 +136,7 @@ export function LibraryOptionsEditor({ contentType, isNew, value, onChange }: { 
         {isMusic && <Check label="Audio normalization (LUFS scan)" detail="Analyses loudness so tracks play at a similar volume" value={bool("EnableLUFSScan")} onChange={(v) => set({ EnableLUFSScan: v })} />}
         {isTv && <Check label="Automatically merge series spread across multiple folders" value={bool("EnableAutomaticSeriesGrouping")} onChange={(v) => set({ EnableAutomaticSeriesGrouping: v })} />}
         {(type === "movies" || !type) && <Check label="Automatically add to collection" detail="Movies of the same collection (from TMDB) are grouped" value={bool("AutomaticallyAddToCollection")} onChange={(v) => set({ AutomaticallyAddToCollection: v })} />}
-        {isTv && <Field label="Season zero display name"><input value={str("SeasonZeroDisplayName") || "Specials"} onChange={(e) => set({ SeasonZeroDisplayName: e.target.value })} /></Field>}
+        {isTv && <Field label="Season zero display name"><input value={typeof value.SeasonZeroDisplayName === "string" ? value.SeasonZeroDisplayName : "Specials"} onChange={(e) => set({ SeasonZeroDisplayName: e.target.value })} onBlur={(e) => { if (!e.target.value.trim()) set({ SeasonZeroDisplayName: "Specials" }); }} /></Field>}
       </OptionGroup>
 
       <OptionGroup title="Metadata">

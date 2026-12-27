@@ -103,9 +103,8 @@ export interface PlayerState {
 
 const OBSERVED = [
   "pause", "time-pos", "duration", "paused-for-cache", "cache-buffering-state", "demuxer-cache-time", "volume", "mute", "speed",
-  "track-list", "aid", "sid", "secondary-sid", "sub-delay", "audio-delay", "eof-reached", "hwdec-current", "current-tracks/video/codec",
-  "video-params", "idle-active", "seeking", "sub-scale", "sub-pos", "video-aspect-override", "panscan", "video-zoom",
-  "display-fps", "container-fps",
+  "track-list", "aid", "sid", "secondary-sid", "sub-delay", "audio-delay", "hwdec-current", "current-tracks/video/codec",
+  "sub-scale", "sub-pos", "video-aspect-override", "video-zoom", "display-fps", "container-fps",
 ];
 
 /** Does this video judder on this display without smooth motion? Each frame is held for a whole
@@ -138,7 +137,7 @@ const initial = (settings: Settings): PlayerState => ({
 });
 
 export interface PlayOptions {
-  /** Continue where you left off (asks first if the setting says so). */
+  /** Continue where you left off (unless Settings say to start over). */
   resume?: boolean;
   startSeconds?: number;
   mediaSourceId?: string;
@@ -171,20 +170,25 @@ export class PlayerController {
   private seriesCache = new Map<string, { series: Item; animeLibrary: boolean }>();   // by series (or movie) ID
   private reportedStart = false;
   private loadToken = 0;
+  /** Counts what was asked to play: only the newest may report that it failed. */
+  private asked = 0;
+  /** What the current title was opened with, for Try again. */
+  private openedWith: PlayOptions = {};
   private pendingStart: { audio?: number; sub?: number } = {};
   /** The quality picked in the player, for this session (null: what Settings say; 0: original). */
   private chosenBitrate: number | null = null;
   /** The account's settings on the server (languages, subtitle mode), read again for every video. */
   private account: UserConfiguration | null = null;
   private upNextDismissed = false;
-  /** Set by the UI: shows "Resume from …?" and resolves true to resume. */
-  onClose: (() => void) | null = null;
+
   /** SyncPlay: while in a group, play/pause/seek go through the server. */
   sync: { pause(): Promise<unknown>; unpause(): Promise<unknown>; seek(s: number): Promise<unknown>; buffering(): void; ready(): void } | null = null;
   onDataChanged: (() => void) | null = null;
   /** The server knows how far this was watched. */
   onWatched: ((item: Item) => void) | null = null;
   onError: ((msg: string) => void) | null = null;
+  /** Your account's settings, as the server has them now. */
+  onAccount: ((config: UserConfiguration) => void) | null = null;
   /** A video is playing (keep the screen on) or not (paused, stopped, music). */
   onKeepAwake: ((on: boolean) => void) | null = null;
   private awake = false;
@@ -338,14 +342,18 @@ export class PlayerController {
     await this.start(items, startIndex, {});
   }
 
-  /** Adds to the end of the queue (or plays, if nothing is playing). */
-  async enqueue(item: Item, next = false) {
-    const { queue } = await this.resolveQueue(item);
-    if (!this.state.active) return this.start(queue, 0, {});
+  /** Adds to the queue, right after what's playing or at its end (or plays, if nothing is playing).
+   *  An episode is just that episode, not its show. */
+  async enqueue(items: Item[], next = false) {
+    const parts = await Promise.all(items.map((i) => (i.Type === "Episode" ? { queue: [i], index: 0 } : this.resolveQueue(i))));
+    const queue = parts.flatMap((x) => x.queue);
+    if (!queue.length) throw new Error("There's nothing to play here.");
+    if (!this.state.active) return this.start(queue, parts[0].index, {});
     const q = [...this.state.queue];
     if (next) q.splice(this.state.index + 1, 0, ...queue);
     else q.push(...queue);
     this.patch({ queue: q });
+    await this.findUpNext();
   }
 
   // MARK: Starting
@@ -354,11 +362,13 @@ export class PlayerController {
     if (this.started) return;
     const s = this.getSettings();
     await this.engine.start(mpvOptions(s), OBSERVED);
+    this.unsub?.(); // mpv had shut down by itself: not a second time
     this.unsub = this.engine.onEvent((e) => this.onEngine(e));
     this.started = true;
   }
 
   private async start(queue: Item[], index: number, opts: PlayOptions) {
+    const asked = ++this.asked;
     const prev = this.state;
     const hadTheme = !!this.theme;
     this.theme = null;
@@ -378,21 +388,39 @@ export class PlayerController {
         await this.engine.command(["stop"]).catch(() => {});
         await this.engine.set("panscan", "0").catch(() => {});
       }
-      await this.engine.setVisible(true);
       const intros = await this.introsFor(queue[index], opts);
       if (intros.length) {
         // They play first; the title itself then starts with what was chosen for it (audio, version…).
         this.afterIntros = { id: queue[index].Id, opts };
         this.patch({ queue: [...queue.slice(0, index), ...intros, ...queue.slice(index)] });
         // An intro that can't be opened doesn't hold up the title.
-        await this.load(index, {}).catch(() => this.load(index + intros.length, { startSeconds: 0 }));
-      } else await this.load(index, opts);
+        await this.open(index, {}).catch(() => (asked === this.asked ? this.open(index + intros.length, { startSeconds: 0 }) : undefined));
+      } else await this.open(index, opts);
     } catch (e) {
-      this.fail(e);
+      await this.couldNotOpen(e, asked);
     }
   }
 
+  /** Opens a title of the queue; if that fails, the player says why and offers Try again. */
   private async load(index: number, opts: PlayOptions = {}): Promise<void> {
+    const asked = ++this.asked;
+    try { await this.open(index, opts); } catch (e) { await this.couldNotOpen(e, asked); }
+  }
+
+  private async couldNotOpen(e: unknown, asked: number) {
+    // Something else was started (or the player closed) meanwhile: that failure is no longer news.
+    if (asked !== this.asked || !this.state.active) return;
+    this.fail(e);
+    await this.engine.command(["stop"]).catch(() => {}); // the video before it doesn't play on underneath
+  }
+
+  /** Try again after a failure: the same title, version and tracks, from where it was. */
+  async retry() {
+    const st = this.state;
+    await this.load(st.index, { ...this.openedWith, byHand: false, ...(st.position > 1 ? { startSeconds: st.position } : {}) });
+  }
+
+  private async open(index: number, opts: PlayOptions = {}): Promise<void> {
     const token = ++this.loadToken;
     // A local file needs no server (it plays even before signing in).
     const api = this.getApi();
@@ -400,6 +428,7 @@ export class PlayerController {
     const base = this.state.queue[index];
     if (!base) return;
     if (this.afterIntros?.id === base.Id) { opts = { ...this.afterIntros.opts, ...opts, queue: undefined }; this.afterIntros = null; }
+    this.openedWith = { ...opts, queue: undefined };
     if (base.Type === "Episode") this.watchedInARow.add(base.Id);
     this.clearUpNext();
     // The previous episode's "next" (often this very episode) must not carry over: on the last
@@ -452,7 +481,7 @@ export class PlayerController {
     early?.catch(() => {});
     const [item, account] = await Promise.all([api.itemFull(base.Id).catch(() => base), api.me().catch(() => null)]);
     if (token !== this.loadToken) return;
-    if (account?.Configuration) this.account = account.Configuration;
+    if (account?.Configuration) { this.account = account.Configuration; this.onAccount?.(this.account); }
     const isAudio = item.MediaType === "Audio" || item.Type === "Audio" || item.Type === "AudioBook";
 
     // Where to start.
@@ -460,7 +489,6 @@ export class PlayerController {
     const saved = ticksToSeconds(item.UserData?.PlaybackPositionTicks);
     // Where you left off, without asking (as on the iPhone); "Start over" in Settings plays from the start.
     if (opts.startSeconds === undefined && opts.resume && saved > 5 && s.resumeBehavior !== "start") start = saved;
-    if (token !== this.loadToken) return;
 
     // Direct play first (the file as stored, decoded by mpv). Remuxing (direct stream) and then
     // transcoding are fallbacks only, for when the server can't hand over the file as is, or when a
@@ -497,7 +525,7 @@ export class PlayerController {
       // chose last (or set in Settings) have to be asked for.
       const want = this.wantedTracks(source.MediaStreams ?? [], { audio: source.DefaultAudioStreamIndex ?? undefined, sub: opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? undefined }, opts, item);
       if (want.audio !== undefined && (want.audio !== source.DefaultAudioStreamIndex || (want.sub ?? -1) !== (opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? -1)))
-        return this.load(index, { ...opts, byHand: false, startSeconds: start, audioIndex: want.audio, subtitleIndex: want.sub ?? -1 });
+        return this.open(index, { ...opts, byHand: false, startSeconds: start, audioIndex: want.audio, subtitleIndex: want.sub ?? -1 });
     }
     this.chosenTracks = { audioIndex: opts.audioIndex, subtitleIndex: opts.subtitleIndex };
     this.pendingStart = { audio: opts.audioIndex ?? source.DefaultAudioStreamIndex ?? undefined, sub: opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? undefined };
@@ -511,14 +539,18 @@ export class PlayerController {
     // begins at the start position by itself.
     const cut = method === "Transcode" && (source.TranscodingSubProtocol ?? "").toLowerCase() !== "hls" && !/\.m3u8/i.test(source.TranscodingUrl ?? "");
     const startAt = cut ? 0 : start;
+    const gain = isAudio ? await this.musicGain(api, item) : 0;
+    if (token !== this.loadToken) return;
     await this.engine.set("start", startAt > 0 ? String(startAt) : "none");
     const headers = source.RequiredHttpHeaders ? Object.entries(source.RequiredHttpHeaders).map(([k, v]) => `${k}: ${v}`) : [];
     await this.engine.set("http-header-fields", headers.join(","));
     await this.engine.set("force-media-title", mediaTitle(item));
-    await this.engine.set("volume-gain", String(isAudio ? await this.musicGain(api, item) : 0)).catch(() => {});
+    await this.engine.set("volume-gain", String(gain)).catch(() => {});
+    if (token !== this.loadToken) return;
     await this.presetTracks(source, method, isAudio, opts);
     // mpv keeps "paused" from the last video: a new one always starts playing.
     await this.engine.set("pause", "no");
+    if (token !== this.loadToken) return; // closed, or something else chosen, meanwhile
     this.firstPicture = new Promise((r) => { this.pictureShown = r; });
     await this.engine.command(["loadfile", url, "replace"]);
     this.transcodeOffset = cut ? start : 0;
@@ -641,7 +673,6 @@ export class PlayerController {
       case "aid":
       case "sid": this.rebuildTrackOptions(); break;
       case "secondary-sid": this.patch({ secondarySid: value && value !== "no" ? Number(value) : null }); break;
-      case "eof-reached": break;
       default: break;
     }
   }
@@ -743,7 +774,7 @@ export class PlayerController {
     }
     if (noSound) reason = "eof";
     if (reason !== "eof") return; // replaced by another file or stopped by us
-    await this.reportStop();
+    void this.reportStop(); // reads what it reports right away; the next one needn't wait for the server
     if (st.repeat === "one") return this.load(st.index, { startSeconds: 0 });
     const s = this.getSettings();
     const isEpisode = st.item?.Type === "Episode";
@@ -830,7 +861,8 @@ export class PlayerController {
     const end = ticksToSeconds(seg.EndTicks);
     this.skippedSegments.add(seg.Id);
     // Credits running to the end: go straight to the next episode.
-    if (seg.Type === "Outro" && this.state.duration - end <= 5 && this.state.upNext) {
+    // (Skipped by themselves with autoplay off: only to the end of this one.)
+    if (seg.Type === "Outro" && this.state.duration - end <= 5 && this.state.upNext && !(auto && this.getSettings().autoNext === "off")) {
       if (auto && this.askStillWatching(this.state.upNext, () => this.next())) { await this.engine.set("pause", "yes"); return; }
       return this.next();
     }
@@ -849,6 +881,8 @@ export class PlayerController {
         const r = await this.api.episodes(item.SeriesId, { adjacentTo: item.Id, limit: 3 });
         // A late answer for an episode that's no longer playing is dropped.
         if (token !== this.loadToken || this.state.item?.Id !== item.Id) return;
+        // Something was put after it meanwhile (Play next, shuffle): that's next.
+        if (this.state.queue[this.state.index + 1]) return;
         const i = r.Items.findIndex((e) => e.Id === item.Id);
         const after = i >= 0 ? r.Items[i + 1] : undefined;
         if (after && after.Id !== item.Id && after.LocationType !== "Virtual") {
@@ -988,7 +1022,6 @@ export class PlayerController {
 
   private progressBody(extra: Record<string, unknown> = {}) {
     const st = this.state;
-    const api = this.getApi();
     return {
       ItemId: st.item?.Id,
       MediaSourceId: st.mediaSource?.Id,
@@ -1006,8 +1039,6 @@ export class PlayerController {
       RepeatMode: st.repeat === "one" ? "RepeatOne" : st.repeat === "all" ? "RepeatAll" : "RepeatNone",
       PlaybackOrder: st.shuffle ? "Shuffle" : "Default",
       NowPlayingQueue: st.queue.slice(0, 100).map((q) => ({ Id: q.Id, PlaylistItemId: q.PlaylistItemId ?? q.Id })),
-      SessionId: undefined,
-      ...(api ? {} : {}),
       ...extra,
     };
   }
@@ -1078,7 +1109,8 @@ export class PlayerController {
   }
 
   async seekBy(delta: number) {
-    if (this.state.playMethod === "Transcode") return this.seek(this.state.position + delta);
+    // (Watching together: the whole group moves, like with the timeline.)
+    if (this.sync || this.state.playMethod === "Transcode") return this.seek(this.state.position + delta);
     await this.engine.command(["seek", String(delta), "relative+exact"]);
   }
 
@@ -1106,6 +1138,7 @@ export class PlayerController {
       const rest = shuffled(st.queue.filter((_, i) => i !== st.index));
       this.patch({ shuffle: true, queue: [st.queue[st.index], ...rest], index: 0 });
     } else this.patch({ shuffle: false });
+    void this.findUpNext();
   }
   setAbLoop() {
     const [a, b] = this.state.abLoop;
@@ -1141,10 +1174,11 @@ export class PlayerController {
     await this.load(st.index - 1, { startSeconds: 0 });
   }
 
+  /** Another title of the queue, from where you left it. */
   async jumpTo(index: number) {
     if (index < 0 || index >= this.state.queue.length) return;
     void this.reportStop();
-    await this.load(index, { startSeconds: 0 });
+    await this.load(index, { resume: true });
   }
 
   /** Plays another version (e.g. 4K vs 1080p) from the same spot. */
@@ -1368,11 +1402,10 @@ export class PlayerController {
     if (!st.active) return;
     this.clearUpNext();
     this.loadToken++;
+    this.asked++;
     await this.reportStop();
     await this.engine.command(["stop"]).catch(() => {});
-    await this.engine.setVisible(false).catch(() => {});
     this.patch({ ...initial(this.getSettings()), active: false, repeat: st.repeat, volume: st.volume, muted: st.muted });
-    this.onClose?.();
     this.onDataChanged?.();
   }
 

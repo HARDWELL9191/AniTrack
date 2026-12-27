@@ -1,0 +1,95 @@
+// "Not for me", Planning and removing from it, against a pretend AniList that keeps a list like the real
+// one: a show's watched seasons and scores are never touched by taking what's planned off the list.
+// npx vite build --ssr tools/anilist_lists_check.ts --outDir <dir> && node <dir>/anilist_lists_check.js
+import { type Media, setAniListFetch } from "../src/core/anilist";
+import { Queries } from "../src/core/anilistQueries";
+import { type AniListHost, AniListService } from "../src/core/anilistService";
+import { setSeriesFetch } from "../src/core/series";
+
+const kept = new Map<string, string>();
+(globalThis as any).localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), key: (i: number) => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
+// The app waits about two seconds between two writes; here it needn't.
+const wait = setTimeout;
+(globalThis as any).setTimeout = (f: () => void, ms?: number) => wait(f, Math.min(ms ?? 0, 15));
+const pause = (ms: number) => new Promise((r) => wait(r, ms));
+
+let failed = 0;
+const check = (ok: boolean, what: string) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) { failed++; console.log(`::error::list check: ${what}`); } };
+
+const season = (id: number, title: string, prequel?: number, sequel?: number): Media => ({
+  id, title: { romaji: title, english: title, native: title }, format: "TV", episodes: 12, status: "FINISHED", type: "ANIME", genres: [], tags: [], synonyms: [],
+  relations: { edges: [...(prequel ? [{ relationType: "PREQUEL", node: { id: prequel, type: "ANIME", format: "TV", episodes: 12 } }] : []), ...(sequel ? [{ relationType: "SEQUEL", node: { id: sequel, type: "ANIME", format: "TV", episodes: 12 } }] : [])] },
+} as unknown as Media);
+const media = new Map([season(1, "Quiet Harbor", undefined, 2), season(2, "Quiet Harbor Season 2", 1, 3), season(3, "Quiet Harbor Season 3", 2), season(10, "Paper Lanterns"), season(11, "Glass Orchard")].map((m) => [m.id, m]));
+
+interface Row { id: number; mediaId: number; status: string; score: number; progress: number; notForMe: boolean }
+let rows: Row[] = [];
+let lists = ["Mine"], down = false, slow = 0, nextId = 100;
+const put = (mediaId: number, status: string, score = 0, progress = 0) => rows.push({ id: nextId++, mediaId, status, score, progress, notForMe: false });
+const answer = (query: string, v: any): any => {
+  const entry = (r: Row) => ({ id: r.id, mediaId: r.mediaId, status: r.status, score: r.score, progress: r.progress, updatedAt: 1, createdAt: 1, media: media.get(r.mediaId) });
+  if (query === Queries.viewer) return { Viewer: { id: 7, name: "tester" } };
+  if (query === Queries.listCollection) return { MediaListCollection: { lists: [{ name: "All", isCustomList: false, entries: rows.filter((r) => !r.notForMe).map(entry) }, { name: "Not for me", isCustomList: true, entries: rows.filter((r) => r.notForMe).map(entry) }] } };
+  if (query === Queries.mediaByIds) return { Page: { media: v.ids.map((i: number) => media.get(i)).filter(Boolean) } };
+  if (query === Queries.listOptions) return { Viewer: { mediaListOptions: { animeList: { customLists: lists } } } };
+  if (query === Queries.updateCustomLists) { lists = v.lists; return { UpdateUser: { mediaListOptions: { animeList: { customLists: lists } } } }; }
+  if (query === Queries.deleteEntry) { rows = rows.filter((r) => r.id !== v.id); return { DeleteMediaListEntry: { deleted: true } }; }
+  if (query === Queries.saveNotForMe || query === Queries.saveEntry) {
+    let r = rows.find((x) => x.mediaId === v.mediaId);
+    if (!r) { put(v.mediaId, "PLANNING"); r = rows[rows.length - 1]; }
+    if (query === Queries.saveNotForMe) { r.status = "PLANNING"; r.notForMe = true; }
+    else { r.status = v.status; if (v.customLists) r.notForMe = false; if (v.progress != null) r.progress = v.progress; if (v.scoreRaw != null) r.score = v.scoreRaw; }
+    return { SaveMediaListEntry: entry(r) };
+  }
+  return { Page: { media: [] } };
+};
+setSeriesFetch(async () => { throw new Error("offline"); });
+setAniListFetch(async (_, init) => {
+  const { query, variables } = JSON.parse(String(init?.body));
+  if (slow) await pause(slow);
+  if (down) throw new Error("offline");
+  return new Response(JSON.stringify({ data: answer(query, variables) }), { status: 200 });
+});
+
+const notes: string[] = [];
+const host: AniListHost = {
+  notify() {}, toast: (t) => void notes.push(t), accountKey: () => "s|u", token: () => "token", saveToken: async () => {},
+  settings: () => ({ hideChinese: false, includeUnreleased: true, titleLanguage: "english", useAI: false }), owned: () => [], ensureLibrary: async () => {}, taste: () => [], listRefreshed() {},
+};
+const open = async () => { const s = new AniListService(host); s.syncAccount(); await s.loadAccount(); await pause(150); return s; };
+const status = () => rows.map((r) => `${r.mediaId}:${r.notForMe ? "NOT" : r.status}${r.score ? `/${r.score}` : ""}`).sort().join(" ");
+const m = (id: number) => media.get(id)!;
+
+put(1, "COMPLETED", 90, 12); put(2, "PLANNING"); put(3, "PLANNING");
+let s = await open();
+check(await s.removeFromPlanning(2), "removing a planned season says it worked"); await pause(400);
+check(status() === "1:COMPLETED/90", `the watched season and its score stay, the other planned ones go (${status()})`);
+
+check(await s.planToWatch(m(10)), "Plan to watch"); await pause(200);
+check(status() === "10:PLANNING 1:COMPLETED/90", `it's on Planning (${status()})`);
+check(await s.turnDown(m(10)), "Not for me on something you planned"); await pause(400);
+check(status() === "10:NOT 1:COMPLETED/90" && !s.entry(10) && s.notForMeTitles.some((x) => x.id === 10), `it moves from Planning to Not for me (${status()})`);
+await s.refreshList(); await pause(150);
+check(!s.entry(10) && s.notForMeTitles.length === 1 && status() === "10:NOT 1:COMPLETED/90", "and stays there after a refresh");
+
+notes.length = 0;
+check(!(await s.turnDown(m(1))) && notes.length === 1 && status().includes("1:COMPLETED/90"), `Not for me on something you watched: it keeps its place, and that's said (${notes[0]})`);
+
+down = true;
+check(await s.turnDown(m(11)), "Not for me without a connection"); await pause(200);
+check(!status().includes("11:"), "AniList doesn't have it yet");
+s = await open();
+check(s.notForMeTitles.some((x) => x.id === 11), "it's remembered after a restart");
+down = false; await s.reloadAll(); await pause(400);
+check(status().includes("11:NOT"), `and goes up once AniList answers (${status()})`);
+
+await s.undoNotForMe(11); await pause(200);
+check(!status().includes("11:"), "undone: gone from AniList too");
+slow = 40;
+void s.turnDown(m(11)); await pause(60); await s.undoNotForMe(11); slow = 0; await pause(500);
+check(!status().includes("11:") && !s.notForMeTitles.some((x) => x.id === 11), `undone while it was going up: gone as well (${status()})`);
+
+down = true; notes.length = 0; put(11, "PLANNING"); down = false; await s.refreshList(); down = true;
+check(!(await s.removeFromPlanning(11)) && !!s.entry(11) && notes.length === 1, "removing without a connection: says so, and it's still on the list");
+console.log(failed ? `\n${failed} FAILED` : "\nall fine");
+process.exit(failed ? 1 : 0);

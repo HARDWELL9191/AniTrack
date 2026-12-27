@@ -1,12 +1,12 @@
 // Sheets (dialogs) that can open from anywhere: media info, metadata/image editors, identify,
 // subtitle search, refresh, playlists and collections, Quick Connect, SyncPlay, remote control,
-// "why would I like this", confirm/prompt, and the resume question.
+// "why would I like this", and confirm/prompt.
 
 import { useEffect, useState } from "react";
 import { Select } from "./select";
 import { LIST_FIELDS } from "../core/api";
 import { getSocket } from "../core/socket";
-import type { Item, ItemsResult, MediaStream, RemoteImage, RemoteSearchResult, RemoteSubtitle, SessionInfo, SyncPlayGroup } from "../core/types";
+import type { Item, MediaStream, RemoteImage, RemoteSearchResult, RemoteSubtitle, SessionInfo, SyncPlayGroup } from "../core/types";
 import { bitrate, bytes, dateOnly, languageName, streamLabel } from "./fmt";
 import { cardImage, Cover, Dropdown, Empty, Field, MatchBubble, Modal, Segmented, Spinner, Toggle, useAction, useLoad } from "./components";
 import { type Media, displayTitle, coverURL } from "../core/anilist";
@@ -43,7 +43,6 @@ function SheetView({ sheet }: { sheet: Sheet }) {
     case "syncPlay": return <SyncPlay close={close} />;
     case "remoteControl": return <RemoteControl close={close} />;
     case "why": return <Modal title="Why would I like this?" onClose={close} width={520}><div className="why-text"><Icon name="sparkles" size={18} /><WhyText because={sheet.because} highlights={sheet.highlights} name={sheet.item.Name ?? "This"} /></div></Modal>;
-    case "versions": return <Modal title="Choose a version" onClose={close} width={460}><div className="rows">{(sheet.item.MediaSources ?? []).map((m) => <button key={m.Id} className="row" onClick={() => { close(); sheet.onPick(m.Id!); }}><Icon name="film" size={18} /><div className="row-text"><div className="row-title">{m.Name}</div><div className="row-sub">{m.Container} · {bytes(m.Size)} · {bitrate(m.Bitrate)}</div></div></button>)}</div></Modal>;
     case "confirm": return <Confirm sheet={sheet} close={close} />;
     case "prompt": return <Prompt sheet={sheet} close={close} />;
     case "editPlaylist": return <EditPlaylist item={sheet.item} close={close} />;
@@ -53,7 +52,6 @@ function SheetView({ sheet }: { sheet: Sheet }) {
     case "tmdb": return <TmdbSheet key={titleId(sheet.item)} item={sheet.item} close={close} />;
     case "anilistRate": return <AniListRate key={sheet.media.id} media={sheet.media} finished={sheet.finished} close={close} />;
     case "rateFinished": return <RateFinished close={close} />;
-    case "share": return null;
   }
 }
 
@@ -277,8 +275,6 @@ function Kv({ k, v, wide }: { k: string; v?: string | null; wide?: boolean }) {
   if (!v) return null;
   return <div className={`kv-item ${wide ? "wide" : ""}`}><span>{k}</span><strong>{v}</strong></div>;
 }
-
-// MARK: Metadata editor
 
 // MARK: Images
 
@@ -635,4 +631,3 @@ function RemoteControl({ close }: { close: () => void }) {
   );
 }
 
-export type { ItemsResult };

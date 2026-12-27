@@ -678,7 +678,6 @@ fn trace(step: &str) {
     }
 }
 
-/// Whether this is an Intel processor (the only ones with an Intel NPU).
 /// Intel AMX (matrix tiles) present and switched on by the OS (Sapphire Rapids and later Xeons).
 fn amx_enabled() -> bool {
     #[cfg(target_arch = "x86_64")]
@@ -705,6 +704,7 @@ fn amx_enabled() -> bool {
     }
 }
 
+/// Whether this is an Intel processor (the only ones with an Intel NPU).
 fn intel_cpu() -> bool {
     #[cfg(target_arch = "x86_64")]
     {

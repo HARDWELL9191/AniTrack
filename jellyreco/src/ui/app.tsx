@@ -1,7 +1,7 @@
 // App shell: sidebar (Home, For You, Search, Favorites, your libraries, Settings, Dashboard), a page
 // stack per tab, sheets, the right-click menu, toasts, and the player on top of everything.
 
-import { Component, type ReactNode, useEffect, useRef, useState } from "react";
+import { Component, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Tab } from "../core/model";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import darkIcon from "../assets/app-icon-dark.png";
@@ -12,7 +12,7 @@ import { FavoritesPage } from "./favorites";
 import { ForYouPage } from "./foryou";
 import { HomePage } from "./home";
 import { Icon } from "./icons";
-import { BrowsePage, GenrePage, LibraryPage, LiveGuidePage, PersonPage, StudioPage } from "./library";
+import { BrowsePage, GenrePage, LibraryPage, PersonPage, StudioPage } from "./library";
 import { ItemMenu } from "./menu";
 import { MiniPlayer, PlayerOverlay, usePlayerOpen } from "./player";
 import { SearchPage } from "./search";
@@ -22,6 +22,11 @@ import { PageShown, type Route, ui, useModel, useUI } from "./state";
 import { WelcomePage } from "./welcome";
 import { AnimeListsPage, listCounts, NotForMePage, TitleListPage } from "./lists";
 import { Cover, Modal, Spinner } from "./components";
+
+// A page redraws by itself when what it shows changes, not each time the window around it does: one that's
+// kept but not shown then costs nothing (see useModel).
+const Home = memo(HomePage), ForYou = memo(ForYouPage), Search = memo(SearchPage), Favorites = memo(FavoritesPage), Library = memo(LibraryPage);
+const AnimeLists = memo(AnimeListsPage), TitleList = memo(TitleListPage), NotForMe = memo(NotForMePage), Settings = memo(SettingsPage), Dashboard = memo(DashboardRoot);
 
 const MAIN_TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "home" },
@@ -56,6 +61,7 @@ export function App() {
   }, [model.settings.appIcon]);
   const [refresh, setRefresh] = useState(0);
   const visited = useRef(new Set<Tab>());
+  const shownFor = useRef("");
   // Which titles you have (for the lists' and My List's "on your server" marks): once, a moment after signing in.
   useEffect(() => {
     if (!model.signedIn) return;
@@ -107,8 +113,11 @@ export function App() {
   useEffect(() => { document.documentElement.classList.toggle("theme-video", player.themeVideo && !player.active); }, [player.themeVideo, player.active]);
 
   if (!model.didBootstrap) return <div className="boot"><Spinner /></div>;
+  // Another account starts from scratch: no page of the last one is kept.
+  const person = `${model.server?.id}|${model.user?.Id}`;
+  if (shownFor.current !== person) { shownFor.current = person; visited.current = new Set(); ui.forget(); }
   // A video file opened with the app plays even before signing in.
-  if (!model.signedIn) return (<>{!player.active && <WelcomePage />}{player.active && <Guard><PlayerOverlay /></Guard>}<ErrorAlert /><Toasts /></>);
+  if (!model.signedIn || (model.addingAccount && !player.active)) return (<>{!player.active && <WelcomePage />}{player.active && <Guard><PlayerOverlay /></Guard>}<ErrorAlert /><Toasts /></>);
 
   function select(tab: Tab, libraryId: string | null = null) {
     if (tab === model.tab && libraryId === model.libraryId) ui.popToRoot(tab);
@@ -128,7 +137,7 @@ export function App() {
 
   return (
     <>
-      <div className={`shell ${videoOn ? "behind-video" : ""}`} aria-hidden={videoOn}>
+      <div key={person} className={`shell ${videoOn ? "behind-video" : ""}`} aria-hidden={videoOn}>
         <nav className="sidebar">
           <div className="brand"><img src={model.settings.appIcon === "light" ? lightIcon : darkIcon} alt="" /> JellyReco</div>
           {MAIN_TABS.map((t) => (
@@ -179,23 +188,23 @@ export function App() {
                 <div className="scroll" hidden={!!top}>
                   <PageShown.Provider value={here && !top}>
                   <Guard>
-                  {t === "home" && <HomePage refreshKey={refresh} />}
-                  {t === "forYou" && <ForYouPage refreshKey={refresh} />}
-                  {t === "search" && <SearchPage />}
-                  {t === "favorites" && <FavoritesPage refreshKey={refresh} />}
-                  {t === "library" && library && <LibraryPage key={library.Id} view={library} refreshKey={refresh} />}
-                  {t === "animeLists" && <AnimeListsPage />}
-                  {t === "movieList" && <TitleListPage kind="movies" />}
-                  {t === "showList" && <TitleListPage kind="shows" />}
-                  {t === "notForMe" && <NotForMePage />}
-                  {t === "settings" && <SettingsPage />}
-                  {t === "dashboard" && model.isAdmin && <DashboardRoot />}
+                  {t === "home" && <Home refreshKey={refresh} />}
+                  {t === "forYou" && <ForYou refreshKey={refresh} />}
+                  {t === "search" && <Search />}
+                  {t === "favorites" && <Favorites refreshKey={refresh} />}
+                  {t === "library" && library && <Library key={library.Id} view={library} refreshKey={refresh} />}
+                  {t === "animeLists" && <AnimeLists />}
+                  {t === "movieList" && <TitleList kind="movies" />}
+                  {t === "showList" && <TitleList kind="shows" />}
+                  {t === "notForMe" && <NotForMe />}
+                  {t === "settings" && <Settings />}
+                  {t === "dashboard" && model.isAdmin && <Dashboard />}
                   </Guard>
                   </PageShown.Provider>
                 </div>
                 {top && (
                   <div className="scroll" key={`${stack.length}-${routeKey(top)}`}>
-                    <PageShown.Provider value={here}><Guard><RoutePage route={top} back={() => ui.pop(t)} refreshKey={refresh} /></Guard></PageShown.Provider>
+                    <PageShown.Provider value={here}><Guard><RoutePage route={top} tab={t} refreshKey={refresh} /></Guard></PageShown.Provider>
                   </div>
                 )}
               </div>
@@ -226,7 +235,8 @@ function routeKey(r: Route): string {
   }
 }
 
-function RoutePage({ route, back, refreshKey }: { route: Route; back: () => void; refreshKey: number }) {
+const RoutePage = memo(function RoutePage({ route, tab, refreshKey }: { route: Route; tab: Tab; refreshKey: number }) {
+  const back = () => ui.pop(tab);
   switch (route.kind) {
     case "item": return <DetailPage id={route.id} hint={route.hint} back={back} refreshKey={refreshKey} />;
     case "library": return <LibraryPage view={{ Id: route.id, Name: route.name, CollectionType: route.collectionType, Type: "CollectionFolder" }} back={back} refreshKey={refreshKey} />;
@@ -235,13 +245,13 @@ function RoutePage({ route, back, refreshKey }: { route: Route; back: () => void
     case "genre": return <GenrePage name={route.name} id={route.id} parentId={route.parentId} types={route.types} back={back} />;
     case "studio": return <StudioPage name={route.name} id={route.id} back={back} />;
     case "dashboard": return <DashboardPage page={route.page} arg={route.arg} back={back} />;
-    case "liveGuide": return <LiveGuidePage back={back} />;
+
     case "animeLists": return <AnimeListsPage back={back} />;
     case "movieList": return <TitleListPage kind="movies" back={back} />;
     case "showList": return <TitleListPage kind="shows" back={back} />;
     case "notForMe": return <NotForMePage back={back} />;
   }
-}
+});
 
 function ErrorAlert() {
   const model = useModel();

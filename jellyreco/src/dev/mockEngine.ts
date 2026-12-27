@@ -17,11 +17,10 @@ export function mockEngine(): Engine {
     { id: 3, type: "sub", "ff-index": 5, codec: "subrip", lang: "slv" },
   ]);
   return {
-    info: async () => ({ available: true, detail: "Preview engine", version: "mock" }),
+    info: async () => ({ available: true, detail: "Preview engine" }),
     start: async () => {},
     command: async (args) => {
       if (args[0] === "loadfile") {
-        emit({ type: "start-file" });
         prop("duration", "1440");
         prop("track-list", tracks);
         prop("aid", "1");
@@ -37,7 +36,6 @@ export function mockEngine(): Engine {
     },
     set: async (name, value) => prop(name, value),
     get: async (name) => props.get(name) ?? null,
-    setVisible: async () => {},
     destroy: async () => {},
     onEvent: (fn) => { handlers.add(fn); return () => void handlers.delete(fn); },
   };

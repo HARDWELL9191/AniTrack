@@ -9,7 +9,6 @@ export const secondsToTicks = (s: number) => Math.round(s * TICKS_PER_SECOND);
 export const isSpecialsSeason = (s: { Type?: string | null; IndexNumber?: number | null }) => s.Type === "Season" && s.IndexNumber === 0;
 /** An episode in season 0 (a special, OP/ED, recap…). */
 export const isSpecialEpisode = (e: { Type?: string | null; ParentIndexNumber?: number | null }) => e.Type === "Episode" && e.ParentIndexNumber === 0;
-/** Seasons with Specials moved to the end. */
 /**
  * Where Play starts a show: where you were, else Season 1. Never a special while regular episodes
  * are left: Jellyfin's Next Up can hand back a special (one that aired before season 1, when the

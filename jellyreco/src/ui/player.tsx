@@ -10,7 +10,7 @@ import { BITRATES, SPEEDS } from "../core/settings";
 import type { Item, MediaSegment } from "../core/types";
 import { specialsLast, ticksToSeconds } from "../core/types";
 import { cardImage, Cover, logoUrl, Range, Segmented } from "./components";
-import { audioBadge, bitrate, bytes, clock, episodeCode, languageName, runtime, videoBadges } from "./fmt";
+import { audioBadge, bitrate, bytes, clock, episodeCode, runtime, videoBadges } from "./fmt";
 import { Icon } from "./icons";
 import { routeFor, ui, useModel } from "./state";
 
@@ -52,6 +52,8 @@ export function PlayerOverlay() {
   const [flash, setFlash] = useState<{ icon: string; text?: string; key: number } | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pipRestore = useRef<{ w: number; h: number; x: number; y: number; maximized: boolean } | null>(null);
+  const pipNow = useRef(false);
+  pipNow.current = pip;
   const isVideo = !st.isAudio;
 
   // Video mode: the page becomes see-through so mpv's picture shows.
@@ -63,7 +65,8 @@ export function PlayerOverlay() {
 
   useEffect(() => {
     if (model.settings.startFullscreen) void setFull(true);
-    return () => { void setFull(false); };
+    // Also when the video ends by itself: out of full screen, and the small picture-in-picture window back to normal.
+    return () => { void (pipNow.current ? leavePip() : setFull(false)).catch(() => {}); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const poke = () => {
@@ -135,6 +138,21 @@ export function PlayerOverlay() {
     return () => { alive = false; off?.(); };
   }, []);
 
+  /** The window as it was before picture in picture. */
+  async function leavePip() {
+    const w = windowApi?.getCurrentWindow();
+    if (!w || !windowApi) return;
+    const r = pipRestore.current;
+    await w.setAlwaysOnTop(false);
+    await w.setDecorations(true);
+    if (r) {
+      await w.setSize(new windowApi.PhysicalSize(r.w, r.h));
+      await w.setPosition(new windowApi.PhysicalPosition(r.x, r.y));
+    }
+    await w.setMinSize(new windowApi.LogicalSize(960, 600));
+    if (r?.maximized) await w.maximize();
+  }
+
   async function togglePip() {
     const w = windowApi?.getCurrentWindow();
     if (!w || !windowApi) return;
@@ -157,15 +175,8 @@ export function PlayerOverlay() {
         if (mon) await w.setPosition(new windowApi.PhysicalPosition(mon.position.x + mon.size.width - width - Math.round(24 * scale), mon.position.y + mon.size.height - height - Math.round(72 * scale)));
         setPip(true);
       } else {
-        const r = pipRestore.current;
-        await w.setAlwaysOnTop(false);
-        await w.setDecorations(true);
-        if (r) {
-          await w.setSize(new windowApi.PhysicalSize(r.w, r.h));
-          await w.setPosition(new windowApi.PhysicalPosition(r.x, r.y));
-        }
-        await w.setMinSize(new windowApi.LogicalSize(960, 600));
-        if (r?.maximized) await w.maximize();
+        await leavePip();
+        pipNow.current = false;
         setPip(false);
       }
     } catch (e) {
@@ -179,9 +190,10 @@ export function PlayerOverlay() {
     await p.close();
   };
 
-  // Keyboard: the whole player is usable without a mouse. "?" shows the list.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+  // Keyboard: the whole player is usable without a mouse. "?" shows the list. (One listener for as long as
+  // the player is open; it always runs the newest version of this.)
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
       if (ui.sheets.length) return;
       const target = e.target as HTMLElement;
       if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.tagName === "SELECT") return;
@@ -230,23 +242,26 @@ export function PlayerOverlay() {
       else if (k === "b") { handled(); p.setAbLoop(); }
       else if (k === "r") { handled(); void p.cycleRepeat(); }
       else if (k === "Tab") { handled(); setVisible((v) => !v); }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  });
+  };
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => onKey.current(e);
+    window.addEventListener("keydown", press, true);
+    return () => window.removeEventListener("keydown", press, true);
+  }, []);
 
   // Subtitle files dropped on the window are loaded into the player.
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    let unlisten: (() => void) | undefined, alive = true;
     void import("@tauri-apps/api/webview").then(async (m) => {
-      unlisten = await m.getCurrentWebview().onDragDropEvent((ev) => {
+      const off = await m.getCurrentWebview().onDragDropEvent((ev) => {
         if (ev.payload.type !== "drop") return;
         for (const path of ev.payload.paths) {
           if (/\.(srt|ass|ssa|vtt|sub|sup|idx|smi|ttml)$/i.test(path)) { void p.addSubtitleFile(path); show("subtitles", "Subtitle added"); }
         }
       });
+      if (alive) unlisten = off; else off(); // the player closed before this was ready
     }).catch(() => {});
-    return () => unlisten?.();
+    return () => { alive = false; unlisten?.(); };
   }, [p]);
 
   useEffect(() => {
@@ -307,7 +322,7 @@ export function PlayerOverlay() {
           <h3>Can't play this</h3>
           <p>{st.error}</p>
           <div className="row-line"><button className="glass-button" onClick={() => void close()}>Close</button>
-            <button className="glass-button prominent" onClick={() => void p.jumpTo(st.index)}>Try again</button></div>
+            <button className="glass-button prominent" onClick={() => void p.retry()}>Try again</button></div>
         </div>
       )}
       {flash && <div key={flash.key} className="player-flash lg"><Icon name={flash.icon} size={40} />{flash.text && <span>{flash.text}</span>}</div>}
@@ -460,6 +475,7 @@ function Timeline({ st, p }: { st: PlayerState; p: PlayerController }) {
       onMouseMove={(e) => { moveHover(e.clientX); if (drag !== null) setDrag(at(e.clientX).t); }}
       onMouseLeave={() => { cancelAnimationFrame(hoverFrame.current); hoverFrame.current = 0; hoverAt.current = null; setHover(null); }}
       onMouseDown={(e) => {
+        if (e.button !== 0) return;
         const a = at(e.clientX);
         setDrag(a.t);
         const move = (ev: MouseEvent) => setDrag(at(ev.clientX).t);
@@ -736,6 +752,7 @@ function EpisodesPanel({ st, p, close }: { st: PlayerState; p: PlayerController;
   const play = async (e: Item) => {
     const idx = st.queue.findIndex((q) => q.Id === e.Id);
     close();
+    if (e.Id === item.Id) return; // already playing
     if (idx >= 0) await p.jumpTo(idx);
     else await p.playItem(e, { resume: true });
   };
@@ -904,7 +921,12 @@ function Lyrics({ id, position }: { id: string; position: number }) {
   const model = useModel();
   const [lines, setLines] = useState<{ text: string; start: number | null }[] | null>(null);
   useEffect(() => {
-    void model.api!.lyrics(id).then((l) => setLines(l.Lyrics.map((x) => ({ text: x.Text, start: x.Start ? ticksToSeconds(x.Start) : null })))).catch(() => setLines([]));
+    let alive = true;
+    setLines(null);
+    // (The first line can start at 0; without times at all there's nothing to follow.)
+    void model.api!.lyrics(id).then((l) => { if (alive) setLines(l.Lyrics.map((x) => ({ text: x.Text, start: x.Start == null ? null : ticksToSeconds(x.Start) }))); })
+      .catch(() => { if (alive) setLines([]); });
+    return () => { alive = false; };
   }, [id, model]);
   const activeIdx = useMemo(() => (lines ? lines.reduce((acc, l, i) => (l.start !== null && l.start <= position ? i : acc), -1) : -1), [lines, position]);
   return (
@@ -914,5 +936,3 @@ function Lyrics({ id, position }: { id: string; position: number }) {
   );
 }
 
-
-export { languageName };

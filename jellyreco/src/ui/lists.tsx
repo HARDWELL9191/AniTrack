@@ -70,7 +70,7 @@ export function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onO
         <div className="row-sub">{subtitle}</div>
         <div className="row-badges">{badges}</div>
       </div>
-{action && <button className={`glass-button small list-row-action ${action.on ? "on" : ""}`} disabled={action.busy} onClick={(e) => { e.stopPropagation(); action.run(); }} onKeyDown={(e) => e.stopPropagation()}><Icon name={action.icon} size={14} /> {action.label}</button>}
+      {action && <button className={`glass-button small list-row-action ${action.on ? "on" : ""}`} disabled={action.busy} onClick={(e) => { e.stopPropagation(); action.run(); }} onKeyDown={(e) => e.stopPropagation()}><Icon name={action.icon} size={14} /> {action.label}</button>}
       {notOnServer && <span className="list-row-cloud" title="Not on your server yet"><Icon name="cloudDown" size={18} /></span>}
       {onMenu && <button className="round-button list-row-more" aria-label="More" title="More" onClick={(e) => { e.stopPropagation(); onMenu(e); }}><Icon name="more" size={16} /></button>}
       <Icon name="chevronRight" size={16} className="row-chevron" />
@@ -230,8 +230,12 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
 
   const showTitles = (r: ShowRow) => [r.entry.media.title, ...r.foldedTitles].flatMap((t) => [t.english, t.romaji, t.native]);
   const byRating = status === "COMPLETED" && !notForMe;
-  const ratingFits = (r: ShowRow, f = rated) => !byRating || f === "all" || ani.hasMyScore(r.entry.media) === (f === "rated");
-  const shows = ani.shows([status]).filter((r) => ratingFits(r) && keeps(server, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r)));
+  // The open list with the category and search, worked out once: the rows and every count come from it.
+  const listed = ani.shows([status]).filter((r) => (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r)))
+    .map((row) => ({ row, here: !!owned(row.entry.media), scored: byRating && ani.hasMyScore(row.entry.media) }));
+  type Listed = (typeof listed)[number];
+  const ratingFits = (r: Listed, f = rated) => !byRating || f === "all" || r.scored === (f === "rated");
+  const shows = listed.filter((r) => ratingFits(r) && keeps(server, r.here)).map((r) => r.row);
   const title = (m: Media) => ani.titleOf(m);
   const age = (e: ListEntry) => ageRank(ageLabel(ani.ages.get(e.mediaId)));
   const sorted = [...shows];
@@ -246,12 +250,14 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
     case "Best match": by((r) => ani.match(r.entry.media) ?? r.entry.score ?? 0); break; // rated shows fall back to your score
   }
   const rows: AnimeRow[] = sorted.map((row) => ({ kind: "show", row }));
-  if (status === "PLANNING" && server !== "outside" && !category)
-    rows.push(...serverAnime.filter((x) => textMatches(text, [x.item.Name, x.item.OriginalTitle])).map((x) => ({ kind: "server" as const, ...x })));
+  const planned = status === "PLANNING" && !category ? serverAnime.filter((x) => textMatches(text, [x.item.Name, x.item.OriginalTitle])) : [];
+  if (server !== "outside") rows.push(...planned.map((x) => ({ kind: "server" as const, ...x })));
   // "Age rating" needs Kitsu's ratings for the whole list.
   useEffect(() => { if (sort === "Age rating") if (notForMe) for (const m of ani.notForMeTitles) ani.requestAge(m.id, m.idMal); else for (const r of ani.shows([status])) ani.requestAge(r.entry.mediaId, r.entry.media.idMal); }, [sort, status, notForMe, ani.entries]); // eslint-disable-line react-hooks/exhaustive-deps
-  const outRows = ani.notForMeTitles.filter((m) => keeps(server, !!owned(m)) && (!category || categoryMatches(category, m)) && textMatches(text, [m.title.english, m.title.romaji, m.title.native]))
-    .map((m) => [m, sort === "Average score" ? m.averageScore ?? 0 : sort === "Best match" ? ani.match(m) ?? -1 : sort === "Age rating" ? ageRank(ageLabel(ani.ages.get(m.id))) : 0] as const)
+  const out = !notForMe ? [] : ani.notForMeTitles.filter((m) => (!category || categoryMatches(category, m)) && textMatches(text, [m.title.english, m.title.romaji, m.title.native]))
+    .map((m) => ({ m, here: !!owned(m) }));
+  const outRows = out.filter((x) => keeps(server, x.here))
+    .map(({ m }) => [m, sort === "Average score" ? m.averageScore ?? 0 : sort === "Best match" ? ani.match(m) ?? -1 : sort === "Age rating" ? ageRank(ageLabel(ani.ages.get(m.id))) : 0] as const)
     .sort((a, b) => b[1] - a[1] || byName(title(a[0]), title(b[0]))).map(([m]) => m);
 
   const open = (m: Media) => { const o = owned(m); if (o) navigate(routeFor(o)); else ui.openSheet({ kind: "tmdb", item: ani.title(m) }); };
@@ -264,10 +270,10 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
       ...(o ? [{ label: "Open on your server", icon: "play", run: () => navigate(routeFor(o)) }] : []),
       { label: "Details", icon: "info", run: () => ui.openSheet({ kind: "tmdb", item: ani.title(r.entry.media) }) },
       ...(r.entry.status !== "COMPLETED" ? [{ label: "Completed", icon: "checkCircle", run: () => void completed(r.entry.media) }] : []),
-      { label: "Remove from your AniList list", icon: "trash", danger: true, run: () => void ani.removeFromPlanning(r.entry.mediaId).then(() => model.toast("Removed from your AniList list", "success")) },
+      { label: "Remove from your AniList list", icon: "trash", danger: true, run: () => void ani.removeFromPlanning(r.entry.mediaId, true).then((ok) => { if (ok) model.toast("Removed from your AniList list", "success"); }) },
     ];
   };
-  const ratedFor = (f: "all" | "rated" | "unrated") => ani.shows([status]).filter((r) => ratingFits(r, f) && keeps(server, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r))).length;
+  const ratedFor = (f: "all" | "rated" | "unrated") => listed.filter((r) => ratingFits(r, f) && keeps(server, r.here)).length;
   const animeRow = (m: Media, subtitle: string, actions: MenuAction[], key: string, onRate?: () => void) => (
     <ListRow key={key} cover={thumbURL(m)} icon="tv" title={title(m)} subtitle={subtitle} notOnServer={model.reco.ready && !owned(m)}
       action={onRate && { label: "Rate", icon: "star", run: onRate }} onOpen={() => open(m)} onMenu={(e) => menuAt(e, title(m), m.format === "MOVIE", actions)}
@@ -275,10 +281,8 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   );
 
   // How many anime each "Show" choice lists, for the list that's open (with the category and search).
-  const shownFor = (f: ServerFilter) => notForMe
-    ? ani.notForMeTitles.filter((m) => keeps(f, !!owned(m)) && (!category || categoryMatches(category, m)) && textMatches(text, [m.title.english, m.title.romaji, m.title.native])).length
-    : ani.shows([status]).filter((r) => ratingFits(r) && keeps(f, !!owned(r.entry.media)) && (!category || categoryMatches(category, r.entry.media)) && textMatches(text, showTitles(r))).length
-      + (status === "PLANNING" && f !== "outside" && !category ? serverAnime.filter((x) => textMatches(text, [x.item.Name, x.item.OriginalTitle])).length : 0);
+  const shownFor = (f: ServerFilter) => notForMe ? out.filter((x) => keeps(f, x.here)).length
+    : listed.filter((r) => ratingFits(r) && keeps(f, r.here)).length + (f !== "outside" ? planned.length : 0);
   const filterLabel = `${[server === "all" ? null : serverLabel(server).label, category?.name].filter(Boolean).join(" · ") || "All"} (${shownFor(server)})`;
   const filterItems: DropItem<string>[] = [
     { section: "Show" },
@@ -422,7 +426,7 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
     case "Best match": by((r) => (r.item ? model.reco.match(r.item) : outsideMatch(model, r.external!)) ?? -1); break;
   }
 
-  const remove = (r: TitleRow) => void st?.removeEntries(new Set([entryId(r.entry)]), entryId).then(() => { model.toast("Removed from My List", "success"); model.tasteChanged(); });
+  const remove = (r: TitleRow) => void st?.removeEntries(new Set([entryId(r.entry)]), entryId).then(() => { model.toast("Removed from My List", "success"); model.tasteChanged(); }).catch((e) => model.fail(e, "Couldn't save My List"));
   const undoSeen = (t: ExternalTitle): MenuAction => ({ label: "Undo Already seen", icon: "undo", run: () => void titleAction(model, t, "undoSeen") });
   const noun = kind === "movies" ? "movies" : "shows";
   return (
@@ -509,7 +513,7 @@ export function NotForMePage({ back }: { back?: () => void }) {
     score: r.media ? r.media.averageScore ?? 0 : r.t.score ? Math.round(r.t.score * 10) : 0,
     age: r.media ? ageLabel(ani.ages.get(r.media.id)) : ageBucket(r.t.ageRating),
     match: r.media ? ani.match(r.media) : outsideMatch(model, r.t),
-categories: categoriesOf(r.media?.genres ?? r.t.genres, (r.media?.tags ?? []).map((x) => x.name).filter((n) => FEATURED_TAGS.has(n)), type === "all"),
+    categories: categoriesOf(r.media?.genres ?? r.t.genres, (r.media?.tags ?? []).map((x) => x.name).filter((n) => FEATURED_TAGS.has(n)), type === "all"),
   }));
   type Row = (typeof all)[number];
   const fits = (r: Row, ty: TitleType | "all" = type) => (ty === "all" || r.type === ty)

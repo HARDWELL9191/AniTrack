@@ -36,10 +36,23 @@ impl VectorStore {
                         s.records_on_disk += 1;
                         off += stride;
                     }
+                    // A record cut off by a crash or a full disk goes, or everything added behind it would be read shifted.
+                    if off < bytes.len() {
+                        s.cut_to(off as u64);
+                    }
                 }
+            }
+            if s.dim == 0 {
+                let _ = fs::remove_file(&s.path); // not one of ours, or without a beginning: starts new
             }
         }
         s
+    }
+
+    fn cut_to(&self, len: u64) {
+        if OpenOptions::new().write(true).open(&self.path).and_then(|f| f.set_len(len)).is_err() {
+            let _ = fs::remove_file(&self.path);
+        }
     }
 
     pub fn get(&self, id: i64) -> Option<&[f32]> {
@@ -85,7 +98,11 @@ impl VectorStore {
             let _ = fs::create_dir_all(dir);
         }
         if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
-            let _ = f.write_all(&data);
+            let before = f.metadata().map(|m| m.len());
+            if f.write_all(&data).is_err() {
+                drop(f);
+                self.cut_to(before.unwrap_or(0));
+            }
         }
     }
 
@@ -142,6 +159,29 @@ mod tests {
         let r = VectorStore::open(path);
         assert_eq!(r.get(1), Some(&[199.0f32, 0.0][..]));
         assert!(r.records_on_disk < 100, "compacted");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_cut_in_half_spoils_nothing_after_it() {
+        let dir = std::env::temp_dir().join(format!("jellyreco-store-cut-{}", std::process::id()));
+        let path = dir.join("v.bin");
+        let _ = fs::remove_dir_all(&dir);
+        VectorStore::open(path.clone()).append(&[(1, vec![1.0, 0.0]), (2, vec![0.0, 1.0])]);
+        // The last record lost its end.
+        let len = fs::metadata(&path).unwrap().len();
+        OpenOptions::new().write(true).open(&path).unwrap().set_len(len - 5).unwrap();
+        VectorStore::open(path.clone()).append(&[(3, vec![0.5, 0.25]), (4, vec![0.75, 0.5])]);
+        let r = VectorStore::open(path.clone());
+        assert_eq!(r.get(1), Some(&[1.0f32, 0.0][..]));
+        assert_eq!(r.get(2), None);
+        assert_eq!(r.get(3), Some(&[0.5f32, 0.25][..]));
+        assert_eq!(r.get(4), Some(&[0.75f32, 0.5][..]));
+        assert_eq!(r.vectors.len(), 3);
+        // A file without its beginning starts new.
+        fs::write(&path, b"ATW").unwrap();
+        VectorStore::open(path.clone()).append(&[(5, vec![1.0, 1.0])]);
+        assert_eq!(VectorStore::open(path).get(5), Some(&[1.0f32, 1.0][..]));
         let _ = fs::remove_dir_all(&dir);
     }
 }

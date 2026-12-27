@@ -6,7 +6,7 @@
 import { limitLabel } from "../core/age";
 import { LibraryOptionsEditor, type LibraryOptions } from "./libraryadmin";
 import { Select } from "./select";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getSocket } from "../core/socket";
 import type {
   ActivityLogEntry, ApiKey, BackupManifest, BackupOptions, DeviceInfo, LogFile, PackageInfo, PluginInfo, RepositoryInfo,
@@ -479,7 +479,8 @@ function UserPage({ id }: { id: string }) {
   if (ratingIdx < 0 && policy.MaxParentalRating != null) grouped.forEach((g, i) => { if (g.score <= policy.MaxParentalRating!) ratingIdx = i; });
   const schedules = (policy.AccessSchedules ?? []) as Schedule[];
   const setSchedules = (v: Schedule[]) => P("AccessSchedules", v);
-  const SaveBar = () => (
+  // (Not a component of its own: made anew on every draw, it lost the click that also leaves a tag box.)
+  const saveBar = (
     <div className={`form-actions ${dirty ? "sticky-save" : ""}`}>
       {dirty && <span>Unsaved changes</span>}
       {dirty && <button className="glass-button" onClick={() => { setPolicy(structuredClone(user.Policy!)); setName(user.Name ?? ""); }}>Discard</button>}
@@ -540,7 +541,7 @@ function UserPage({ id }: { id: string }) {
             <Field label="Failed login tries before the user is locked out" hint="0 = the default (3 tries, 5 for administrators); -1 = never lock out."><input type="number" min={-1} value={policy.LoginAttemptsBeforeLockout} onChange={(e) => P("LoginAttemptsBeforeLockout", Math.max(-1, Math.trunc(Number(e.target.value) || 0)))} /></Field>
             <Field label="Maximum simultaneous sessions" hint="0 = no limit."><input type="number" min={0} value={policy.MaxActiveSessions} onChange={(e) => P("MaxActiveSessions", Math.max(0, Math.trunc(Number(e.target.value) || 0)))} /></Field>
           </Group>
-          <SaveBar />
+          {saveBar}
         </>
       )}
       {tab === "access" && (
@@ -563,7 +564,7 @@ function UserPage({ id }: { id: string }) {
               {!policy.EnableAllDevices && <div className="switch-grid">{devices?.Items.map((d) => <Toggle key={d.Id} label={`${d.CustomName || d.Name} (${d.AppName})`} checked={inList("EnabledDevices", d.Id ?? "")} onChange={(on) => listToggle("EnabledDevices", d.Id ?? "", on)} />)}</div>}
             </Group>
           )}
-          <SaveBar />
+          {saveBar}
         </>
       )}
       {tab === "parental" && (
@@ -605,7 +606,7 @@ function UserPage({ id }: { id: string }) {
               })}
             </Group>
           )}
-          <SaveBar />
+          {saveBar}
         </>
       )}
       {tab === "password" && (
@@ -709,15 +710,22 @@ function LibraryOptionsGroup({ folder, reload }: { folder: VirtualFolder; reload
   const api = model.api!;
   const saved = (folder.LibraryOptions ?? {}) as LibraryOptions;
   const [draft, setDraft] = useState<LibraryOptions>(() => structuredClone(saved));
+  // The editor fills in explicit provider lists first: that's the baseline, not a change.
   const [base, setBase] = useState<string | null>(null);
   const { busy, run } = useAction();
-  // The editor fills in explicit provider lists first: that's the baseline, not a change.
-  useEffect(() => { if (base === null) { const t = setTimeout(() => setBase(JSON.stringify(draft)), 800); return () => clearTimeout(t); } }, [draft, base]);
   const dirty = base !== null && JSON.stringify(draft) !== base;
-  const save = () => run(async () => { await api.post("/Library/VirtualFolders/LibraryOptions", { Id: folder.ItemId, LibraryOptions: draft }); setBase(JSON.stringify(draft)); reload(); }, "Saved");
+  const save = () => run(async () => {
+    // Folders are added and removed on their own: with the ones this page was opened with, Jellyfin would
+    // put a removed folder back.
+    const now = (await api.get<VirtualFolder[]>("/Library/VirtualFolders")).find((f) => f.ItemId === folder.ItemId);
+    if (!now) throw new Error("The library isn't on the server any more.");
+    await api.post("/Library/VirtualFolders/LibraryOptions", { Id: folder.ItemId, LibraryOptions: { ...draft, PathInfos: (now.LibraryOptions as LibraryOptions | undefined)?.PathInfos ?? (now.Locations ?? []).map((Path) => ({ Path })) } });
+    setBase(JSON.stringify(draft));
+    reload();
+  }, "Saved");
   return (
     <Group title="Library options" actions={<button className="glass-button prominent" disabled={busy || !dirty} onClick={() => void save()}>Save</button>}>
-      <LibraryOptionsEditor contentType={folder.CollectionType} isNew={false} value={draft} onChange={setDraft} />
+      <LibraryOptionsEditor contentType={folder.CollectionType} isNew={false} value={draft} onChange={setDraft} onFilled={(v) => setBase(JSON.stringify(v))} />
       {dirty && <div className="sticky-save"><span>Unsaved changes</span><button className="glass-button" onClick={() => { setDraft(JSON.parse(base!) as LibraryOptions); }}>Discard</button><button className="glass-button prominent" disabled={busy} onClick={() => void save()}>Save</button></div>}
     </Group>
   );
@@ -838,7 +846,7 @@ function PluginsPage() {
   if (!data) return <Spinner />;
   return (
     <>
-            <div className="plugin-grid">{data.map((p) => (
+      <div className="plugin-grid">{data.map((p) => (
         <div key={`${p.Id}-${p.Version}`} className="plugin panel">
           <Cover url={p.HasImage ? api.url(`/Plugins/${p.Id}/${p.Version}/Image`) : undefined} width="100%" height={110} radius={10} icon="puzzle" />
           <strong>{p.Name}</strong>
@@ -895,8 +903,10 @@ function CatalogPage() {
           <section key={c}>
             <h2 className="section-title">{c}</h2>
             <div className="plugin-grid">{list.map((p) => {
-              const have = installed?.find((i) => i.Id.replace(/-/g, "") === p.guid.replace(/-/g, ""));
               const latest = p.versions[0];
+              // (Both versions are listed while an update waits for the restart.)
+              const mine = installed?.filter((i) => i.Id.replace(/-/g, "") === p.guid.replace(/-/g, "")) ?? [];
+              const have = mine.find((i) => i.Version === latest?.version) ?? mine[0];
               return (
                 <div key={p.guid} className="plugin panel">
                   <Cover url={p.imageUrl ?? undefined} width="100%" height={110} radius={10} icon="puzzle" />
@@ -984,7 +994,7 @@ function TaskPage({ id }: { id: string }) {
   if (!task) return <Spinner />;
   const saveTriggers = (triggers: TaskTrigger[]) => run(async () => { await api.post(`/ScheduledTasks/${id}/Triggers`, triggers); reload(); }, "Saved");
   const describe = (t: TaskTrigger) => {
-    const time = (ticks?: number | null) => clock(ticksToSeconds(ticks ?? 0)).replace(/:00$/, "");
+    const time = (ticks?: number | null) => { const m = Math.floor(ticksToSeconds(ticks ?? 0) / 60), two = (n: number) => String(n).padStart(2, "0"); return `${two(Math.floor(m / 60))}:${two(m % 60)}`; };
     if (t.Type === "DailyTrigger") return `Every day at ${time(t.TimeOfDayTicks)}`;
     if (t.Type === "WeeklyTrigger") return `Every ${t.DayOfWeek} at ${time(t.TimeOfDayTicks)}`;
     if (t.Type === "IntervalTrigger") return `Every ${Math.round(ticksToSeconds(t.IntervalTicks ?? 0) / 3600 * 10) / 10} hours`;
@@ -1026,7 +1036,7 @@ function AddTrigger({ close, onAdd }: { close: () => void; onAdd: (t: TaskTrigge
         <Field label="Stop after (hours, 0 = no limit)"><input type="number" min={0} value={maxHours} onChange={(e) => setMaxHours(Number(e.target.value))} /></Field>
         <button className="glass-button prominent" onClick={() => onAdd({
           Type: type, TimeOfDayTicks: type === "DailyTrigger" || type === "WeeklyTrigger" ? ticks() : undefined, DayOfWeek: type === "WeeklyTrigger" ? day : undefined,
-          IntervalTicks: type === "IntervalTrigger" ? secondsToTicks(hours * 3600) : undefined, MaxRuntimeTicks: maxHours ? secondsToTicks(maxHours * 3600) : undefined,
+          IntervalTicks: type === "IntervalTrigger" ? secondsToTicks(Math.max(0.25, hours || 0) * 3600) : undefined, MaxRuntimeTicks: maxHours ? secondsToTicks(maxHours * 3600) : undefined,
         })}>Add</button>
       </div>
     </Modal>
@@ -1039,7 +1049,6 @@ function ApiKeysPage() {
   const model = useModel();
   const api = model.api!;
   const { data, reload } = useLoad(() => api.get<{ Items: ApiKey[] }>("/Auth/Keys"), []);
-  const { busy, run } = useAction();
   const [shown, setShown] = useState<Set<string>>(new Set());
   if (!data) return <Spinner />;
   return (
@@ -1051,12 +1060,11 @@ function ApiKeysPage() {
           <div className="row-text"><div className="row-title">{k.AppName}</div><div className="row-sub mono">{shown.has(k.AccessToken) ? k.AccessToken : "••••••••••••••••"} · created {dateTime(k.DateCreated)}</div></div>
           <button className="glass-button" onClick={() => setShown(new Set([...shown, k.AccessToken]))}>Show</button>
           <button className="glass-button" onClick={() => void navigator.clipboard.writeText(k.AccessToken).then(() => model.toast("Copied", "success"))}><Icon name="copy" size={14} /></button>
-          <button className="glass-button danger" disabled={busy} onClick={() => ui.openSheet({ kind: "confirm", danger: true, title: `Revoke ${k.AppName}'s key?`, text: "Apps using it stop working.", confirmLabel: "Revoke", run: async () => { await api.del(`/Auth/Keys/${k.AccessToken}`); reload(); } })}>Revoke</button>
+          <button className="glass-button danger" onClick={() => ui.openSheet({ kind: "confirm", danger: true, title: `Revoke ${k.AppName}'s key?`, text: "Apps using it stop working.", confirmLabel: "Revoke", run: async () => { await api.del(`/Auth/Keys/${k.AccessToken}`); reload(); } })}>Revoke</button>
         </div>
       ))}</div>
       {!data.Items.length && <p className="muted">No keys yet.</p>}
-      {busy && <Spinner />}
-      {run.length < 0 && null}
+
     </Group>
   );
 }
@@ -1130,5 +1138,3 @@ function BackupsPage() {
     </>
   );
 }
-
-export type { ReactNode };

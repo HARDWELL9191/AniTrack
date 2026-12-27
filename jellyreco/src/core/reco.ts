@@ -168,6 +168,8 @@ export class Reco {
   private tagScale = { lo: 0, hi: 0.55 };
   loadedAt = 0;
   private loading: Promise<void> | null = null;
+  /** Counts resets: a library read started for another account is thrown away. */
+  private generation = 0;
   error: string | null = null;
   private ctx: () => RecoContext | null;
   constructor(ctx: () => RecoContext | null) { this.ctx = ctx; }
@@ -176,6 +178,7 @@ export class Reco {
 
   /** Another account or server: forget everything. */
   reset() {
+    this.generation++; this.loading = null;
     this.snapshot = new Map(); this.byId = new Map(); this.itemLibrary = new Map(); this.owned = [];
     this.weights = new Map(); this.kinds = new Map(); this.matches.clear(); this.profile = new TasteProfile(); this.loadedAt = 0; this.error = null;
   }
@@ -184,23 +187,26 @@ export class Reco {
   ensure(force = false): Promise<void> {
     if (!force && this.ready && Date.now() - this.loadedAt < 10 * 60_000) return Promise.resolve();
     if (this.loading) return this.loading;
-    this.loading = this.load().finally(() => { this.loading = null; });
-    return this.loading;
+    const job: Promise<void> = this.load().finally(() => { if (this.loading === job) this.loading = null; });
+    this.loading = job;
+    return job;
   }
 
   private async load() {
     const c = this.ctx();
     if (!c || !c.views.length) return;
+    const generation = this.generation;
     this.error = null;
     try {
-      const fresh = new Map<string, Item[]>();
-      for (const s of sourcesOf(c.views)) if (s.id !== ALL) fresh.set(s.id, await this.fetchLibrary(c.api, s.id, s.collectionType));
+      const sources = sourcesOf(c.views).filter((s) => s.id !== ALL), used = new Set(sources.map((s) => s.id));
       // Libraries For You doesn't use still count as "on your server".
-      const others: Item[] = [];
-      for (const v of c.views) {
-        if (fresh.has(v.Id) || !(!v.CollectionType || ["movies", "tvshows", "mixed", "homevideos"].includes(v.CollectionType))) continue;
-        others.push(...(await this.fetchLibrary(c.api, v.Id, v.CollectionType ?? null, true)));
-      }
+      const rest = c.views.filter((v) => !used.has(v.Id) && (!v.CollectionType || ["movies", "tvshows", "mixed", "homevideos"].includes(v.CollectionType)));
+      const [libraries, others] = await Promise.all([
+        Promise.all(sources.map((s) => this.fetchLibrary(c.api, s.id, s.collectionType))),
+        Promise.all(rest.map((v) => this.fetchLibrary(c.api, v.Id, v.CollectionType ?? null, true))).then((x) => x.flat()),
+      ]);
+      if (generation !== this.generation) return; // another account now
+      const fresh = new Map(sources.map((s, i) => [s.id, libraries[i]]));
       this.snapshot = fresh;
       this.byId = new Map();
       this.itemLibrary = new Map();
@@ -209,6 +215,7 @@ export class Reco {
       this.rebuild();
       this.loadedAt = Date.now();
     } catch (e) {
+      if (generation !== this.generation) return;
       this.error = (e as Error).message;
       if (!this.ready) throw e;
     }

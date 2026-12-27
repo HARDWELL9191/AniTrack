@@ -5,13 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ageGroups } from "../core/age";
 import { LIST_FIELDS, type Query } from "../core/api";
 import type { Item, ItemsResult } from "../core/types";
-import { ticksToSeconds } from "../core/types";
 import {
-  backdropUrl, cardImage, Cover, Dropdown, Empty, ErrorNote, Grid, isPlayable, ItemCard, ItemRow, LoadMore, PageHeader, RefreshButton, Segmented, shapeFor, Shelf, Spinner, useLoad, type DropItem, type Picture } from "./components";
-import { clock, dateOnly } from "./fmt";
+  cardImage, Cover, Dropdown, Empty, ErrorNote, Grid, isPlayable, ItemCard, ItemRow, LoadMore, PageHeader, RefreshButton, Segmented, shapeFor, Shelf, Spinner, useLoad, type DropItem, type Picture } from "./components";
+import { dateOnly } from "./fmt";
 import { Icon } from "./icons";
 import { editTimer } from "./editors";
-import { routeFor, ui, useModel, useNavigate } from "./state";
+import { ui, useModel, useNavigate } from "./state";
 import { libraryAdminItems } from "./libraryadmin";
 
 type TabDef = { id: string; label: string; query?: Query; kind?: "items" | "genres" | "studios" | "artists" | "albumArtists" | "persons" | "guide" | "recordings" | "timers" | "channels" | "suggestions" | "upcoming" | "folders"; types?: string[] };
@@ -175,7 +174,6 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const loadingRef = useRef(false);
   const genFilters = useLoad(() => model.api!.filters(base.parentId as string | undefined, types), [base.parentId, types?.join()]);
 
   const query = useMemo((): Query => {
@@ -210,31 +208,33 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
     return q;
   }, [base, v, folders]);
   const qKey = JSON.stringify(query);
+  // `base` is a new object on every draw: the same query stays the same one.
+  const asked = useRef(query);
+  if (JSON.stringify(asked.current) !== qKey) asked.current = query;
 
-  useEffect(() => {
-    setItems([]);
-    setTotal(null);
-    setError(null);
-  }, [qKey, refreshKey, model.dataVersion]);
-
-  const loadMore = useCallback(async () => {
-    if (loadingRef.current) return;
-    if (total !== null && items.length >= total) return;
-    loadingRef.current = true;
+  // Only the newest request counts: an answer for the filter you had before is dropped.
+  const job = useRef(0), count = useRef(0);
+  count.current = items.length;
+  const fetchFrom = useCallback(async (start: number, limit: number) => {
+    const mine = ++job.current;
     setBusy(true);
+    setError(null);
     try {
-      const r = await model.api!.items({ ...query, startIndex: items.length, limit: 120 });
-      setItems((old) => (old.length === items.length ? [...old, ...r.Items] : old));
+      const r = await model.api!.items({ ...asked.current, startIndex: start, limit });
+      if (mine !== job.current) return;
+      setItems((old) => (start ? [...old, ...r.Items] : r.Items));
       setTotal(r.TotalRecordCount);
     } catch (e) {
-      setError((e as Error).message);
+      if (mine === job.current) setError((e as Error).message);
     } finally {
-      loadingRef.current = false;
-      setBusy(false);
+      if (mine === job.current) setBusy(false);
     }
-  }, [model, query, items.length, total]);
-
-  useEffect(() => { if (total === null && !error) void loadMore(); }, [total, error, loadMore]);
+  }, [model]);
+  useEffect(() => { setItems([]); setTotal(null); void fetchFrom(0, 120); }, [qKey, fetchFrom]);
+  // Something changed (watched, a favorite, a refresh): as much as was loaded, in place, so you stay where you are.
+  const version = `${refreshKey}-${model.dataVersion}`, drawn = useRef(version);
+  useEffect(() => { if (drawn.current === version) return; drawn.current = version; void fetchFrom(0, Math.max(120, count.current)); }, [version, fetchFrom]);
+  const loadMore = useCallback(() => void fetchFrom(count.current, 120), [fetchFrom]);
 
   const sorts = SORTS.filter((s) => !s.types || s.types.some((t) => types?.includes(t)));
   const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
@@ -335,7 +335,7 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
           {["", "#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((l) => <button key={l || "all"} className={v.letter === l ? "on" : ""} onClick={() => setV({ letter: l })}>{l || "All"}</button>)}
         </div>
       )}
-      {error && !items.length ? <ErrorNote text={error} retry={() => { setError(null); setTotal(null); }} />
+      {error && !items.length ? <ErrorNote text={error} retry={() => void fetchFrom(0, 120)} />
         : total === 0 ? <Empty icon="search" title="Nothing here" text={activeCount ? "No items match these filters." : undefined} />
         : v.layout === "list" ? <div className="rows columns">{items.map((i) => <ItemRow key={i.Id} item={i} />)}</div>
         : folders
@@ -343,8 +343,9 @@ export function ItemBrowser({ base, scopeKey, types, folders, refreshKey = 0, sh
           // every tile the same shape whatever the folder's picture is (cropped to fit).
           ? <Grid min={pictureMin ?? (folderShape === "landscape" ? 260 : model.settings.libraryCardSize)}>{items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} shape={folderShape} {...look} />)}</Grid>
           : <Grid min={pictureMin ?? gridMin(items, model.settings.libraryCardSize)}>{items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} {...look} />)}</Grid>}
-      <LoadMore onVisible={() => void loadMore()} active={!busy && total !== null && items.length < total} />
-      {busy && <Spinner />}
+      <LoadMore onVisible={loadMore} active={!busy && !error && total !== null && items.length < total} />
+      {error && items.length > 0 && <ErrorNote text={error} retry={loadMore} />}
+      {busy && items.length < (total ?? 1) && <Spinner />}
     </>
   );
 }
@@ -545,10 +546,6 @@ function Timers() {
   );
 }
 
-export function LiveGuidePage({ back }: { back: () => void }) {
-  return <div className="page"><PageHeader title="TV guide" back={back} /><Guide /></div>;
-}
-
 // MARK: Other pages
 
 /** "See all" lists: next up, similar titles, and plain queries. */
@@ -630,4 +627,3 @@ export function StudioPage({ name, id, back }: { name: string; id?: string; back
   );
 }
 
-export { backdropUrl, clock, routeFor, ticksToSeconds };

@@ -157,7 +157,7 @@ export function videoBadges(s?: MediaStream | null): string[] {
   else if (h) out.push("SD");
   const range = s.VideoRangeType ?? s.VideoRange;
   if (range && range !== "SDR" && range !== "Unknown") out.push(range.replace("DOVIWith", "DV + ").replace("DOVI", "Dolby Vision").replace("HDR10Plus", "HDR10+"));
-  if (s.Codec) out.push(s.Codec.toUpperCase().replace("HEVC", "HEVC").replace("H264", "H.264"));
+  if (s.Codec) out.push(s.Codec.toUpperCase().replace("H264", "H.264"));
   return out;
 }
 

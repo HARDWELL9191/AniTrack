@@ -48,7 +48,6 @@ class RealMpv implements Engine {
   async command(args: string[]) { if (args[0] === "loadfile") this.opened.push(args[1]); const r = await this.send(args); if (r.error !== "success") throw new Error(`${args.join(" ")}: ${r.error}`); }
   async set(n: string, v: string) { this.sets[n] = v; const r = await this.send(["set_property_string", n, v]); if (r.error !== "success") throw new Error(`${n}=${v}: ${r.error}`); }
   async get(n: string) { return (await this.send(["get_property_string", n])).data ?? null; }
-  async setVisible() {}
   async destroy() { this.sock.end(); }
   onEvent(f: (e: EngineEvent) => void) { this.fns.add(f); return () => void this.fns.delete(f); }
   /** The second of the film the picture on screen belongs to (from its brightness). */
@@ -233,6 +232,65 @@ await p.playItem(film, { startSeconds: 100 }); await playing();
 check(p.state.item?.Id === film.Id, "none when continuing in the middle");
 await p.close();
 api.intros = realIntros;
+
+console.log("\nThe queue, quick choices and failures");
+{
+  settings = { ...settings, ...none, stillWatching: "disabled", enableThemeSongs: false };
+  const at = (i: Item) => until(i.Name ?? "", () => p.state.item?.Id === i.Id && !p.state.loading && p.state.position > 0, 30);
+  const mark = async (s: number) => { await p.playItem(film, { startSeconds: s }); await playing(); await sleep(1500); await p.close(); await sleep(1500); };
+  await mark(120);
+  // "Play next" while a show plays: it's what comes after, also on the Up Next card.
+  await p.playItem(eps[0], { startSeconds: 0 }); await at(eps[0]); await sleep(1500);
+  await p.enqueue([film], true);
+  check(p.state.queue[p.state.index + 1]?.Id === film.Id && p.state.upNext?.Id === film.Id, `"Play next" is up next (${p.state.upNext?.Name})`);
+  const long = p.state.queue.length;
+  await p.enqueue([eps[2]]);
+  check(p.state.queue.length === long + 1 && p.state.queue[long].Id === eps[2].Id, "an episode added to the queue is that episode, not its whole show");
+  await p.jumpTo(p.state.index + 1); await at(film);
+  check(near(p.state.position, 121, 6), `picked from the queue, the film goes on where it was (${p.state.position.toFixed(1)})`);
+  // Two choices right after each other: the last one plays, and only that.
+  await p.close(); await sleep(500);
+  mpv.opened.length = 0;
+  void p.playItem(eps[0], { startSeconds: 0 }); await sleep(30); await p.playItem(film, { startSeconds: 60 }); await at(film); await sleep(2500);
+  check(p.state.item?.Id === film.Id && !p.state.error && mpv.opened[mpv.opened.length - 1].includes(film.Id.replace(/-/g, "")), "two quick choices: the last one plays");
+  check(near(p.state.position, 63, 6), `at its own place (${p.state.position.toFixed(1)})`);
+  // Closed while it's still being opened: nothing starts afterwards.
+  await p.close(); await sleep(500);
+  mpv.opened.length = 0;
+  void p.playItem(eps[0], { startSeconds: 0 }); await sleep(30); await p.close(); await sleep(3000);
+  check(!p.state.active && (await mpv.get("idle-active")) === "yes", "closed at once: nothing plays on unseen");
+  // The server can't be asked for the next one: that's said, and the one before it doesn't play on.
+  await p.playItem(film, { startSeconds: 100 }); await at(film);
+  await p.enqueue([eps[1]], true);
+  const ask = api.playbackInfo.bind(api);
+  (api as any).playbackInfo = async () => { throw new Error("The server isn't answering."); };
+  await p.next(); await sleep(1000);
+  check(!!p.state.error && p.state.item?.Id === eps[1].Id && (await mpv.get("idle-active")) === "yes", `a title that can't be opened says so (${JSON.stringify(p.state.error)}) and nothing plays underneath`);
+  (api as any).playbackInfo = ask;
+  await p.retry(); await at(eps[1]);
+  check(!p.state.error, "Try again plays it");
+  await p.close();
+  // Autoplay off, credits skipped by themselves: the episode ends, the next one doesn't start.
+  settings = { ...settings, autoNext: "off", segmentActions: { ...settings.segmentActions, Outro: "skip" } };
+  const segments = api.segments.bind(api);
+  (api as any).segments = async (id: string) => ({ Items: id === eps[0].Id ? [{ Id: "credits", ItemId: id, Type: "Outro", StartTicks: 30e7, EndTicks: 60e7 }] : [] });
+  await p.playItem(eps[0], { startSeconds: 20 }); await at(eps[0]); await sleep(1500);
+  await p.seek(31); await sleep(6000);
+  check(p.state.item?.Id === eps[0].Id, `autoplay off: skipped credits don't start the next episode (${p.state.item?.Name}, ended ${p.state.ended})`);
+  await p.close();
+  settings = { ...settings, autoNext: "smart" };
+  await p.playItem(eps[0], { startSeconds: 20 }); await at(eps[0]); await sleep(1500);
+  await p.seek(31);
+  check(await until("episode 2 after the credits", () => p.state.item?.Id === eps[1].Id && p.state.position > 0, 30), "with autoplay on they do");
+  (api as any).segments = segments;
+  // Watching together: the arrow keys move the group too.
+  const group: number[] = [];
+  p.sync = { pause: async () => {}, unpause: async () => {}, seek: async (s) => { group.push(s); }, buffering() {}, ready() {} };
+  const here = p.state.position; await p.seekBy(10); p.sync = null;
+  check(group.length === 1 && near(group[0], here + 10, 3), `skipping 10 s in a group asks the group (${group.map((x) => x.toFixed(1))})`);
+  await p.close();
+  settings = { ...settings, segmentActions: { ...DEFAULT_SETTINGS.segmentActions } };
+}
 
 console.log("\nMusic");
 const song = (await find({ includeItemTypes: ["Audio"] }))[0];

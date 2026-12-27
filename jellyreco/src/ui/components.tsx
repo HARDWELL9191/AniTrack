@@ -148,7 +148,6 @@ export function ProgressLine({ percent }: { percent: number }) {
   return <div className="card-progress"><div style={{ width: `${percent}%` }} /></div>;
 }
 
-/** A cover card. Click opens it, the play button plays it, right-click opens the menu. */
 /** The age bubble (PG / 13+ / 17+ / 18+), black glass, as on the iPhone. */
 export function AgeBubble({ rating }: { rating?: string | null }) {
   const label = ageBucket(rating);
@@ -160,7 +159,7 @@ export function MatchBubble({ value }: { value: number }) {
   return <span className="bubble bubble-match">{value}%</span>;
 }
 
-/** A cover card. Bubbles as on the iPhone: on every anime, show and movie
+/** A cover card. Click opens it, the play button plays it, right-click opens the menu. Bubbles as on the iPhone: on every anime, show and movie
  *  poster the age (and favorite heart) top left, watched / unwatched count top right, match bottom
  *  left; on landscape stills (Continue watching, Next up) only the match, top left. `nowOnServer` adds My
  *  List's green cloud (a pick you've since added to the server) bottom right. */
@@ -502,12 +501,19 @@ export function Dropdown<T>({ label, icon, items, onPick, align = "right", compa
   );
 }
 
+/** The open dialogs, the top one last: Esc closes that one only. */
+const dialogs: object[] = [];
+
 export function Modal({ title, onClose, children, width = 560, actions, closeLabel = "Close" }: { title: ReactNode; onClose: () => void; children: ReactNode; width?: number; actions?: ReactNode; closeLabel?: string }) {
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    const me = {};
+    dialogs.push(me);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && dialogs[dialogs.length - 1] === me) { e.stopImmediatePropagation(); close.current(); } };
     window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+    return () => { window.removeEventListener("keydown", esc); dialogs.splice(dialogs.indexOf(me), 1); };
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal" style={{ width }} role="dialog" aria-modal="true">

@@ -136,7 +136,10 @@ export class Discovery {
   builtAt = new Map<string, number>();
   usedAI = false;
   private generation = new Map<string, number>();
+  /** Counts builds; never starts over, so a build from before a reset (another account) can't pass for a new one. */
+  private builds = 0;
   private idMap = loadIdMap();
+  private idCount = Object.keys(this.idMap).length;
   private onChange: () => void;
   constructor(onChange: () => void) { this.onChange = onChange; }
 
@@ -173,7 +176,7 @@ export class Discovery {
 
   async build(c: DiscoveryContext, sourceId: string, genre: string | null) {
     // Only the newest build of a library owns its spinner and status.
-    const gen = (this.generation.get(sourceId) ?? 0) + 1;
+    const gen = ++this.builds;
     this.generation.set(sourceId, gen);
     const mine = () => this.generation.get(sourceId) === gen;
     const step = (text: string) => { if (mine()) { this.status.set(sourceId, text); this.onChange(); } };
@@ -205,7 +208,7 @@ export class Discovery {
     if (!found && tvdb && tv) found = await tmdb.find(tvdb, "tvdb_id", tv);
     if (!found) found = await tmdb.search(i.OriginalTitle ?? i.Name ?? "", i.ProductionYear, tv);
     if (!found && i.OriginalTitle) found = await tmdb.search(i.Name ?? "", i.ProductionYear, tv);
-    if (found) this.idMap[i.Id] = found;
+    if (found) { this.idMap[i.Id] = found; this.idCount++; }
     return found;
   }
 
@@ -412,18 +415,15 @@ export class Discovery {
   /** "More like this" for an outside title: TMDB's also-liked list, minus anything you have. */
   async moreLike(c: DiscoveryContext, t: ExternalTitle): Promise<ExternalTitle[]> {
     await c.reco.ensure().catch(() => {});
-    const owned = new OwnedIndex(c.reco.owned, this.idMap);
     const hidden = c.storage?.hiddenIds() ?? new Set<string>();
     const recs = await c.tmdb.recommendations(t.sourceId, !isMovie(t)).catch(() => [] as ExternalTitle[]);
-    return recs.filter((x) => !owned.contains(x) && !hidden.has(titleId(x)) && !x.isAdult);
+    return recs.filter((x) => !this.ownedItem(c, x) && !hidden.has(titleId(x)) && !x.isAdult);
   }
 
-  /** Is an outside title on your server now (you added it since)? */
-  ownedNow(c: DiscoveryContext, t: ExternalTitle) { return !!this.ownedItem(c, t); }
+
   /** The server title a pick turned into once it was added to the server (My List's green cloud). */
   ownedItem(c: DiscoveryContext, t: ExternalTitle): Item | undefined {
-    const ids = Object.keys(this.idMap).length;
-    if (this.ownedIndexFor !== c.reco.owned || this.ownedIndexIds !== ids) { this.ownedIndex = new OwnedIndex(c.reco.owned, this.idMap); this.ownedIndexFor = c.reco.owned; this.ownedIndexIds = ids; }
+    if (this.ownedIndexFor !== c.reco.owned || this.ownedIndexIds !== this.idCount) { this.ownedIndex = new OwnedIndex(c.reco.owned, this.idMap); this.ownedIndexFor = c.reco.owned; this.ownedIndexIds = this.idCount; }
     return this.ownedIndex!.find(t);
   }
   private ownedIndex: OwnedIndex | null = null;

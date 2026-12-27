@@ -237,12 +237,13 @@ export class AniListClient {
   /** `waitOnRateLimit: false`: give up at once when AniList is busy (optional lookups). */
   async run<T>(query: string, variables: Record<string, unknown> = {}, waitOnRateLimit = true): Promise<T> {
     const mutation = query.trim().startsWith("mutation");
+    const token = this.token; // whose request this is, also when it has to wait and the account changes meanwhile
     for (let attempt = 1; ; attempt++) {
       let res: Response;
       try {
         res = await fetchImpl("https://graphql.anilist.co", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json", ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+          headers: { "Content-Type": "application/json", Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({ query, variables }),
         });
       } catch (e) {

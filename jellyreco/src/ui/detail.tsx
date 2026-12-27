@@ -1,13 +1,13 @@
 // Details for anything: movies, shows (seasons + episodes), seasons, episodes, albums, artists,
 // collections, playlists, channels, programs, books and photos.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Select } from "./select";
 import { LIST_FIELDS } from "../core/api";
 import { toggleMyList } from "./foryou";
 import { AccountStorage } from "../core/storage";
 import { chooseTracks, handPicks } from "../core/tracks";
-import type { Item, MediaStream } from "../core/types";
+import type { Item, ItemsResult, MediaStream } from "../core/types";
 import { isSpecialsSeason, specialsLast, startEpisode, ticksToSeconds } from "../core/types";
 import {
   AgeBubble, backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, MatchBubble, Shelf, Spinner, useLoad, menuSpot } from "./components";
@@ -275,13 +275,15 @@ function TrailerButton({ item }: { item: Item }) {
 function SeriesBody({ series }: { series: Item }) {
   const model = useModel();
   const navigate = useNavigate();
-  const { data: seasons } = useLoad(() => model.api!.seasons(series.Id), [series.Id, model.dataVersion]);
+  // (Asked for once: the loader below waits for the same answer.)
+  const asked = useRef<Promise<ItemsResult> | null>(null);
+  const { data: seasons } = useLoad(() => (asked.current = model.api!.seasons(series.Id)), [series.Id, model.dataVersion]);
   // Where you were, else Season 1; specials only once the seasons are watched (same rule as Play).
   const { data: nextEp } = useLoad(async () => {
     const [up, all, seasonList] = await Promise.all([
       model.api!.nextUp({ seriesId: series.Id, limit: 1, enableResumable: true }),
       model.api!.episodes(series.Id, { limit: 2000 }),
-      model.api!.seasons(series.Id),
+      asked.current!,
     ]);
     const specials = new Set(seasonList.Items.filter(isSpecialsSeason).map((s) => s.Id));
     return startEpisode(all.Items.filter((e) => e.LocationType !== "Virtual"), up.Items[0], specials) ?? null;

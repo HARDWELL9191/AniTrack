@@ -176,9 +176,9 @@ export class Jellyfin {
     return this.post<void>("/Sessions/Capabilities/Full", {
       PlayableMediaTypes: ["Video", "Audio", "Photo"],
       SupportedCommands: [
-        "MoveUp", "MoveDown", "MoveLeft", "MoveRight", "Select", "Back", "ToggleFullscreen", "GoHome", "GoToSettings", "VolumeUp",
-        "VolumeDown", "ToggleMute", "SetVolume", "SetAudioStreamIndex", "SetSubtitleStreamIndex", "DisplayContent", "DisplayMessage",
-        "SetPlaybackOrder", "SetRepeatMode", "PlayMediaSource", "PlayTrailers", "Mute", "Unmute",
+        // What socket.ts does.
+        "GoHome", "VolumeUp", "VolumeDown", "ToggleMute", "Mute", "Unmute", "SetVolume", "SetAudioStreamIndex", "SetSubtitleStreamIndex",
+        "DisplayMessage", "SetRepeatMode",
       ],
       SupportsMediaControl: true,
       SupportsPersistentIdentifier: true,
@@ -233,7 +233,7 @@ export class Jellyfin {
   similar(id: string, limit = 16) { return this.get<ItemsResult>(`/Items/${id}/Similar`, { userId: this.userId, limit, fields: LIST_FIELDS }); }
   specialFeatures(id: string) { return this.get<Item[]>(`/Items/${id}/SpecialFeatures`, { userId: this.userId }); }
   localTrailers(id: string) { return this.get<Item[]>(`/Items/${id}/LocalTrailers`, { userId: this.userId }); }
-  additionalParts(id: string) { return this.get<ItemsResult>(`/Videos/${id}/AdditionalParts`, { userId: this.userId }); }
+
   intros(id: string) { return this.get<ItemsResult>(`/Items/${id}/Intros`, { userId: this.userId }); }
   themeMedia(id: string) { return this.get<{ ThemeSongsResult?: ItemsResult & { OwnerId?: string }; ThemeVideosResult?: ItemsResult & { OwnerId?: string } }>(`/Items/${id}/ThemeMedia`, { userId: this.userId, inheritFromParent: true, sortBy: ["Random"] }); }
   ancestors(id: string) { return this.get<Item[]>(`/Items/${id}/Ancestors`, { userId: this.userId }); }
@@ -281,7 +281,7 @@ export class Jellyfin {
   reportStart(body: Record<string, unknown>) { return this.post<void>("/Sessions/Playing", body); }
   reportProgress(body: Record<string, unknown>) { return this.post<void>("/Sessions/Playing/Progress", body); }
   reportStopped(body: Record<string, unknown>) { return this.post<void>("/Sessions/Playing/Stopped", body); }
-  pingTranscode(playSessionId: string) { return this.post<void>("/Sessions/Playing/Ping", undefined, { playSessionId }); }
+
   stopEncoding(playSessionId: string) { return this.del<void>("/Videos/ActiveEncodings", { deviceId: this.deviceId, playSessionId }); }
 
   /** The file as stored: what mpv plays when it can play anything (no transcoding). */
@@ -373,5 +373,3 @@ export function numericId(guid: string): number {
   }
   return (h1 & 0xfffff) * 0x100000000 + h2;
 }
-
-export type { Item };

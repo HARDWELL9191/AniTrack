@@ -1,5 +1,5 @@
-//! JellyReco for Windows: the native side. The app (screens, Jellyfin, picks) is the web front
-//! end; this part runs mpv (playback), the on-device AI (For You), and keeps sign-ins encrypted.
+//! JellyReco for Windows and Linux: the native side. The app (screens, Jellyfin, picks) is the web
+//! front end; this part runs mpv (playback), the on-device AI (For You), and keeps sign-ins encrypted.
 
 pub mod ai;
 pub mod mpv;
@@ -34,11 +34,18 @@ fn keyed(map: HashMap<i64, Vec<f32>>) -> HashMap<String, Vec<f32>> {
     map.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
+/// Runs work that can take a while (disk, the desktop's keyring, big answers) away from the main
+/// thread, which draws the window and hands over the mouse and keyboard.
+async fn away<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())
+}
+
 // MARK: Playback
 
 #[tauri::command]
-fn mpv_info(state: tauri::State<'_, AppState>) -> mpv::Info {
-    state.mpv.info()
+async fn mpv_info(state: tauri::State<'_, AppState>) -> Result<mpv::Info, String> {
+    let engine = state.mpv.clone();
+    away(move || engine.info()).await
 }
 
 /// Creates mpv inside the main window (video behind the transparent WebView).
@@ -111,8 +118,9 @@ async fn ai_start(state: tauri::State<'_, AppState>) -> Result<ai::Status, Strin
 }
 
 #[tauri::command]
-fn ai_cached(ids: Vec<i64>, state: tauri::State<'_, AppState>) -> HashMap<String, Vec<f32>> {
-    keyed(state.ai.cached(&ids))
+async fn ai_cached(ids: Vec<i64>, state: tauri::State<'_, AppState>) -> Result<HashMap<String, Vec<f32>>, String> {
+    let engine = state.ai.clone();
+    away(move || keyed(engine.cached(&ids))).await
 }
 
 /// Runs off the UI thread: model start-up and embedding never block the window.
@@ -128,15 +136,19 @@ async fn ai_vectors(items: Vec<EmbedItem>, state: tauri::State<'_, AppState>) ->
 
 // MARK: Accounts and system
 
-/// Saved servers and sign-in tokens, encrypted for your Windows account (DPAPI).
+/// Saved servers and sign-in tokens, encrypted (see secure.rs). Away from the main thread: a locked
+/// keyring asks for its password, and the window stood still until that was answered.
 #[tauri::command]
-fn accounts_load(app: tauri::AppHandle) -> Option<String> {
-    secure::load(&accounts_path(&app))
+async fn accounts_load(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let path = accounts_path(&app);
+    away(move || secure::load(&path)).await
 }
 
+/// (The page sends one at a time, in order.)
 #[tauri::command]
-fn accounts_save(app: tauri::AppHandle, data: Option<String>) -> Result<(), String> {
-    secure::store(&accounts_path(&app), data.as_deref())
+async fn accounts_save(app: tauri::AppHandle, data: Option<String>) -> Result<(), String> {
+    let path = accounts_path(&app);
+    away(move || secure::store(&path, data.as_deref())).await?
 }
 
 fn accounts_path(app: &tauri::AppHandle) -> std::path::PathBuf {
@@ -220,8 +232,8 @@ async fn anilist_login(app: tauri::AppHandle, client_id: String) -> Result<Strin
 
 /// Battery saver on: the AI part pauses.
 #[tauri::command]
-fn power_saver() -> bool {
-    secure::battery_saver_on()
+async fn power_saver() -> Result<bool, String> {
+    away(secure::battery_saver_on).await
 }
 
 /// The computer's name, shown to the server as this device.
@@ -260,12 +272,11 @@ fn linux_environment() {
     }
 }
 
-/// Linux: the page is drawn on the GPU and follows the display's refresh rate (JELLYRECO_WEBKIT_60HZ keeps
-/// WebKitGTK's own near-60 limit). WebKitGTK's API is looked up at run time, so an older one keeps its defaults.
+/// Linux: the page is drawn on the GPU and follows the display's refresh rate. WebKitGTK's API is looked up at run time, so an older one keeps its defaults.
 #[cfg(target_os = "linux")]
 fn tune_webkit(w: &tauri::WebviewWindow) {
     use std::ffi::{c_int, c_void};
-    let keep_60 = std::env::var_os("JELLYRECO_WEBKIT_60HZ").is_some();
+
     let _ = w.with_webview(move |wv| {
         use gtk::glib::object::ObjectType;
         let view = wv.inner().as_ptr() as *mut c_void;
@@ -288,9 +299,7 @@ fn tune_webkit(w: &tauri::WebviewWindow) {
                     eprintln!("[webkit] hardware acceleration policy: {}", ["on demand", "always", "never"].get(get_policy(settings) as usize).unwrap_or(&"?"));
                 }
             }
-            if !keep_60 {
-                display::page_at_display_rate(&wv.inner());
-            }
+            display::page_at_display_rate(&wv.inner());
             // Letters as the font has them, like on Windows: since FreeType 2.14, hinting (nudging them onto whole pixels)
             // spaces the app's font (Inter) up to 4 % wider.
             if let Some(gtk) = gtk::Settings::default() {
@@ -298,10 +307,7 @@ fn tune_webkit(w: &tauri::WebviewWindow) {
             }
             use gtk::prelude::*;
             let view = wv.inner();
-            display::pace::measure(&view);
-            if std::env::var_os("JELLYRECO_BLANK_COPY").is_none() {
-                display::pace::nothing_under(&view); // (the variable: as before, to compare)
-            }
+            display::pace::nothing_under(&view);
             // (Wayland doesn't say so when a window moves to another monitor: looked up when the pointer comes in.)
             display::pace::keep_following(&view);
             display::pace::no_gtk_limit(&view);
@@ -379,13 +385,13 @@ fn platform() -> &'static str {
 }
 
 /// Writes a file the person picked in a Save dialog (logs, backups).
-#[tauri::command]
+#[tauri::command(async)]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
     std::fs::write(&path, contents).map_err(|e| e.to_string())
 }
 
 /// Reads a file the person picked in an Open dialog (image uploads), as base64. Size-capped.
-#[tauri::command]
+#[tauri::command(async)]
 fn read_file_base64(path: String) -> Result<String, String> {
     use base64::Engine as _;
     let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
@@ -398,7 +404,7 @@ fn read_file_base64(path: String) -> Result<String, String> {
 
 /// Saves a subtitle the player made (an external PGS .sup rewritten as Matroska, see pgs.ts) in the
 /// app's cache and returns its path for mpv. Copies older than a day are cleared out.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_subtitle(app: tauri::AppHandle, name: String, data: String) -> Result<String, String> {
     use base64::Engine as _;
     let name: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.').collect();
@@ -446,10 +452,12 @@ pub fn run() {
     // A second launch focuses the running window.
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            // A file opened with the app (drag onto the exe): play it.
-            if let Some(path) = argv.iter().skip(1).find(|a| !a.starts_with('-')) {
-                let _ = app.emit("open-file", path.clone());
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            // A file opened with the app (drag onto the exe): play it. ("film.mkv" typed in a terminal
+            // is in the folder that terminal is in.)
+            let cwd = std::path::Path::new(&cwd);
+            if let Some(path) = argv.iter().skip(1).filter(|a| !a.starts_with('-')).map(|a| cwd.join(a)).find(|p| p.is_file()) {
+                let _ = app.emit("open-file", path.to_string_lossy().into_owned());
             }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -514,8 +522,9 @@ pub fn run() {
             if let (tauri::WindowEvent::Moved(_), "main") = (event, window.label()) {
                 display::window_moved(window);
             }
-            // Closing the window stops mpv first, so audio never outlives the window.
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
+            // Closing the app's window stops mpv first, so audio never outlives it. (Not AniList's login window:
+            // music may be playing meanwhile.)
+            if let (tauri::WindowEvent::CloseRequested { .. }, "main") = (event, window.label()) {
                 if let Some(state) = window.app_handle().try_state::<AppState>() {
                     state.mpv.destroy();
                 }

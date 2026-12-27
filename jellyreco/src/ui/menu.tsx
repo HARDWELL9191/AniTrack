@@ -34,8 +34,9 @@ export function itemMenuItems(model: AppModel, item: Item, context?: "resume" | 
     if ((item.UserData?.PlaybackPositionTicks ?? 0) > 0) items.push({ value: () => void p?.playItem(item, { startSeconds: 0 }), label: "Play from start", icon: "repeat" });
     if (item.IsFolder || ["Series", "Season", "MusicAlbum", "MusicArtist", "Playlist", "BoxSet"].includes(item.Type)) items.push({ value: () => void p?.playItem(item, { shuffle: true }), label: "Shuffle", icon: "shuffle" });
     if (p?.state.active) {
-      items.push({ value: () => void p.enqueue(item, true), label: "Play next", icon: "next" });
-      items.push({ value: () => void p.enqueue(item), label: "Add to queue", icon: "queue" });
+      const add = (next: boolean) => () => void p.enqueue([item], next).catch((e) => model.fail(e));
+      items.push({ value: add(true), label: "Play next", icon: "next" });
+      items.push({ value: add(false), label: "Add to queue", icon: "queue" });
     }
     if (["Audio", "MusicAlbum", "MusicArtist", "MusicGenre"].includes(item.Type)) items.push({
       value: async () => { try { const r = await model.api!.instantMix(item.Id); await p?.playNow(r.Items, 0); } catch (e) { model.fail(e); } }, label: "Instant mix", icon: "sparkles",
@@ -146,8 +147,9 @@ export function ItemMenu() {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); ui.showMenu(null); } };
     const t = setTimeout(() => window.addEventListener("mousedown", close), 0);
     window.addEventListener("keydown", esc, true);
-    window.addEventListener("blur", () => ui.showMenu(null), { once: true });
-    return () => { clearTimeout(t); window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc, true); };
+    const blur = () => ui.showMenu(null);
+    window.addEventListener("blur", blur);
+    return () => { clearTimeout(t); window.removeEventListener("blur", blur); window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc, true); };
   }, [m]);
   useLayoutEffect(() => {
     // Keep it on screen; under its button if it has one, wherever the page glides.

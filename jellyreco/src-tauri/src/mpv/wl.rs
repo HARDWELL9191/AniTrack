@@ -527,7 +527,6 @@ fn draw_thread(
     // What the surface was last drawn for (nothing is drawn before the first frame).
     let mut sized: Option<(Place, i32, i32)> = None;
     let mut stats = Stats::new();
-    let shrink = std::env::var("JELLYRECO_VIDEO_SHRINK").ok().and_then(|v| v.parse::<i32>().ok()).filter(|v| *v > 0).unwrap_or(1);
     loop {
         let stop = {
             let mut todo = shared.todo.lock().unwrap();
@@ -548,8 +547,7 @@ fn draw_thread(
             Some(s) => ((v as i64 * s as i64 + 60) / 120) as i32,
             None => v * place.scale,
         };
-        // (Checks on a machine without a graphics card draw it smaller: JELLYRECO_VIDEO_SHRINK.)
-        let (w, h) = ((size(place.w) / shrink).max(1), (size(place.h) / shrink).max(1));
+        let (w, h) = (size(place.w).max(1), size(place.h).max(1));
         let resized = sized != Some((place, w, h));
         if !new && (!resized || sized.is_none()) {
             continue;

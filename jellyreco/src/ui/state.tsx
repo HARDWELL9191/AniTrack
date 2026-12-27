@@ -8,15 +8,17 @@ import type { Item } from "../core/types";
 
 export const ModelContext = createContext<AppModel | null>(null);
 
-/** The app model; the component re-renders whenever it changes. */
-export function useModel(): AppModel {
-  const model = useContext(ModelContext)!;
-  useSyncExternalStore(model.subscribe, () => model.version);
-  return model;
-}
-
 /** False for a page that's kept but not shown: another tab, a page opened over it, or a video on top. */
 export const PageShown = createContext(true);
+
+/** The app model; the component re-renders whenever it changes (on a page that isn't shown: once it is again). */
+export function useModel(): AppModel {
+  const model = useContext(ModelContext)!;
+  const shown = useContext(PageShown), seen = useRef(model.version);
+  if (shown) seen.current = model.version;
+  useSyncExternalStore(model.subscribe, () => (shown ? model.version : seen.current));
+  return model;
+}
 const onVisibility = (fn: () => void) => { document.addEventListener("visibilitychange", fn); return () => document.removeEventListener("visibilitychange", fn); };
 /** This page is on screen (and the window isn't minimized). */
 export function usePageShown(): boolean {
@@ -44,7 +46,7 @@ export type Route =
   | { kind: "genre"; name: string; id?: string; parentId?: string | null; types?: string[] }
   | { kind: "studio"; name: string; id?: string }
   | { kind: "dashboard"; page: string; arg?: string }
-  | { kind: "liveGuide" }
+
   | { kind: "animeLists" }
   | { kind: "movieList" }
   | { kind: "showList" }
@@ -62,11 +64,11 @@ export type Sheet =
   | { kind: "editTimer"; id: string; series: boolean }
   | { kind: "addToPlaylist"; items: Item[] }
   | { kind: "addToCollection"; items: Item[] }
-  | { kind: "share"; item: Item }
+
   | { kind: "quickConnectApprove" }
   | { kind: "syncPlay" }
   | { kind: "remoteControl" }
-  | { kind: "versions"; item: Item; onPick: (mediaSourceId: string) => void }
+
   | { kind: "why"; item: Item; because: string[]; highlights: string[] }
   | { kind: "tmdb"; item: ExternalTitle }
   | { kind: "anilistRate"; media: Media; finished?: boolean }
@@ -110,6 +112,12 @@ class UIStore {
   popToRoot(tab: Tab) {
     this.stacks = { ...this.stacks, [tab]: [] };
     this.changed();
+  }
+  /** Another account: none of the last one's pages (called while the app is drawn: nobody is told). */
+  forget() {
+    this.stacks = Object.fromEntries(Object.keys(this.stacks).map((k) => [k, []])) as unknown as Record<Tab, Route[]>;
+    this.sheets = [];
+    this.menu = null;
   }
   openSheet(s: Sheet) {
     this.sheets = [...this.sheets, s];

@@ -5,6 +5,22 @@
 
 use std::path::Path;
 
+/// Replaces a file in one step: a crash or power cut leaves the old one or the new one, never half of it
+/// (that would sign you out of every server).
+fn replace(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let part = path.with_extension("part");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&part)?;
+    file.write_all(data)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&part, path)
+}
+
 #[cfg(windows)]
 mod dpapi {
     use windows_sys::Win32::Foundation::LocalFree;
@@ -69,7 +85,7 @@ pub fn store(path: &Path, token: Option<&str>) -> Result<(), String> {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
-            std::fs::write(path, sealed).map_err(|e| e.to_string())
+            replace(path, &sealed).map_err(|e| e.to_string())
         }
     }
 }
@@ -129,8 +145,6 @@ pub fn load(path: &Path) -> Option<String> {
 
 #[cfg(target_os = "linux")]
 pub fn store(path: &Path, token: Option<&str>) -> Result<(), String> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     match token {
         None | Some("") => {
             keyring::remove();
@@ -145,8 +159,7 @@ pub fn store(path: &Path, token: Option<&str>) -> Result<(), String> {
                 Ok(()) => IN_KEYRING.to_string(),
                 Err(_) => t.to_string(), // no keyring on this desktop: a file only you can read
             };
-            let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path).map_err(|e| e.to_string())?;
-            f.write_all(contents.as_bytes()).map_err(|e| e.to_string())
+            replace(path, contents.as_bytes()).map_err(|e| e.to_string())
         }
     }
 }
@@ -191,6 +204,9 @@ mod tests {
         let path = std::env::temp_dir().join(format!("jellyreco-token-{}.bin", std::process::id()));
         super::store(&path, Some("abc.def")).unwrap();
         assert_eq!(super::load(&path).as_deref(), Some("abc.def"));
+        super::store(&path, Some("second")).unwrap();
+        assert_eq!(super::load(&path).as_deref(), Some("second"), "an existing file is replaced");
+        assert!(!path.with_extension("part").exists(), "nothing left behind");
         super::store(&path, None).unwrap();
         assert_eq!(super::load(&path), None);
     }

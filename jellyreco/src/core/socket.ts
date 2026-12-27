@@ -17,6 +17,8 @@ export interface SocketHooks {
   toast: (text: string) => void;
   message: (header: string, text: string) => void;
   goHome: () => void;
+  /** The connection is up (at the start, and again after the server was away). */
+  connected: () => void;
 }
 
 export class ServerSocket {
@@ -47,7 +49,7 @@ export class ServerSocket {
     let ws: WebSocket;
     try { ws = new WebSocket(url); } catch { this.scheduleReconnect(); return; }
     this.ws = ws;
-    ws.onopen = () => { this.retry = 0; };
+    ws.onopen = () => { this.retry = 0; this.hooks.connected(); };
     ws.onmessage = (ev) => { try { this.onMessage(JSON.parse(ev.data as string) as Msg); } catch { /* ignore */ } };
     ws.onclose = () => { if (this.keepAlive) clearInterval(this.keepAlive); this.keepAlive = null; this.scheduleReconnect(); };
     ws.onerror = () => ws.close();
@@ -65,7 +67,10 @@ export class ServerSocket {
 
   close() {
     this.closed = true;
+    this.leftGroup(); // the player's own again
     if (this.keepAlive) clearInterval(this.keepAlive);
+    if (this.dataTimer) clearTimeout(this.dataTimer);
+    if (this.libraryTimer) clearTimeout(this.libraryTimer);
     this.ws?.close();
   }
 
@@ -123,8 +128,7 @@ export class ServerSocket {
         if (!p || !d.ItemIds?.length) break;
         void this.api.items({ ids: d.ItemIds, fields: ["MediaSources", "Chapters", "Trickplay"] }).then(async (r): Promise<unknown> => {
           const ordered = d.ItemIds.map((id) => r.Items.find((i) => i.Id === id)).filter((x): x is Item => !!x);
-          if (d.PlayCommand === "PlayNext") return Promise.all(ordered.map((i) => p.enqueue(i, true)));
-          if (d.PlayCommand === "PlayLast") return Promise.all(ordered.map((i) => p.enqueue(i)));
+          if (d.PlayCommand === "PlayNext" || d.PlayCommand === "PlayLast") return p.enqueue(ordered, d.PlayCommand === "PlayNext");
           if (d.PlayCommand === "PlayShuffle") return p.playItem(ordered[0], { shuffle: true, queue: ordered });
           if (d.PlayCommand === "PlayInstantMix") return this.api.instantMix(ordered[0].Id).then((x) => p.playNow(x.Items, 0));
           return p.playItem(ordered[d.StartIndex ?? 0], {
@@ -139,8 +143,9 @@ export class ServerSocket {
         if (!p?.state.active) break;
         switch (d.Command) {
           case "Stop": void p.close(); break;
-          case "Pause": void p.setPaused(true); break;
-          case "Unpause": void p.setPaused(false); break;
+          // (Through the group while watching together, like the buttons.)
+          case "Pause": if (!p.state.paused) void p.togglePause(); break;
+          case "Unpause": if (p.state.paused) void p.togglePause(); break;
           case "PlayPause": void p.togglePause(); break;
           case "NextTrack": void p.next(); break;
           case "PreviousTrack": void p.previous(); break;

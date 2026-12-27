@@ -65,7 +65,6 @@ if (native) {
     command: (args) => invoke("mpv_command", { args }),
     set: (name, value) => invoke("mpv_set", { name, value }),
     get: (name) => invoke<string | null>("mpv_get", { name }),
-    setVisible: async () => { /* the video shows through the page while the player is open (video-mode) */ },
     destroy: () => invoke("mpv_destroy"),
     onEvent: (fn) => { handlers.add(fn); return () => void handlers.delete(fn); },
   });
@@ -77,8 +76,10 @@ if (!native && import.meta.env.DEV && new URLSearchParams(location.search).has("
   setEngine(mockEngine());
 }
 
+// One save after the other: the newest is the one that stays.
+let saving: Promise<void> = Promise.resolve();
 const store: TokenStore = native
-  ? { load: () => invoke<string | null>("accounts_load"), save: (data) => invoke("accounts_save", { data }) }
+  ? { load: () => invoke<string | null>("accounts_load"), save: (data) => (saving = saving.catch(() => {}).then(() => invoke("accounts_save", { data }))) }
   : {
       // Browser preview only (development): kept in this browser.
       load: async () => localStorage.getItem("dev-accounts"),
@@ -92,6 +93,7 @@ model.player = player;
 void getEmbedder().setHardware?.(model.settings.aiHardware).catch(() => {});
 player.onError = (msg) => model.toast(msg, "error");
 player.onDataChanged = () => model.dataChanged();
+player.onAccount = (config) => model.followAccount(config);
 player.onWatched = (item) => void model.watchedSomething(item);
 // Linux: ask the desktop to keep the screen on while a video plays (Windows: mpv does it).
 player.onKeepAwake = (on) => {
@@ -114,6 +116,7 @@ model.subscribe(() => {
     libraryChanged: () => void model.reco.ensure(true).then(() => model.dataChanged()).catch(() => {}),
     toast: (t) => model.toast(t),
     message: (header, text) => model.toast(`${header}: ${text}`),
+    connected: () => void model.reconnected(),
     goHome: () => { ui.popToRoot(model.tab); model.tab = "home"; model.notify(); },
   });
 });

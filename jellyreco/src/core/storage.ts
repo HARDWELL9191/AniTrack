@@ -8,11 +8,12 @@
 //   windowssettings this PC app's own settings
 // For titles on your server, Not for me is Jellyfin's own thumbs-down (UserData.Likes = false).
 //
-// Every save reads the record first and changes only its own keys, so the phone and the PC never
-// overwrite each other's changes.
+// Every save reads the record first and changes only its own keys; in a list, only what was added or
+// removed here since it was last read. So the phone and the PC never overwrite each other's changes.
+// If the record can't be read, nothing is written.
 
 import type { Jellyfin } from "./api";
-import { encodeEntry, type ExternalTitle, externalTitle, listEntryForServer, listEntryForTitle, type MyListEntry, myListEntry, slim, titleId } from "./titles";
+import { encodeEntry, entryId, type ExternalTitle, externalTitle, listEntryForServer, listEntryForTitle, type MyListEntry, myListEntry, slim, titleId } from "./titles.ts";
 
 export const STORAGE_ID = "jellyreco-lists";
 export const STORAGE_CLIENT = "jellyreco";
@@ -31,8 +32,30 @@ function parse(raw: string | null | undefined): unknown {
   if (!raw) return null;
   try { return JSON.parse(raw); } catch { return null; }
 }
-const titlesOf = (raw: string | null | undefined) => (Array.isArray(parse(raw)) ? (parse(raw) as unknown[]).map(externalTitle).filter((t): t is ExternalTitle => !!t) : []);
-const entriesOf = (raw: string | null | undefined) => (Array.isArray(parse(raw)) ? (parse(raw) as unknown[]).map(myListEntry).filter((e): e is MyListEntry => !!e) : []);
+const listOf = (raw: string | null | undefined): unknown[] => { const v = parse(raw); return Array.isArray(v) ? v : []; };
+const titlesOf = (raw: string | null | undefined) => listOf(raw).map(externalTitle).filter((t): t is ExternalTitle => !!t);
+const entriesOf = (raw: string | null | undefined) => listOf(raw).map(myListEntry).filter((e): e is MyListEntry => !!e);
+
+/** This PC's changes since `base` (added here, removed here) on top of the server's copy, as on the
+ *  iPhone: what another device added stays, also what this version can't read (`id` null). */
+function merge<L, S>(local: L[], base: L[], server: S[], idOf: (x: L) => string, serverId: (x: S) => string | null, write: (x: L) => S): S[] {
+  const baseIds = new Set(base.map(idOf)), localIds = new Set(local.map(idOf));
+  const top: S[] = [], bottom: S[] = [], added = new Set<string>();
+  let pastKnown = false;
+  for (const x of local) {
+    const id = idOf(x);
+    if (baseIds.has(id)) { pastKnown = true; continue; }
+    if (added.has(id)) continue;
+    added.add(id);
+    (pastKnown ? bottom : top).push(write(x));
+  }
+  const kept = server.filter((x) => { const id = serverId(x); return id === null || (!added.has(id) && !(baseIds.has(id) && !localIds.has(id))); });
+  return [...top, ...kept, ...bottom];
+}
+const mergeEntries = (local: MyListEntry[], base: MyListEntry[], server: unknown[]) =>
+  merge<MyListEntry, unknown>(local, base, server, entryId, (x) => { const e = myListEntry(x); return e && entryId(e); }, encodeEntry);
+const mergeTitles = (local: ExternalTitle[], base: ExternalTitle[], server: unknown[]) =>
+  merge<ExternalTitle, unknown>(local, base, server, titleId, (x) => { const t = externalTitle(x); return t && titleId(t); }, slim);
 
 export class AccountStorage {
   myList: MyListEntry[] = [];
@@ -44,6 +67,10 @@ export class AccountStorage {
   /** This app's own settings (null until loaded or if none saved yet). */
   windowsSettings: Record<string, unknown> | null = null;
   loaded = false;
+  /** Your lists and settings were read for the first time (also when that only worked later on). */
+  onFirstLoad: (() => void) | null = null;
+  /** The lists as last read from or saved to the server: what changed here since is worked out against them. */
+  private base = { mylist: [] as MyListEntry[], notforme: [] as ExternalTitle[], seenelsewhere: [] as ExternalTitle[] };
   private queue: Promise<void> = Promise.resolve();
   private api: Jellyfin;
   constructor(api: Jellyfin) { this.api = api; }
@@ -53,11 +80,17 @@ export class AccountStorage {
   }
 
   private apply(custom: Record<string, string | null>) {
-    this.myList = entriesOf(custom.mylist);
+    // A change made here that isn't saved yet goes on top of what the server has.
+    const list = entriesOf(custom.mylist);
+    this.myList = mergeEntries(this.myList, this.base.mylist, list).map(myListEntry).filter((e): e is MyListEntry => !!e);
+    this.base.mylist = list;
     // Older iPhone builds kept For You picks in "wishlist": they belong on My List.
-    for (const t of titlesOf(custom.wishlist)) if (!this.myList.some((e) => e.external && titleId(e.external) === titleId(t))) this.myList.push(listEntryForTitle(t));
-    this.notForMe = titlesOf(custom.notforme);
-    this.seenElsewhere = titlesOf(custom.seenelsewhere);
+    for (const t of titlesOf(custom.wishlist)) if (!this.hasTitle(t)) this.myList.push(listEntryForTitle(t));
+    const out = titlesOf(custom.notforme), seen = titlesOf(custom.seenelsewhere);
+    this.notForMe = mergeTitles(this.notForMe, this.base.notforme, out) as ExternalTitle[];
+    this.seenElsewhere = mergeTitles(this.seenElsewhere, this.base.seenelsewhere, seen) as ExternalTitle[];
+    this.base.notforme = out;
+    this.base.seenelsewhere = seen;
     this.tmdbKey = (custom.tmdbkey ?? "").trim();
     const phone = parse(custom.settings);
     this.phoneSettings = phone && typeof phone === "object" && !Array.isArray(phone) ? (phone as Record<string, unknown>) : null;
@@ -66,16 +99,27 @@ export class AccountStorage {
   }
 
   async load() {
-    const prefs = await this.read();
-    this.apply(prefs?.CustomPrefs ?? {});
+    // In line with the saves: an answer from before a save must not put the old lists back.
+    const job = this.queue.catch(() => {}).then(async () => this.apply((await this.read())?.CustomPrefs ?? {}));
+    this.queue = job;
+    await job;
+    // Changes a failed save left behind (and picks from the old "wishlist"): saved now.
+    const listIds = (l: MyListEntry[]) => l.map(entryId).sort().join(), titleIds = (l: ExternalTitle[]) => l.map(titleId).sort().join();
+    if (listIds(this.myList) !== listIds(this.base.mylist)) void this.saveMyList().catch(() => {});
+    if (titleIds(this.notForMe) !== titleIds(this.base.notforme)) void this.saveTitles("notforme").catch(() => {});
+    if (titleIds(this.seenElsewhere) !== titleIds(this.base.seenelsewhere)) void this.saveTitles("seenelsewhere").catch(() => {});
+    if (this.loaded) return;
     await this.migrateOldWindowsLists().catch(() => {});
     this.loaded = true;
+    this.onFirstLoad?.();
   }
 
-  /** Read-modify-write of only the keys this change touches (queued, one at a time). */
-  private save(change: (custom: Record<string, string | null>) => void): Promise<void> {
+  /** Read-modify-write of only the keys this change touches (queued, one at a time). Without a fresh
+   *  read nothing is written: Jellyfin replaces the whole record, so everything else in it would go. */
+  private save(change: (custom: Record<string, string | null>) => void, saved?: () => void): Promise<void> {
     const job = this.queue.catch(() => {}).then(async () => {
-      const prefs = (await this.read().catch(() => null)) ?? {};
+      const prefs = await this.read();
+      if (!prefs || typeof prefs !== "object") throw new Error("The server didn't send your lists.");
       const custom: Record<string, string | null> = { ...(prefs.CustomPrefs ?? {}) };
       change(custom);
       const body: DisplayPreferencesDto = {
@@ -94,16 +138,40 @@ export class AccountStorage {
         CustomPrefs: custom,
       };
       await this.api.post(`/DisplayPreferences/${STORAGE_ID}`, body, { userId: this.api.userId, client: STORAGE_CLIENT });
+      saved?.();
     });
     this.queue = job;
     return job;
   }
 
-  // The iPhone keeps at most 1000 My List entries and 500 titles per list.
-  private saveMyList() { const json = JSON.stringify(this.myList.slice(0, 1000).map(encodeEntry)); return this.save((c) => { c.mylist = json; if (c.wishlist && c.wishlist !== "[]") c.wishlist = "[]"; }); }
-  private saveTitles(list: ExternalListName) {
-    const json = JSON.stringify((list === "notforme" ? this.notForMe : this.seenElsewhere).slice(0, 1500).map(slim)); // same limit as the iPhone (was 500)
-    return this.save((c) => { c[list] = json; });
+  // The iPhone keeps at most 1000 My List entries and 1500 titles per list.
+  private async saveMyList() {
+    let sent: MyListEntry[] = [], saved: MyListEntry[] = [];
+    await this.save((c) => {
+      sent = this.myList;
+      const all = mergeEntries(sent, this.base.mylist, listOf(c.mylist)).slice(0, 1000);
+      c.mylist = JSON.stringify(all);
+      if (c.wishlist && c.wishlist !== "[]") c.wishlist = "[]";
+      saved = all.map(myListEntry).filter((e): e is MyListEntry => !!e);
+    }, () => {
+      // What's saved shows here too (other devices' additions), with anything changed here meanwhile on top.
+      this.base.mylist = saved;
+      this.myList = merge<MyListEntry, MyListEntry>(this.myList, sent, saved, entryId, entryId, (x) => x);
+    });
+  }
+  private async saveTitles(list: ExternalListName) {
+    const get = () => (list === "notforme" ? this.notForMe : this.seenElsewhere);
+    let sent: ExternalTitle[] = [], saved: ExternalTitle[] = [];
+    await this.save((c) => {
+      sent = get();
+      const all = mergeTitles(sent, this.base[list], listOf(c[list])).slice(0, 1500);
+      c[list] = JSON.stringify(all);
+      saved = all.map(externalTitle).filter((t): t is ExternalTitle => !!t);
+    }, () => {
+      this.base[list] = saved;
+      const now = merge<ExternalTitle, ExternalTitle>(get(), sent, saved, titleId, titleId, (x) => x);
+      if (list === "notforme") this.notForMe = now; else this.seenElsewhere = now;
+    });
   }
 
   // MARK: My List

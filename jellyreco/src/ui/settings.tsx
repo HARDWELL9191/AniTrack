@@ -516,7 +516,7 @@ function ForYouSettings() {
   return (
     <Group title="For You">
       <Field label="TMDB API Read Access Token or API key" hint="For You picks come from TMDB (free key at themoviedb.org → Settings → API). Saved to your Jellyfin account, so the iPhone app has it too.">
-        <input type="password" defaultValue={s.tmdbKey} onBlur={(e) => { if (e.target.value.trim() !== s.tmdbKey) void model.setTmdbKey(e.target.value); }} spellCheck={false} />
+        <input type="password" defaultValue={s.tmdbKey} onBlur={(e) => { if (e.target.value.trim() !== s.tmdbKey) void model.setTmdbKey(e.target.value).catch((err) => model.fail(err, "TMDB key")); }} spellCheck={false} />
       </Field>
       <Toggle label="On-device AI ranking" detail={status ? `Engine: ${status.detail}` : "Compares overviews with a small model on this computer"} checked={s.useOnDeviceAI} onChange={(v) => set("useOnDeviceAI", v)} />
       {s.useOnDeviceAI && available && !available.error && (available.npu || available.gpu) && (
@@ -583,7 +583,7 @@ function DevicesSettings() {
             </div>
           </div>
         ))}
-        <button className="glass-button" onClick={() => void model.signOut()}><Icon name="plus" size={15} /> Add a server or account</button>
+        <button className="glass-button" onClick={() => { model.addingAccount = true; model.notify(); }}><Icon name="plus" size={15} /> Add a server or account</button>
       </Group>
     </>
   );

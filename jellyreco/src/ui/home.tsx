@@ -66,7 +66,7 @@ export function HomePage({ refreshKey }: { refreshKey: number }) {
           <RefreshButton title="Refresh (F5)" run={() => reloadHome(model, true)} running={byKey} />
         </div>
       </header>
-      {!model.views.length && <Empty icon="folder" title="No libraries" text="This account can't see any libraries yet." />}
+      {model.viewsLoaded && !model.views.length && <Empty icon="folder" title="No libraries" text="This account can't see any libraries yet." />}
       {sections.map((s) => <Section key={s} section={s} refreshKey={refreshKey + model.dataVersion} />)}
     </div>
   );

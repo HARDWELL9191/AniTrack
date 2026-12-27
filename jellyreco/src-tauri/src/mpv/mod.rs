@@ -31,29 +31,29 @@ use std::collections::HashMap;
 use std::ffi::c_char;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
 use tauri::{AppHandle, Emitter};
 
 #[derive(Clone, Serialize)]
 pub struct Info {
     pub available: bool,
     pub detail: String,
-    pub version: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Event {
     Property { name: String, value: Option<String> },
-    StartFile,
     FileLoaded,
     EndFile { reason: String, error: Option<String> },
     PlaybackRestart,
-    Seek,
-    VideoReconfig,
-    Idle,
-    Log { level: String, prefix: String, text: String },
     Shutdown,
+}
+
+/// JELLYRECO_DEBUG_VIDEO=1: mpv's own log on the terminal (for bug reports).
+fn debug() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("JELLYRECO_DEBUG_VIDEO").is_some())
 }
 
 struct Instance {
@@ -87,13 +87,15 @@ pub struct Engine {
     /// Linux: the app's own subtitle fonts.
     fonts: Option<PathBuf>,
     api: Mutex<Option<Result<Arc<ffi::Api>, String>>>,
-    instance: Mutex<Option<Instance>>,
+    /// Held for reading by everything that uses mpv, so it can't be destroyed under a command that's
+    /// still running (closing the window during one could crash the app on its way out).
+    instance: RwLock<Option<Instance>>,
     starting: AtomicBool,
 }
 
 impl Engine {
     pub fn new(dll: PathBuf, fonts: Option<PathBuf>) -> Self {
-        Self { dll, fonts, api: Mutex::new(None), instance: Mutex::new(None), starting: AtomicBool::new(false) }
+        Self { dll, fonts, api: Mutex::new(None), instance: RwLock::new(None), starting: AtomicBool::new(false) }
     }
 
     fn api(&self) -> Result<Arc<ffi::Api>, String> {
@@ -109,17 +111,18 @@ impl Engine {
             Ok(api) => {
                 // SAFETY: plain C call without arguments.
                 let v = unsafe { (api.client_api_version)() } as u64;
-                Info { available: true, detail: format!("libmpv client API {}.{}", v >> 16, v & 0xffff), version: None }
+                Info { available: true, detail: format!("libmpv client API {}.{}", v >> 16, v & 0xffff) }
             }
-            Err(e) => Info { available: false, detail: e, version: None },
+            Err(e) => Info { available: false, detail: e },
         }
     }
 
-    fn handle(&self) -> Result<(Arc<ffi::Api>, ffi::Handle), String> {
+    /// mpv, for as long as the third part is kept.
+    fn handle(&self) -> Result<(Arc<ffi::Api>, ffi::Handle, RwLockReadGuard<'_, Option<Instance>>), String> {
         let api = self.api()?;
-        let guard = self.instance.lock().unwrap();
-        let inst = guard.as_ref().ok_or("The player isn't running.")?;
-        Ok((api, inst.handle as ffi::Handle))
+        let guard = self.instance.read().unwrap();
+        let handle = guard.as_ref().ok_or("The player isn't running.")?.handle as ffi::Handle;
+        Ok((api, handle, guard))
     }
 
     /// Creates mpv inside `wid` (once) with these options and starts its event thread.
@@ -127,13 +130,13 @@ impl Engine {
         let api = self.api()?;
         // No lock is held while mpv starts (on Linux that waits for the GTK thread, which also runs
         // the app's commands): a flag keeps it to one start at a time.
-        if self.instance.lock().unwrap().is_some() || self.starting.swap(true, Ordering::SeqCst) {
+        if self.instance.read().unwrap().is_some() || self.starting.swap(true, Ordering::SeqCst) {
             return Ok(());
         }
         let result = self.create(&api, &app, wid, options, observe);
         self.starting.store(false, Ordering::SeqCst);
         let inst = result?;
-        *self.instance.lock().unwrap() = Some(inst);
+        *self.instance.write().unwrap() = Some(inst);
         Ok(())
     }
 
@@ -217,18 +220,20 @@ impl Engine {
             },
             Ok(false) => {}
             Err(e) => {
+                gl::detach(); // the page is solid again, and nothing of the video's stays in the window
                 unsafe { (api.terminate_destroy)(handle) };
                 return Err(e);
             }
         }
-        let level = ffi::cstring(if std::env::var_os("JELLYRECO_DEBUG_VIDEO").is_some() { "v" } else { "warn" });
-        unsafe { (api.request_log_messages)(handle, level.as_ptr()) };
+        if debug() {
+            unsafe { (api.request_log_messages)(handle, c"v".as_ptr()) };
+            for w in warnings {
+                eprintln!("[mpv] {w}");
+            }
+        }
         for (i, name) in observe.iter().enumerate() {
             let n = ffi::cstring(name);
             unsafe { (api.observe_property)(handle, i as u64 + 1, n.as_ptr(), ffi::FORMAT_STRING) };
-        }
-        for w in warnings {
-            let _ = app.emit("mpv", Event::Log { level: "warn".into(), prefix: "jellyreco".into(), text: w });
         }
 
         let stop = Arc::new(AtomicBool::new(false));
@@ -243,7 +248,7 @@ impl Engine {
     }
 
     pub fn command(&self, args: &[String]) -> Result<(), String> {
-        let (api, h) = self.handle()?;
+        let (api, h, _in_use) = self.handle()?;
         let owned: Vec<_> = args.iter().map(|a| ffi::cstring(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());
@@ -264,7 +269,7 @@ impl Engine {
         }
         #[cfg(target_os = "linux")]
         let value = if name == "hwdec" && (value == "auto-safe" || value.starts_with("d3d11")) { "auto-safe,auto-copy-safe" } else { value };
-        let (api, h) = self.handle()?;
+        let (api, h, _in_use) = self.handle()?;
         let (n, v) = (ffi::cstring(name), ffi::cstring(value));
         let rc = unsafe { (api.set_property_string)(h, n.as_ptr(), v.as_ptr()) };
         if rc < 0 {
@@ -275,7 +280,7 @@ impl Engine {
     }
 
     pub fn get(&self, name: &str) -> Result<Option<String>, String> {
-        let (api, h) = self.handle()?;
+        let (api, h, _in_use) = self.handle()?;
         let n = ffi::cstring(name);
         // SAFETY: the returned string is owned by us and freed with mpv_free.
         unsafe {
@@ -291,7 +296,8 @@ impl Engine {
 
     /// Stops the event thread and destroys mpv (frees decoders and the GPU).
     pub fn destroy(&self) {
-        let inst = self.instance.lock().unwrap().take();
+        // Waits for commands still running; later ones find no player.
+        let inst = self.instance.write().unwrap().take();
         let (Some(mut inst), Ok(api)) = (inst, self.api()) else { return };
         let h = inst.handle as ffi::Handle;
         inst.stop.store(true, Ordering::SeqCst);
@@ -324,9 +330,9 @@ fn event_loop(api: Arc<ffi::Api>, h: ffi::Handle, stop: Arc<AtomicBool>, app: Ap
     let mut held: HashMap<&'static str, Option<String>> = HashMap::new();
     while !stop.load(Ordering::SeqCst) {
         // SAFETY: only this thread waits on the handle; the pointer is valid until the next call.
-        let ev = unsafe { &*(api.wait_event)(h, 1.0) };
+        let ev = unsafe { &*(api.wait_event)(h, if held.is_empty() { 1.0 } else { 0.09 }) };
+        // None: nothing the page needs to know, but the held-back positions go out.
         let event = match ev.event_id {
-            ffi::EVENT_NONE => continue,
             ffi::EVENT_SHUTDOWN => {
                 let _ = app.emit("mpv", Event::Shutdown);
                 break;
@@ -349,10 +355,9 @@ fn event_loop(api: Arc<ffi::Api>, h: ffi::Handle, stop: Arc<AtomicBool>, app: Ap
                     last_sent.insert(key, now);
                     held.remove(key);
                 }
-                Event::Property { name, value }
+                Some(Event::Property { name, value })
             },
-            ffi::EVENT_START_FILE => Event::StartFile,
-            ffi::EVENT_FILE_LOADED => Event::FileLoaded,
+            ffi::EVENT_FILE_LOADED => Some(Event::FileLoaded),
             ffi::EVENT_END_FILE => {
                 let (reason, error) = if ev.data.is_null() {
                     ("unknown".to_string(), None)
@@ -368,36 +373,26 @@ fn event_loop(api: Arc<ffi::Api>, h: ffi::Handle, stop: Arc<AtomicBool>, app: Ap
                     };
                     (reason.to_string(), (e.error < 0).then(|| api.error(e.error)))
                 };
-                Event::EndFile { reason, error }
+                Some(Event::EndFile { reason, error })
             }
-            ffi::EVENT_PLAYBACK_RESTART => Event::PlaybackRestart,
-            ffi::EVENT_SEEK => Event::Seek,
-            ffi::EVENT_VIDEO_RECONFIG => Event::VideoReconfig,
-            ffi::EVENT_IDLE => Event::Idle,
+            ffi::EVENT_PLAYBACK_RESTART => Some(Event::PlaybackRestart),
             ffi::EVENT_LOG_MESSAGE if !ev.data.is_null() => unsafe {
                 let m = &*(ev.data as *const ffi::EventLogMessage);
-                Event::Log {
-                    level: ffi::cstr(m.level).unwrap_or_default(),
-                    prefix: ffi::cstr(m.prefix).unwrap_or_default(),
-                    text: ffi::cstr(m.text).unwrap_or_default().trim_end().to_string(),
-                }
+                let part = |p| ffi::cstr(p).unwrap_or_default();
+                eprintln!("[mpv {}] {}: {}", part(m.level), part(m.prefix), part(m.text).trim_end());
+                continue;
             },
-            _ => continue,
+            _ => None,
         };
-        // JELLYRECO_DEBUG_VIDEO=1: mpv's warnings and errors also go to the terminal.
-        if let Event::Log { level, prefix, text } = &event {
-            static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            if *DEBUG.get_or_init(|| std::env::var_os("JELLYRECO_DEBUG_VIDEO").is_some()) {
-                eprintln!("[mpv {level}] {prefix}: {text}");
-            }
-        }
         // Anything else happening (pause, seek, a new file...) first sends the held-back positions.
-        if !matches!(&event, Event::Property { name, .. } if RAPID.contains(&name.as_str())) {
+        if !matches!(&event, Some(Event::Property { name, .. }) if RAPID.contains(&name.as_str())) {
             for (key, value) in held.drain() {
                 last_sent.insert(key, std::time::Instant::now());
                 let _ = app.emit("mpv", Event::Property { name: key.to_string(), value });
             }
         }
-        let _ = app.emit("mpv", event);
+        if let Some(event) = event {
+            let _ = app.emit("mpv", event);
+        }
     }
 }
