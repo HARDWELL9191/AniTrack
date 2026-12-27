@@ -95,7 +95,7 @@ struct AniAllCategoriesSheet: View {
 struct AniListMediaCard: View {
     @Environment(AppModel.self) private var model
     let media: Media
-    var width: CGFloat = 96
+    var width: CGFloat = ScreenFit.x(96)
 
     var body: some View {
         let anilist = model.anilist
@@ -160,7 +160,7 @@ struct AniListPickCard: View {
             HStack(alignment: .top, spacing: 14) {
                 Button(action: onDetails) {
                     RemoteImage(url: rec.media.coverURL.flatMap(URL.init(string:)), placeholderSymbol: "tv")
-                        .frame(width: 120, height: 180)
+                        .frame(width: ScreenFit.x(120), height: ScreenFit.x(180))
                         .background((Color(aniHex: rec.media.coverImage?.color) ?? .gray).opacity(0.25))
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .bigCoverBubbles(match: anilist.matcher.match(for: rec.media) ?? rec.match) { AniListAgeBubble(id: rec.media.id) }

@@ -212,6 +212,18 @@ jobs:
             CODE_SIGNING_ALLOWED=NO > uitest-full.log 2>&1
           status=$?
           grep -E "RESULT|KEYBOARD|STATE|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-full.log
+          # The largest iPhone, where nothing is made smaller (ScreenFit.swift).
+          MAX=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next((x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].endswith('Pro Max')), ''))")
+          if [ -n "$MAX" ]; then
+            xcrun simctl shutdown "$UDID"; xcrun simctl boot "$MAX"; xcrun simctl bootstatus "$MAX" -b | tail -1
+            xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$MAX" \
+              -only-testing:JellyRecoUITests/ListsUITests/testPickCard -only-testing:JellyRecoUITests/ListsUITests/testCovers \
+              -derivedDataPath build -resultBundlePath uitest-max.xcresult -skipPackagePluginValidation -skipMacroValidation \
+              CODE_SIGNING_ALLOWED=NO > uitest-max.log 2>&1 || status=1
+            grep -E "RESULT|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-max.log | tee -a uitest-full.log
+          else
+            echo "::warning::No Pro Max simulator: the largest iPhone wasn't checked"
+          fi
           # A failed UI test fails the job (and so blocks the release).
           exit $status
       - name: Publish results and screenshots to the ci-logs-uitest branch
@@ -221,6 +233,7 @@ jobs:
           grep -E "RESULT|KEYBOARD|STATE|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-full.log > out/uitest.txt 2>/dev/null || true
           tail -60 uitest-full.log >> out/uitest.txt 2>/dev/null || true
           xcrun xcresulttool export attachments --path uitest.xcresult --output-path out/shots 2>&1 | tail -3 || true
+          [ -d uitest-max.xcresult ] && xcrun xcresulttool export attachments --path uitest-max.xcresult --output-path out/shots-max 2>&1 | tail -3 || true
           ls -la out/shots || true
           cd out && git init -q && git checkout -q -b ci && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm "uitest ${{ github.run_id }}"

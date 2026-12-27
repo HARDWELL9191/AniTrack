@@ -250,7 +250,7 @@ struct PosterCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.zoomNamespace) private var zoom
     let item: BaseItem
-    var width: CGFloat = 112
+    var width: CGFloat = ScreenFit.x(112)
     var showTitle = true
 
     var body: some View {
@@ -352,7 +352,7 @@ struct LandscapeCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.zoomNamespace) private var zoom
     let item: BaseItem
-    var width: CGFloat = 240
+    var width: CGFloat = ScreenFit.x(240)
 
     var body: some View {
         let data = model.userData(for: item)
@@ -536,9 +536,9 @@ struct MoreLikeThisSheet: View {
                                            description: Text("Nothing unwatched in your library is close to \(item.displayName)."))
                 } else if let items {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 16) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: ScreenFit.x(104)), spacing: 12)], spacing: 16) {
                             ForEach(items) { i in
-                                NavigationLink(value: ItemLink(item: i)) { PosterCard(item: i, width: 104) }
+                                NavigationLink(value: ItemLink(item: i)) { PosterCard(item: i, width: ScreenFit.x(104)) }
                                     .buttonStyle(PressStyle())
                             }
                         }
@@ -635,9 +635,10 @@ struct SelectableText: UIViewRepresentable {
     /// SwiftUI's `.font(.headline)`; another weight is applied at the default text size and then
     /// scaled once for the reader's Dynamic Type size (scaling the already scaled preferred font
     /// made larger sizes grow twice).
-    static func makeFont(style: UIFont.TextStyle, weight: UIFont.Weight, italic: Bool) -> UIFont {
+    static func makeFont(style: UIFont.TextStyle, weight: UIFont.Weight, italic: Bool, category: UIContentSizeCategory) -> UIFont {
+        let traits = UITraitCollection(preferredContentSizeCategory: category)
         if weight == .regular {
-            let font = UIFont.preferredFont(forTextStyle: style)
+            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
             guard italic, let slanted = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic))
             else { return font }
             return UIFont(descriptor: slanted, size: 0)
@@ -648,7 +649,7 @@ struct SelectableText: UIViewRepresentable {
         if italic, let slanted = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) {
             font = UIFont(descriptor: slanted, size: base)
         }
-        return UIFontMetrics(forTextStyle: style).scaledFont(for: font)
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: font, compatibleWith: traits)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
@@ -684,7 +685,7 @@ struct SelectableText: UIViewRepresentable {
                key.category == category {
                 return cachedFont
             }
-            let font = SelectableText.makeFont(style: style, weight: weight, italic: italic)
+            let font = SelectableText.makeFont(style: style, weight: weight, italic: italic, category: category)
             fontKey = (style, weight, italic, category)
             cachedFont = font
             return font

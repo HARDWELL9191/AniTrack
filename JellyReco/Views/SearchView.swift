@@ -121,10 +121,10 @@ struct SearchView: View {
                             VStack(spacing: 4) {
                                 RemoteImage(url: model.client?.imageURL(itemId: p.id, tag: p.primaryTag, maxWidth: 240),
                                             placeholderSymbol: "person.fill")
-                                    .frame(width: 76, height: 76).clipShape(Circle())
+                                    .frame(width: ScreenFit.x(76), height: ScreenFit.x(76)).clipShape(Circle())
                                 Text(p.displayName).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
                             }
-                            .frame(width: 86)
+                            .frame(width: ScreenFit.x(86))
                         }
                         .buttonStyle(.plain)
                     }
@@ -177,7 +177,7 @@ struct LiveTVView: View {
                     HStack(spacing: 12) {
                         RemoteImage(url: model.client?.imageURL(itemId: ch.id, tag: ch.primaryTag, maxWidth: 200),
                                     contentMode: .fit, placeholderSymbol: "tv")
-                            .frame(width: 64, height: 40)
+                            .frame(width: ScreenFit.x(64), height: ScreenFit.x(40))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(ch.channelNumber.map { "\($0) · " } ?? "")\(ch.displayName)").font(.subheadline.weight(.semibold))
                             if let now = ch.currentProgram?.name { Text("Now: \(now)").font(.caption).foregroundStyle(.secondary) }

@@ -160,7 +160,7 @@ struct AniListRatePrompt: View {
         VStack(spacing: 16) {
             HStack(spacing: 12) {
                 RemoteImage(url: media.thumbURL.flatMap(URL.init(string:)), placeholderSymbol: "tv")
-                    .frame(width: 46, height: 66)
+                    .frame(width: ScreenFit.x(46), height: ScreenFit.x(66))
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("How did you like it?").font(.headline)
@@ -268,7 +268,7 @@ struct RateFinishedSheet: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 RemoteImage(url: f.main.thumbURL.flatMap(URL.init(string:)), placeholderSymbol: "tv")
-                    .frame(width: 42, height: 60)
+                    .frame(width: ScreenFit.x(42), height: ScreenFit.x(60))
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(f.main.displayTitle(anilist.language)).font(.subheadline.weight(.semibold)).lineLimit(2)

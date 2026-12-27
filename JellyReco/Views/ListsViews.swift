@@ -139,7 +139,7 @@ struct ListRow<Badges: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             RemoteImage(url: imageURL, placeholderSymbol: placeholder)
-                .frame(width: 54, height: 78)
+                .frame(width: ScreenFit.x(54), height: ScreenFit.x(78))
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)

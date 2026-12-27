@@ -115,7 +115,7 @@ struct ItemDetailView: View {
             HStack(alignment: .bottom, spacing: 14) {
                 if current.kind != .episode {
                     RemoteImage(url: model.client?.posterURL(current, width: 360))
-                        .frame(width: 120, height: 180)
+                        .frame(width: ScreenFit.x(120), height: ScreenFit.x(180))
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .bigCoverBubbles(match: model.settings.showRatingBadges ? model.reco.match(for: current) : nil) {
                             if let age = model.reco.ageLabel(for: current) { GlassLabel(text: age) }
@@ -389,9 +389,9 @@ struct ItemDetailView: View {
         if !children.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("\(children.count) items").font(.title3.bold()).padding(.horizontal)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: ScreenFit.x(104)), spacing: 12)], spacing: 16) {
                     ForEach(children) { c in
-                        NavigationLink(value: ItemLink(item: c)) { PosterCard(item: c, width: 104) }
+                        NavigationLink(value: ItemLink(item: c)) { PosterCard(item: c, width: ScreenFit.x(104)) }
                             .buttonStyle(PressStyle())
                     }
                 }
@@ -411,12 +411,12 @@ struct ItemDetailView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 RemoteImage(url: model.client?.chapterImageURL(itemId: current.id, index: i, tag: ch.imageTag))
-                                    .frame(width: 180, height: 101)
+                                    .frame(width: ScreenFit.x(180), height: ScreenFit.x(101))
                                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 Text(ch.name ?? "Chapter \(i + 1)").font(.caption.weight(.semibold)).lineLimit(1)
                                 Text(Fmt.clock(Fmt.seconds(ch.startPositionTicks))).font(.caption2).foregroundStyle(.secondary)
                             }
-                            .frame(width: 180, alignment: .leading)
+                            .frame(width: ScreenFit.x(180), alignment: .leading)
                         }
                         .buttonStyle(PressStyle())
                     }
@@ -440,14 +440,14 @@ struct ItemDetailView: View {
                             NavigationLink(value: PersonLink(id: p.id, name: p.name ?? "")) {
                                 VStack(spacing: 4) {
                                     RemoteImage(url: model.client?.personImageURL(p), placeholderSymbol: "person.fill")
-                                        .frame(width: 76, height: 76)
+                                        .frame(width: ScreenFit.x(76), height: ScreenFit.x(76))
                                         .clipShape(Circle())
                                     Text(p.name ?? "").font(.caption.weight(.semibold)).lineLimit(2)
                                         .multilineTextAlignment(.center)
                                     Text(p.role.flatMap { $0.isEmpty ? nil : $0 } ?? p.type ?? "")
                                         .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
-                                .frame(width: 86)
+                                .frame(width: ScreenFit.x(86))
                             }
                             .buttonStyle(.plain)
                         }
@@ -622,7 +622,7 @@ struct EpisodeRow: View {
             Button { model.play(episode) } label: {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(.fill.tertiary)
-                    .frame(width: 128, height: 72)
+                    .frame(width: ScreenFit.x(128), height: ScreenFit.x(72))
                     .overlay {
                         RemoteImage(url: model.client?.landscapeURL(episode, width: 400))
                             .blur(radius: hideSpoiler ? 14 : 0)
@@ -729,7 +729,7 @@ struct PersonView: View {
                 HStack(spacing: 16) {
                     RemoteImage(url: model.client?.imageURL(itemId: personId, tag: person?.primaryTag, maxWidth: 400),
                                 placeholderSymbol: "person.fill")
-                        .frame(width: 110, height: 150)
+                        .frame(width: ScreenFit.x(110), height: ScreenFit.x(150))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     VStack(alignment: .leading, spacing: 6) {
                         SelectableText(text: name, style: .title2, weight: .bold)

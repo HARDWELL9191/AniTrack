@@ -221,5 +221,14 @@ final class ListsUITests: XCTestCase {
         let app = launch("lists-pick")
         XCTAssertTrue(app.buttons["Plan to watch"].exists)
         shot(app, "anime-pick-card")
+        // Smaller on this narrower screen, laid out like on the largest iPhone: every text on one line, the buttons one size.
+        let names = ["Plan to watch", "Details", "Not for me", "Already watched", "More like this", "Another pick"]
+        let frames = names.map { app.buttons[$0].firstMatch.frame }
+        print("RESULT pick buttons \(app.frame.width): \(zip(names, frames).map { "\($0) \($1.width.rounded())x\($1.height.rounded())" }.joined(separator: ", "))")
+        for f in frames {
+            XCTAssertGreaterThan(f.height, 30)
+            XCTAssertLessThan(f.height, 54)
+            XCTAssertEqual(f.height, frames[0].height, accuracy: 4)
+        }
     }
 }

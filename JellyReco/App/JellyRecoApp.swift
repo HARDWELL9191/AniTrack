@@ -8,6 +8,7 @@ struct JellyRecoApp: App {
     init() {
         // Posters and backdrops load instantly the second time.
         URLCache.shared = URLCache(memoryCapacity: 96 * 1024 * 1024, diskCapacity: 768 * 1024 * 1024)
+        ScreenFit.start()
     }
 
     var body: some Scene {

@@ -456,7 +456,7 @@ struct ItemRow: View {
     var body: some View {
         HStack(spacing: 12) {
             RemoteImage(url: model.client?.posterURL(item, width: 200))
-                .frame(width: 58, height: 87)
+                .frame(width: ScreenFit.x(58), height: ScreenFit.x(87))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.displayName).font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -520,7 +520,7 @@ struct AlphabetScrubber: View {
                     Text(active)
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                        .frame(width: 64, height: 64)
+                        .frame(width: ScreenFit.x(64), height: ScreenFit.x(64))
                         .glassEffect(.regular.tint(Theme.accent.opacity(0.6)), in: .circle)
                         .offset(x: -76)
                         .transition(.scale.combined(with: .opacity))
@@ -624,9 +624,9 @@ struct GenreItemsView: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: ScreenFit.x(104)), spacing: 12)], spacing: 16) {
                 ForEach(items) { item in
-                    NavigationLink(value: ItemLink(item: item)) { PosterCard(item: item, width: 104) }
+                    NavigationLink(value: ItemLink(item: item)) { PosterCard(item: item, width: ScreenFit.x(104)) }
                         .buttonStyle(PressStyle())
                 }
             }
@@ -716,9 +716,9 @@ struct CollectionsBrowser: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: ScreenFit.x(104)), spacing: 12)], spacing: 16) {
                 ForEach(items) { item in
-                    NavigationLink(value: ItemLink(item: item)) { PosterCard(item: item, width: 104) }
+                    NavigationLink(value: ItemLink(item: item)) { PosterCard(item: item, width: ScreenFit.x(104)) }
                         .buttonStyle(PressStyle())
                 }
             }
@@ -862,7 +862,7 @@ private struct FileRow: View {
         let data = model.userData(for: item)
         return HStack(spacing: 12) {
             RemoteImage(url: model.client?.landscapeURL(item, width: 300), placeholderSymbol: "film")
-                .frame(width: 96, height: 54)
+                .frame(width: ScreenFit.x(96), height: ScreenFit.x(54))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(alignment: .bottom) {
                     if let p = data?.playedPercentage, p > 0, p < 100 { ProgressBar(value: p / 100).padding(4) }

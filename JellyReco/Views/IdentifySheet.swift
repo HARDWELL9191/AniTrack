@@ -167,7 +167,7 @@ private struct MatchRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             RemoteImage(url: match.imageURL)
-                .frame(width: 54, height: 80)
+                .frame(width: ScreenFit.x(54), height: ScreenFit.x(80))
                 .clipShape(.rect(cornerRadius: 6))
             VStack(alignment: .leading, spacing: 3) {
                 Text(match.year.map { "\(match.name) (\(String($0)))" } ?? match.name).font(.headline)

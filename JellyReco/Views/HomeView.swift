@@ -206,7 +206,7 @@ struct MyMediaRow: View {
                     LazyHStack(spacing: 12) {
                         ForEach(libraries) { lib in
                             NavigationLink(value: LibraryLink(library: lib)) {
-                                LibraryTile(library: lib).frame(width: 220)
+                                LibraryTile(library: lib).frame(width: ScreenFit.x(220))
                             }
                             .buttonStyle(PressStyle())
                         }

@@ -7,4 +7,5 @@
 • Videos without sound get their subtitles too.
 • The dashboard shows when a plugin on your server has an update, and installs it.
 • Number boxes in the dashboard no longer change what you type.
+• On smaller iPhones everything is a bit smaller, so it's laid out like on the largest one.
 • When your server doesn't answer, pages say so instead of looking empty.

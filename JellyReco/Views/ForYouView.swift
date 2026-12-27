@@ -365,12 +365,12 @@ struct ForYouView: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(Array(picks.enumerated()), id: \.element.id) { offset, rec in
                             Button { withAnimation(.snappy) { index = offset } } label: {
-                                AniListMediaCard(media: rec.media, width: 96)
+                                AniListMediaCard(media: rec.media, width: ScreenFit.x(96))
                             }
                             .buttonStyle(PressStyle())
                             .onAppear { if offset >= picks.count - 3 { preloadAniList(at: offset) } }
                         }
-                        if anilist.isLoadingMore(library, aniCategory) { ProgressView().frame(width: 96, height: 140) }
+                        if anilist.isLoadingMore(library, aniCategory) { ProgressView().frame(width: ScreenFit.x(96), height: ScreenFit.x(140)) }
                     }
                     .padding(.horizontal)
                 }
@@ -419,12 +419,12 @@ struct ForYouView: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(Array(picks.enumerated()), id: \.element.id) { offset, p in
                             Button { withAnimation(.snappy) { index = offset } } label: {
-                                ExternalPosterCard(title: p.title, match: p.match, width: 96)
+                                ExternalPosterCard(title: p.title, match: p.match, width: ScreenFit.x(96))
                             }
                             .buttonStyle(PressStyle())
                             .onAppear { if offset >= picks.count - 3 { preloadAniList(at: offset) } }
                         }
-                        if loadingMore { ProgressView().frame(width: 96, height: 144) }
+                        if loadingMore { ProgressView().frame(width: ScreenFit.x(96), height: ScreenFit.x(144)) }
                     }
                     .padding(.horizontal)
                 }
@@ -542,7 +542,7 @@ struct AniListAgeBubble: View {
 struct ExternalPosterCard: View {
     let title: ExternalTitle
     var match: Int?
-    var width: CGFloat = 110
+    var width: CGFloat = ScreenFit.x(110)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -581,7 +581,7 @@ struct ExternalPickCard: View {
             HStack(alignment: .top, spacing: 14) {
                 Button(action: onDetails) {
                     RemoteImage(url: t.posterURL)
-                        .frame(width: 120, height: 180)
+                        .frame(width: ScreenFit.x(120), height: ScreenFit.x(180))
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .bigCoverBubbles(match: pick.match) { ExternalAgeBubble(title: t) }
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
@@ -756,7 +756,7 @@ struct ExternalDetailSheet: View {
                             .overlay(LinearGradient(colors: [.clear, .clear, Color(.systemBackground)], startPoint: .top, endPoint: .bottom))
                         HStack(alignment: .bottom, spacing: 14) {
                             RemoteImage(url: title.posterURL)
-                                .frame(width: 120, height: 180)
+                                .frame(width: ScreenFit.x(120), height: ScreenFit.x(180))
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .bigCoverBubbles(match: match) { ExternalAgeBubble(title: title) }
                                 .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
@@ -866,9 +866,9 @@ struct ExternalMoreLikeSheet: View {
                                            description: Text("Everything like \(title.title) is already on your server\(title.isAniList ? ", on your AniList list" : "") or hidden."))
                 } else if let items {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 16) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: ScreenFit.x(104)), spacing: 12)], spacing: 16) {
                             ForEach(items) { t in
-                                Button { detail = t } label: { SimilarTitleCard(title: t, width: 104) }.buttonStyle(PressStyle())
+                                Button { detail = t } label: { SimilarTitleCard(title: t, width: ScreenFit.x(104)) }.buttonStyle(PressStyle())
                             }
                         }
                         .padding()
