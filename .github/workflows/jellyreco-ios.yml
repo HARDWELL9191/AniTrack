@@ -273,7 +273,9 @@ jobs:
           mkdir -p media/zlib && cp samples/render/render_pgs_zlib.mkv "media/zlib/Zlib Test (2020).mkv"
           docker run -d --name jf -p 8096:8096 -v "$PWD/media:/media" jellyfin/jellyfin:latest
           docker exec jf /jellyfin/jellyfin --version 2>/dev/null || true
-          tools/jellyfintest/fetch_subs.sh media out 2>&1 | tee out.log
+          chmod -R a+rwX media
+          set -o pipefail
+          tools/jellyfintest/fetch_subs.sh "$PWD/media" out 2>&1 | tee out.log || { docker logs jf 2>&1 | tail -60; exit 1; }
           sudo apt-get install -y -qq ffmpeg >/dev/null
           for f in out/*.pgssub out/*.sup; do
             [ -s "$f" ] || continue
@@ -309,8 +311,8 @@ jobs:
       - name: Download MPVUI's libmpv (same decoders as the app)
         run: |
           set -euo pipefail
-          curl -fsSL -o libmpv.zip https://github.com/LePips/MPVUI/releases/download/0.13.0/Libmpv.xcframework.zip
-          echo "998d35d4c3987f9dc0425ff51595d1962f628144220e69b13535dca5cf69d88d  libmpv.zip" | shasum -a 256 -c -
+          curl -fsSL -o libmpv.zip https://github.com/LePips/MPVUI/releases/download/0.14.0/Libmpv.xcframework.zip
+          echo "ed500a2b588195336bfa3be939b80e5207c661b1c16de35b1aa05adae1225dea  libmpv.zip" | shasum -a 256 -c -
           unzip -q libmpv.zip -d libmpv
           find libmpv -maxdepth 3 -name "macos*" -o -maxdepth 3 -name "*.framework" | head
 
@@ -391,9 +393,12 @@ jobs:
                 | grep -i -E "PASS|FAIL|sub-add|external|sup|pgs|demux|lavf|probe|format|open" | head -40 | tee -a rendertest.log || true
             done
           else
-            echo "NO SUBTITLE FILE FROM JELLYFIN" | tee -a rendertest.log
+            echo "::error::No subtitle file from Jellyfin" | tee -a rendertest.log
+            exit 1
           fi
           RENDERTEST_DEMUXER=lavf ./rendertest --fonts "$PWD/fonts" "Helvetica" samples/render/*.mkv samples/render/*.ts 2>&1 | tee -a rendertest.log || true
+          # (All of them run first, so the log has everything.)
+          [ "$(grep -c "^PASS" rendertest.log)" -ge 18 ] && ! grep -E "^FAIL" rendertest.log || { echo "::error::A subtitle isn't drawn"; exit 1; }
 
       - name: Publish format test log to the ci-logs branch
         if: always()
