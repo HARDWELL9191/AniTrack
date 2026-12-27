@@ -76,7 +76,7 @@ final class AniListClient {
                 let retryAfter = (response as? HTTPURLResponse)?
                     .value(forHTTPHeaderField: "Retry-After")
                     .flatMap(Double.init) ?? 5
-                try await Task.sleep(nanoseconds: UInt64(min(retryAfter, 65) * 1_000_000_000))
+                try await Task.sleep(nanoseconds: UInt64(min(max(retryAfter, 0), 65) * 1_000_000_000))
                 continue
             }
 

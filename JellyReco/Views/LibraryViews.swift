@@ -221,8 +221,7 @@ struct LibraryView: View {
             .frame(maxWidth: .infinity)
             .padding(.trailing, showsScrubber ? 22 : 0)
             if items.isEmpty && failed && !isLoading {
-                ContentUnavailableView("Couldn't load this library", systemImage: "wifi.exclamationmark",
-                                       description: Text("Pull down to try again."))
+                CouldNotLoad("Couldn't load this library")
             } else if items.isEmpty && (isLoading || !answered) {
                 ProgressView().padding(40)
             } else if items.isEmpty {
@@ -700,10 +699,20 @@ struct FavoritesView: View {
     }
 }
 
+/// The server didn't answer: said as it is, not as "nothing here".
+private struct CouldNotLoad: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        ContentUnavailableView(title, systemImage: "wifi.exclamationmark", description: Text("Pull down to try again."))
+    }
+}
+
 struct CollectionsBrowser: View {
     @Environment(AppModel.self) private var model
     @State private var items: [BaseItem] = []
     @State private var loaded = false
+    @State private var failed = false
 
     var body: some View {
         ScrollView {
@@ -716,19 +725,26 @@ struct CollectionsBrowser: View {
             .padding()
         }
         .overlay {
-            if !loaded { ProgressView() }
+            if failed { CouldNotLoad("Couldn't load your collections") }
+            else if !loaded { ProgressView() }
             else if items.isEmpty { ContentUnavailableView("No collections", systemImage: "square.stack") }
         }
         .navigationTitle("Collections")
-        .task {
-            guard !loaded, let client = model.client else { return }
-            var q = JellyfinClient.ItemQuery()
-            q.includeItemTypes = [.boxSet]
-            q.limit = 500
-            let result = try? await client.items(q)
-            guard !Task.isCancelled else { return }
-            items = result?.items ?? []
+        .refreshable { await load() }
+        .task { if !loaded { await load() } }
+    }
+
+    private func load() async {
+        guard let client = model.client else { return }
+        var q = JellyfinClient.ItemQuery()
+        q.includeItemTypes = [.boxSet]
+        q.limit = 500
+        do {
+            items = try await client.items(q).items ?? []
             loaded = true
+            failed = false
+        } catch {
+            if !AppModel.isCancellation(error), items.isEmpty { failed = true }
         }
     }
 }
@@ -740,6 +756,7 @@ struct FolderBrowserView: View {
     let folder: BaseItem
     @State private var children: [BaseItem] = []
     @State private var loaded = false
+    @State private var failed = false
     @State private var search = ""
 
     static func isFolderLibrary(_ lib: BaseItem) -> Bool {
@@ -766,7 +783,8 @@ struct FolderBrowserView: View {
         }
         .listStyle(.plain)
         .overlay {
-            if !loaded { ProgressView() }
+            if failed && children.isEmpty { CouldNotLoad("Couldn't load this folder") }
+            else if !loaded { ProgressView() }
             else if children.isEmpty { ContentUnavailableView("Empty folder", systemImage: "folder") }
         }
         .navigationTitle(folder.displayName)
@@ -784,7 +802,13 @@ struct FolderBrowserView: View {
         q.limit = 2000
         q.isMissing = nil
         q.fields = JellyfinClient.listFields + ["Path", "MediaSources"]
-        let items = (try? await client.items(q).items) ?? []
+        let items: [BaseItem]
+        do { items = try await client.items(q).items ?? [] } catch {
+            // No answer isn't an empty folder; what's shown stays.
+            if !AppModel.isCancellation(error) { failed = true }
+            return
+        }
+        failed = false
         // Folders first, then files, each by name (like a file browser).
         children = items.sorted { a, b in
             let fa = a.isFolder == true, fb = b.isFolder == true
