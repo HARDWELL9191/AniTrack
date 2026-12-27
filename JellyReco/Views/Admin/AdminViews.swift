@@ -914,7 +914,8 @@ struct UserAdminDetail: View {
     }
 
     private var dirty: Bool {
-        guard loaded else { return false }
+        // Never without the server's own copy: saving would replace the user's rights with nothing.
+        guard loaded, originalPolicy != nil else { return false }
         return Self.json(policy) != originalPolicy || name != (user.name ?? "")
     }
     private static func json(_ o: [String: Any]) -> Data? { try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]) }
@@ -940,6 +941,9 @@ struct UserAdminDetail: View {
             policy = (LibraryAdminDetail.value(u, "Policy") as? [String: Any]) ?? [:]
             originalPolicy = Self.json(policy)
             name = LibraryAdminDetail.string(u, "Name") ?? ""
+        } else {
+            if !Task.isCancelled { message = "Couldn't read this user from the server. Go back and open it again." }
+            return
         }
         views = named(await object("/Library/MediaFolders", ["isHidden": false]))
         channels = named(await object("/Channels"))

@@ -311,7 +311,8 @@ struct PluginSettingsView: View {
         .task { if !dirty { await load() } }
     }
 
-    private var dirty: Bool { loaded && Self.json(draft) != original }
+    /// (Never without the plugin's own configuration: saving would replace it with nothing.)
+    private var dirty: Bool { loaded && original != nil && Self.json(draft) != original }
     private static func json(_ o: [String: Any]) -> Data? { try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]) }
 
     private func discard() {
@@ -320,10 +321,17 @@ struct PluginSettingsView: View {
 
     private func load() async {
         guard let client = model.client else { return }
-        if let d = try? await client.send("GET", "/Plugins/\(plugin.id)/Configuration"),
-           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-            draft = o
-            original = Self.json(o)
+        do {
+            let d = try await client.send("GET", "/Plugins/\(plugin.id)/Configuration")
+            if let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                draft = o
+                original = Self.json(o)
+            }
+        } catch JellyfinError.http(404, _) {
+            // No settings.
+        } catch {
+            if !AppModel.isCancellation(error) { message = "Couldn't read this plugin's settings: \(error.localizedDescription) Go back and open it again." }
+            return
         }
         if let d = try? await client.send("GET", "/web/ConfigurationPages"),
            let list = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] {

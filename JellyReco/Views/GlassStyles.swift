@@ -149,6 +149,11 @@ struct NumberField: View {
     @State private var text = ""
     @FocusState private var focused: Bool
 
+    /// (A number too big for the server's whole numbers isn't one.)
+    private static func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)).flatMap { abs($0) < 1e12 ? $0 : nil }
+    }
+
     var body: some View {
         TextField(placeholder, text: $text)
             .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).frame(maxWidth: width)
@@ -157,12 +162,12 @@ struct NumberField: View {
             .onAppear { text = value }
             .onChange(of: value) { _, new in if !focused { text = new } }
             .onChange(of: text) { _, new in
-                guard focused, let n = Double(new.replacingOccurrences(of: ",", with: ".")), range.contains(n) else { return }
+                guard focused, let n = Self.number(new), range.contains(n) else { return }
                 value = new
             }
             .onChange(of: focused) { _, now in
                 guard !now, text != value else { return }
-                value = text
+                if text.isEmpty || Self.number(text) != nil { value = text }
                 text = value
             }
     }

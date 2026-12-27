@@ -92,7 +92,8 @@ struct LibraryAdminDetail: View {
               let data = try? await client.send("GET", "/Library/VirtualFolders"),
               let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
               let mine = list.first(where: { Self.string($0, "ItemId") == folder.itemId }) else {
-            await options.load(client: model.client, contentType: folder.collectionType, isNew: false, initial: [:])
+            // Without the server's own options there's nothing to edit: saving would replace them with nothing.
+            if !Task.isCancelled { options.error = "Couldn't read this library's options from the server. Go back and open it again." }
             return
         }
         if let locs = Self.value(mine, "Locations") as? [String] { locations = locs }

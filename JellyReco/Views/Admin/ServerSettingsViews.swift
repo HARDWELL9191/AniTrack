@@ -90,7 +90,8 @@ final class ConfigEditor {
     }
 
     func set(_ store: ConfigStore, _ key: String, _ newValue: Any) {
-        var root = values[store] ?? [:]
+        // A page the server didn't send can't be edited: saving would replace all of it with this one value.
+        guard var root = values[store] else { return }
         let parts = key.split(separator: ".").map(String.init)
         if parts.count == 2 {
             let outerKey = Self.realKey(root, parts[0])
