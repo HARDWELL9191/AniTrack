@@ -502,9 +502,7 @@ jobs:
             jellyreco/VERSION
             jellyreco/WHATSNEW.txt
           sparse-checkout-cone-mode: false
-      # The in-app updater only offers a higher version than the one people have. The same version again
-      # only with [rebuild] in the commit's message: for a change to the Linux build alone, which Gear
-      # Lever offers by the file's checksum.
+      # The in-app updater only offers a higher version than the one people have.
       - name: Version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -516,11 +514,10 @@ jobs:
             sleep $((i * 15))
           done
           [ -n "$old" ] || { echo "::error::GitHub doesn't say which version is out"; exit 1; }
-          message=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}" -q .commit.message)
-          python3 - "$v" "$old" "$message" <<'EOF'
+          python3 - "$v" "$old" <<'EOF'
           import sys
-          new, old = (tuple(map(int, x.split("."))) for x in sys.argv[1:3])
-          if new < old or (new == old and "[rebuild]" not in sys.argv[3]): sys.exit(f"::error::jellyreco/VERSION is {sys.argv[1]}, but {sys.argv[2]} is already out: raise it")
+          new, old = (tuple(map(int, x.split("."))) for x in sys.argv[1:])
+          if new <= old: sys.exit(f"::error::jellyreco/VERSION is {sys.argv[1]}, but {sys.argv[2]} is already out: raise it")
           EOF
           echo "V=$v" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
