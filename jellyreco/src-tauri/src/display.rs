@@ -52,9 +52,38 @@ pub mod pace {
     /// Main thread. The rate of the monitor this is on, from now on.
     pub fn follow(widget: &impl IsA<gtk::Widget>) {
         let Some(window) = widget.window() else { return };
-        let rate = window.display().monitor_at_window(&window).map_or(0, |m| m.refresh_rate());
+        let monitor = window.display().monitor_at_window(&window);
+        let rate = monitor.as_ref().map_or(0, |m| m.refresh_rate());
         // Anything odd leaves WebKit's own.
         RATE.store(if (30_000..=1_000_000).contains(&rate) { rate as u32 } else { 0 }, Relaxed);
+        thread_local!(static ON: std::cell::RefCell<Option<gtk::gdk::Monitor>> = const { std::cell::RefCell::new(None) });
+        if let Some(before) = ON.replace(monitor.clone()) {
+            if monitor.is_some_and(|m| m != before) {
+                if let Some(top) = widget.toplevel() {
+                    gtk::glib::idle_add_local_once(move || say_it_moved(&top));
+                }
+            }
+        }
+    }
+
+    /// The window is on another monitor. WebKit looks which one, and takes its rate, when the window reports that it
+    /// moved; Wayland never says so, and the page kept the last monitor's rate until the window was resized.
+    fn say_it_moved(top: &gtk::Widget) {
+        use gtk::gdk::ffi::*;
+        use gtk::glib::translate::ToGlibPtr;
+        let Some(window) = top.window() else { return };
+        // SAFETY: GTK's documented way to send a widget an event, on its own thread: where the window is and how big,
+        // as they are. The event holds its own reference to the window and frees it.
+        unsafe {
+            let event = gdk_event_new(GDK_CONFIGURE);
+            let e = event as *mut GdkEventConfigure;
+            let (x, y) = window.position();
+            (*e).window = window.to_glib_full();
+            (*e).send_event = 1;
+            ((*e).x, (*e).y, (*e).width, (*e).height) = (x, y, window.width(), window.height());
+            gtk::ffi::gtk_widget_event(top.to_glib_none().0, event);
+            gdk_event_free(event);
+        }
     }
 
     /// GTK's own limit of 60 pictures a second. GTK lets the next one wait for a refresh interval, and learns
