@@ -42,7 +42,8 @@
       "set": {
         "    try BuildOpenSSL(options: options).buildALL()\n": "",
         "\"0.17.4\"": "\"local\"",
-        "return \"1.4.1\"": "return \"1.5.0\""
+        "return \"1.4.1\"": "return \"1.5.0\"",
+        "            \"-Djava9=false\",\n": ""
       },
       "needs": {
         "libfreetype": "libfreetype-local"
