@@ -180,8 +180,12 @@ const saveNotForMe = `mutation ($mediaId: Int, $lists: [String]) {
     mediaId
   }
 }`;
+/** How an entry is on AniList right now, and which of your custom lists it's in. */
+const entryState = `query ($id: Int) {
+  MediaList(id: $id) { id status hiddenFromStatusLists customLists(asArray: true) }
+}`;
 const deleteEntry = `mutation ($id: Int) {
   DeleteMediaListEntry(id: $id) { deleted }
 }`;
 
-export const Queries = { browseWithRelations, mediaByIds, viewer, userByName, listCollection, browse, seedRecommendations, detail, categories, saveEntry, listOptions, updateCustomLists, saveNotForMe, deleteEntry };
+export const Queries = { browseWithRelations, mediaByIds, viewer, userByName, listCollection, browse, seedRecommendations, detail, categories, saveEntry, listOptions, updateCustomLists, saveNotForMe, entryState, deleteEntry };

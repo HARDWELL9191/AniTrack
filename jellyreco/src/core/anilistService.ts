@@ -148,6 +148,9 @@ export class AniListService {
     return chosen === "english" || chosen === "romaji" || chosen === "native" ? chosen : languageFromOption(this.viewer?.options?.titleLanguage);
   }
 
+  /** Your list as picks learn from it: something you watched and marked Not for me isn't a show you liked. */
+  private get tasteEntries() { return this.entries.some((e) => this.dismissed.has(e.mediaId)) ? this.entries.filter((e) => !this.dismissed.has(e.mediaId)) : this.entries; }
+
   private cacheKey(kind: string) { return `anilist-${kind}-${this.viewer?.id ?? 0}`; }
 
   // MARK: Account
@@ -253,10 +256,10 @@ export class AniListService {
       const seen = new Set<number>();
       const result: ListEntry[] = [];
       for (const g of groups) if (!g.isCustomList) for (const e of g.entries ?? []) if (!seen.has(e.id)) { seen.add(e.id); result.push(e); }
-      // A Not for me entry never appears in your lists or shapes your taste.
+      // Not for me and watched: on both. Only Not for me: not on your lists.
       // (Turned down while on Planning, and AniList doesn't know yet: neither.)
       this.loadNotForMe();
-      this.setEntries(result.filter((e) => notForMe.get(e.mediaId) !== e.id && !(e.status === "PLANNING" && this.pendingNotForMe.has(e.mediaId))));
+      this.setEntries(result.filter((e) => e.status !== "PLANNING" || (notForMe.get(e.mediaId) !== e.id && !this.pendingNotForMe.has(e.mediaId))));
       this.listError = null;
       save(this.cacheKey("list"), this.entries);
       this.mergeNotForMe(notForMe);
@@ -356,7 +359,7 @@ export class AniListService {
       return;
     }
     const options = this.options(library, category);
-    const print = fingerprint(this.entries, options);
+    const print = fingerprint(this.tasteEntries, options);
     const mustRebuild = force || this.forceRebuild.has(key);
     this.forceRebuild.delete(key);
     if (!mustRebuild) {
@@ -373,7 +376,7 @@ export class AniListService {
     const account = this.viewer.id;
     let found: Recommendation[] = [];
     try {
-      const { picks, usedAI } = await recommend(this.entries, this.client, options);
+      const { picks, usedAI } = await recommend(this.tasteEntries, this.client, options);
       if (this.viewer?.id !== account) return;
       const owned = this.ownedIndex();
       found = picks.filter((p) => this.stillWanted(p.media, library, owned));
@@ -416,7 +419,7 @@ export class AniListService {
       while (empty < 3) {
         round++;
         try {
-          const r = await recommend(this.entries, this.client, options, round, shown);
+          const r = await recommend(this.tasteEntries, this.client, options, round, shown);
           if (this.viewer?.id !== account) return;
           const fresh = r.picks.filter((p) => !shown.has(p.media.id));
           if (!fresh.length) { empty++; continue; }
@@ -503,11 +506,13 @@ export class AniListService {
     if (progress != null) vars.progress = Math.max(0, progress);
     if (scoreRaw != null) vars.scoreRaw = Math.min(100, Math.max(0, scoreRaw));
     this.loadNotForMe();
-    const wasNotForMe = this.notForMeEntries.has(media.id);
-    // Same AniList entry: turn it back into a normal, visible one.
-    if (wasNotForMe) { vars.private = false; vars.hiddenFromStatusLists = false; vars.customLists = []; }
+    // Not for me until now, the same AniList entry: planned moves it to Planning; watched puts it on that
+    // list as well (you watched it and didn't like it: it's on both).
+    const notForMe = this.notForMeEntries.get(media.id), planned = status === "PLANNING";
+    if (notForMe !== undefined && !this.entry(media.id)) { vars.private = false; vars.hiddenFromStatusLists = false; }
+    if (notForMe !== undefined && planned) vars.customLists = (await this.stateOf(notForMe)).lists;
     const saved = (await this.client.run<{ SaveMediaListEntry: EntryLite }>(Queries.saveEntry, vars)).SaveMediaListEntry;
-    if (wasNotForMe || this.dismissed.has(media.id)) {
+    if (planned && this.dismissed.has(media.id)) {
       this.notForMeEntries.delete(media.id); this.pendingNotForMe.delete(media.id); this.dismissed.delete(media.id);
       this.saveNotForMe();
     }
@@ -716,6 +721,7 @@ export class AniListService {
     this.changed();
     try {
       await this.client.run(Queries.deleteEntry, { id: entry.id });
+      this.stillNotForMe([mediaId]);
       this.updateOtherSeasons(entry.media, { kind: "removed", whole: true });
       return true;
     } catch (e) {
@@ -724,6 +730,15 @@ export class AniListService {
       this.changed();
       return false;
     }
+  }
+
+  /** Taken off your list, but also Not for me: that stays (AniList deleted the entry both were in). */
+  private stillNotForMe(ids: number[]) {
+    const out = ids.filter((id) => this.dismissed.has(id));
+    if (!out.length) return;
+    for (const id of out) { this.notForMeEntries.delete(id); this.pendingNotForMe.add(id); }
+    this.saveNotForMe();
+    void this.syncNotForMe();
   }
 
   /** The score from "How did you like it?" (1–10), for this show and its unscored seasons. */
@@ -778,6 +793,7 @@ export class AniListService {
         const list = [...this.entries];
         for (const [saved, s, status] of written) this.apply(saved, s, status, list);
         this.setEntries(list.filter((e) => !removed.has(e.id)));
+        this.stillNotForMe([...removedEntries].filter(([, e]) => removed.has(e.id)).map(([id]) => id));
         this.removeKnownFromFeeds();
         this.changed();
       }
@@ -808,15 +824,13 @@ export class AniListService {
   private mergeNotForMe(remote: Map<number, number>) {
     this.loadNotForMe();
     for (const id of remote.keys()) this.pendingNotForMe.delete(id);
-    // On your list as watching, completed…: that says more (and it's never suggested anyway).
-    this.pendingNotForMe = new Set([...this.pendingNotForMe].filter((id) => !this.entry(id)));
     this.notForMeEntries = remote;
     this.dismissed = new Set([...remote.keys(), ...this.pendingNotForMe]);
     this.saveNotForMe();
     void this.syncNotForMe();
   }
 
-  /** "Not for me" on any anime. On your Planning list: it moves from there to Not for me. */
+  /** "Not for me" on any anime. Planned: it moves from Planning to Not for me. Watched: it's on both lists. */
   turnDown(media: Media) {
     const entry = this.entry(media.id);
     if (entry?.status === "PLANNING") {
@@ -847,7 +861,10 @@ export class AniListService {
     const entryId = this.notForMeEntries.get(mediaId);
     if (entryId === undefined) return;
     try {
-      await this.client.run(Queries.deleteEntry, { id: entryId });
+      const now = await this.stateOf(entryId);
+      // Watched too: it only leaves Not for me, and stays on your list with its score.
+      if (now.onlyNotForMe) await this.client.run(Queries.deleteEntry, { id: entryId });
+      else await this.client.run(Queries.saveEntry, { mediaId, customLists: now.lists });
       this.notForMeEntries.delete(mediaId);
       this.saveNotForMe();
     } catch {
@@ -856,6 +873,14 @@ export class AniListService {
       this.host.toast("Couldn't update AniList. Try again in a moment.", "error");
     }
     this.changed();
+  }
+
+  /** An entry as it is on AniList now: its other custom lists, and whether it's there for Not for me alone. */
+  private async stateOf(id: number): Promise<{ lists: string[]; onlyNotForMe: boolean }> {
+    type State = { status?: string | null; hiddenFromStatusLists?: boolean | null; customLists?: { name: string; enabled: boolean }[] | null };
+    const s = (await this.client.run<{ MediaList: State | null }>(Queries.entryState, { id })).MediaList;
+    if (!s) throw new Error("AniList didn't say which lists it's on.");
+    return { lists: (s.customLists ?? []).filter((l) => l.enabled && l.name !== NOT_FOR_ME).map((l) => l.name), onlyNotForMe: s.status === "PLANNING" && s.hiddenFromStatusLists === true };
   }
 
   /** The Not for me shows, for the Not for me page. */
@@ -871,10 +896,14 @@ export class AniListService {
       for (let first = true; this.viewer?.id === account; first = false) {
         const mediaId = this.pendingNotForMe.values().next().value;
         if (mediaId === undefined) break;
-        if (this.entry(mediaId) || !this.dismissed.has(mediaId)) { this.pendingNotForMe.delete(mediaId); continue; }
+        if (!this.dismissed.has(mediaId)) { this.pendingNotForMe.delete(mediaId); continue; }
         if (!first) { await sleep(WRITE_SPACING); if (this.viewer?.id !== account || !this.pendingNotForMe.has(mediaId)) continue; }
         try {
-          const saved = (await this.client.run<{ SaveMediaListEntry: { id: number; mediaId: number } }>(Queries.saveNotForMe, { mediaId, lists: [NOT_FOR_ME] })).SaveMediaListEntry;
+          // On your list (watched…): it keeps its place, its score and its other custom lists.
+          const mine = this.entry(mediaId);
+          const saved = (await (mine
+            ? this.client.run<{ SaveMediaListEntry: { id: number; mediaId: number } }>(Queries.saveEntry, { mediaId, customLists: [...(await this.stateOf(mine.id)).lists, NOT_FOR_ME] })
+            : this.client.run<{ SaveMediaListEntry: { id: number; mediaId: number } }>(Queries.saveNotForMe, { mediaId, lists: [NOT_FOR_ME] }))).SaveMediaListEntry;
           if (this.viewer?.id !== account) return;
           this.pendingNotForMe.delete(mediaId);
           this.notForMeEntries.set(saved.mediaId, saved.id);
@@ -882,7 +911,7 @@ export class AniListService {
           // Undone, or planned again, while it went up: AniList gets that too.
           const back = this.entry(mediaId);
           await sleep(WRITE_SPACING);
-          if (back) await this.saveEntry(back.media, back.status, back.progress); else await this.undoNotForMe(mediaId);
+          if (back?.status === "PLANNING") await this.saveEntry(back.media, back.status, back.progress); else await this.undoNotForMe(mediaId);
         } catch { break; } // offline or rate limited: the rest goes up on the next refresh
       }
       if (this.viewer?.id === account) this.saveNotForMe();

@@ -1,5 +1,5 @@
 // "Not for me", Planning and removing from it, against a pretend AniList that keeps a list like the real
-// one: removing a show takes every season off, "Not for me" only what was planned.
+// one: watched and Not for me is on both lists; removing a show takes every season off, "Not for me" only what was planned.
 // npx vite build --ssr tools/anilist_lists_check.ts --outDir <dir> && node <dir>/anilist_lists_check.js
 import { type Media, setAniListFetch } from "../src/core/anilist";
 import { Queries } from "../src/core/anilistQueries";
@@ -22,23 +22,24 @@ const season = (id: number, title: string, prequel?: number, sequel?: number): M
 } as unknown as Media);
 const media = new Map([season(1, "Quiet Harbor", undefined, 2), season(2, "Quiet Harbor Season 2", 1, 3), season(3, "Quiet Harbor Season 3", 2), season(10, "Paper Lanterns"), season(11, "Glass Orchard")].map((m) => [m.id, m]));
 
-interface Row { id: number; mediaId: number; status: string; score: number; progress: number; notForMe: boolean }
+interface Row { id: number; mediaId: number; status: string; score: number; progress: number; hidden: boolean; lists: string[] }
 let rows: Row[] = [];
 let lists = ["Mine"], down = false, slow = 0, nextId = 100;
-const put = (mediaId: number, status: string, score = 0, progress = 0) => rows.push({ id: nextId++, mediaId, status, score, progress, notForMe: false });
+const put = (mediaId: number, status: string, score = 0, progress = 0) => rows.push({ id: nextId++, mediaId, status, score, progress, hidden: false, lists: [] });
 const answer = (query: string, v: any): any => {
   const entry = (r: Row) => ({ id: r.id, mediaId: r.mediaId, status: r.status, score: r.score, progress: r.progress, updatedAt: 1, createdAt: 1, media: media.get(r.mediaId) });
   if (query === Queries.viewer) return { Viewer: { id: 7, name: "tester" } };
-  if (query === Queries.listCollection) return { MediaListCollection: { lists: [{ name: "All", isCustomList: false, entries: rows.filter((r) => !r.notForMe).map(entry) }, { name: "Not for me", isCustomList: true, entries: rows.filter((r) => r.notForMe).map(entry) }] } };
+  if (query === Queries.listCollection) return { MediaListCollection: { lists: [{ name: "All", isCustomList: false, entries: rows.filter((r) => !r.hidden).map(entry) }, { name: "Not for me", isCustomList: true, entries: rows.filter((r) => r.lists.includes("Not for me")).map(entry) }] } };
   if (query === Queries.mediaByIds) return { Page: { media: v.ids.map((i: number) => media.get(i)).filter(Boolean) } };
   if (query === Queries.listOptions) return { Viewer: { mediaListOptions: { animeList: { customLists: lists } } } };
   if (query === Queries.updateCustomLists) { lists = v.lists; return { UpdateUser: { mediaListOptions: { animeList: { customLists: lists } } } }; }
+  if (query === Queries.entryState) { const r = rows.find((x) => x.id === v.id)!; return { MediaList: { id: r.id, status: r.status, hiddenFromStatusLists: r.hidden, customLists: lists.map((name) => ({ name, enabled: r.lists.includes(name) })) } }; }
   if (query === Queries.deleteEntry) { rows = rows.filter((r) => r.id !== v.id); return { DeleteMediaListEntry: { deleted: true } }; }
   if (query === Queries.saveNotForMe || query === Queries.saveEntry) {
     let r = rows.find((x) => x.mediaId === v.mediaId);
     if (!r) { put(v.mediaId, "PLANNING"); r = rows[rows.length - 1]; }
-    if (query === Queries.saveNotForMe) { r.status = "PLANNING"; r.notForMe = true; }
-    else { r.status = v.status; if (v.customLists) r.notForMe = false; if (v.progress != null) r.progress = v.progress; if (v.scoreRaw != null) r.score = v.scoreRaw; }
+    if (query === Queries.saveNotForMe) { r.status = "PLANNING"; r.hidden = true; r.lists = v.lists; }
+    else { if (v.status) r.status = v.status; if (v.customLists) r.lists = v.customLists; if (v.hiddenFromStatusLists != null) r.hidden = v.hiddenFromStatusLists; if (v.progress != null) r.progress = v.progress; if (v.scoreRaw != null) r.score = v.scoreRaw; }
     return { SaveMediaListEntry: entry(r) };
   }
   return { Page: { media: [] } };
@@ -57,7 +58,7 @@ const host: AniListHost = {
   settings: () => ({ hideChinese: false, includeUnreleased: true, titleLanguage: "english", useAI: false }), owned: () => [], ensureLibrary: async () => {}, taste: () => [], listRefreshed() {},
 };
 const open = async () => { const s = new AniListService(host); s.syncAccount(); await s.loadAccount(); await pause(150); return s; };
-const status = () => rows.map((r) => `${r.mediaId}:${r.notForMe ? "NOT" : r.status}${r.score ? `/${r.score}` : ""}`).sort().join(" ");
+const status = () => rows.map((r) => `${r.mediaId}:${[r.hidden ? "" : r.status + (r.score ? `/${r.score}` : ""), ...r.lists.map((l) => (l === "Not for me" ? "NOT" : l))].filter(Boolean).join("+")}`).sort().join(" ");
 const m = (id: number) => media.get(id)!;
 
 put(1, "COMPLETED", 90, 12); put(2, "PLANNING"); put(3, "PLANNING");
@@ -76,8 +77,23 @@ check(status() === "10:NOT 1:COMPLETED/90" && !s.entry(10) && s.notForMeTitles.s
 await s.refreshList(); await pause(150);
 check(!s.entry(10) && s.notForMeTitles.length === 1 && status() === "10:NOT 1:COMPLETED/90", "and stays there after a refresh");
 
-s.turnDown(m(1)); await pause(200);
-check(status().includes("1:COMPLETED/90"), "Not for me on something you watched never touches it on AniList");
+rows.find((r) => r.mediaId === 1)!.lists = ["Mine"];
+s.turnDown(m(1)); await pause(300);
+check(status() === "10:NOT 1:COMPLETED/90+Mine+NOT", `watched, then Not for me: on both, with its score and your own lists (${status()})`);
+await s.refreshList(); await pause(150);
+check(s.entry(1)?.status === "COMPLETED" && s.notForMeTitles.some((x) => x.id === 1), "and still on both after a refresh");
+await s.rate(m(1), 3); await pause(200);
+check(status() === "10:NOT 1:COMPLETED/30+Mine+NOT", `a new score keeps it on both (${status()})`);
+await s.undoNotForMe(1); await pause(200);
+check(status() === "10:NOT 1:COMPLETED/30+Mine" && s.entry(1)?.status === "COMPLETED", `taken off Not for me: still Completed, score kept (${status()})`);
+await s.markCompleted(m(10), false); await pause(300);
+check(status() === "10:COMPLETED+NOT 1:COMPLETED/30+Mine" && s.notForMeTitles.some((x) => x.id === 10), `Not for me, then Completed: on both (${status()})`);
+await s.removeFromList(10); await pause(300);
+check(status() === "10:NOT 1:COMPLETED/30+Mine" && !s.entry(10), `removed from Completed: only on Not for me (${status()})`);
+await s.planToWatch(m(10)); await pause(200);
+check(status() === "10:PLANNING 1:COMPLETED/30+Mine" && !s.notForMeTitles.length, `planned again: it moves to Planning (${status()})`);
+await s.markCompleted(m(10), false); await pause(200);
+check(status() === "10:COMPLETED 1:COMPLETED/30+Mine", `planned, then Completed: it moves to Completed (${status()})`);
 
 down = true;
 s.turnDown(m(11)); console.log("     " + "Not for me without a connection"); await pause(200);
