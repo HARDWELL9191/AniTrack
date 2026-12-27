@@ -20,7 +20,8 @@ final class TrackChoiceUITests: XCTestCase {
         // Up Next cancelled: the card is gone, and the next episode still starts at the end. Not with autoplay off.
         XCTAssertTrue(state.label.contains("cancelled card=true hidden=true then=e2"), state.label)
         XCTAssertTrue(state.label.contains("off card=false hidden=true then=e1"), state.label)
-        // An episode on the Metal renderer: only that one, the next is back on Apple's video layer with its tracks.
-        XCTAssertTrue(state.label.contains("renderer metal/true then=native/true e2=jpn/eng"), state.label)
+        // An episode on the Metal renderer: only that one, the next is back on Apple's video layer, with
+        // the tracks picked by hand above (same account, same show).
+        XCTAssertTrue(state.label.contains("renderer metal/true then=native/true e2=fre/off"), state.label)
     }
 }
