@@ -29,6 +29,15 @@ subprocess.run([appimage, "--appimage-extract"], cwd=tmp, check=True, stdout=sub
 app = tmp / "squashfs-root"
 lib = app / "usr/lib"
 
+# 0. All of the web view's helper programs (the packer knows two by name; WebKitGTK 2.54 has a third for graphics).
+webkit = next(app.glob("usr/lib/**/webkit2gtk-4.1"), None)
+installed = pathlib.Path("/") / webkit.relative_to(app) if webkit else None
+if installed and installed.is_dir():
+    for f in installed.glob("WebKit*Process"):
+        if not (webkit / f.name).exists():
+            shutil.copy2(f, webkit / f.name)
+            print("added:", f.name)
+
 # 1. Every library exactly as it was built: the packer may have taken one from the machine it ran on.
 for f in lib.iterdir():
     src = next((d / f.name for d in folders if (d / f.name).exists()), None)

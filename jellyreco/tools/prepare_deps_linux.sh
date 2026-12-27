@@ -73,10 +73,10 @@ curl -fsSL --retry 5 "$webkit_from/parts.sha256" -o "$WORK/webkit/parts.sha256"
 for part in $(awk '{print $2}' "$WORK/webkit/parts.sha256"); do curl -fsSL --retry 5 "$webkit_from/$part" -o "$WORK/webkit/$part"; done
 cat "$WORK/webkit/"part-* > "$WORK/webkit/all.tar.zst"
 echo "$WEBKIT_SHA256  $WORK/webkit/all.tar.zst" | sha256sum -c -
-curl -fsSL --retry 5 "$webkit_from/linux_base.lock" -o "$WORK/webkit/linux_base.lock"
-# Built on another base: it would need library versions the AppImage doesn't have.
-python3 "$HERE/linux_base.py" same "$WORK/webkit/linux_base.lock"
 $SUDO tar -C / --zstd -xf "$WORK/webkit/all.tar.zst"
+# Built on another base, it could need library versions the AppImage doesn't have.
+webkit_lib=/usr/lib/x86_64-linux-gnu
+python3 "$HERE/linux_base.py" fits "$BASE" "$webkit_lib/libwebkit2gtk-4.1.so.0" "$webkit_lib/libjavascriptcoregtk-4.1.so.0" "$webkit_lib"/webkit2gtk-4.1/WebKit*Process
 echo "::endgroup::"
 
 # Where pkg-config looks: the player's own libraries, the base, and the few named ones of Ubuntu's.

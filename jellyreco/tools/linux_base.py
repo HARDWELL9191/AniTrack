@@ -4,7 +4,7 @@
   linux_base.py update            solve for the newest versions and write linux_base.lock
   linux_base.py install <folder>  put exactly the files in linux_base.lock there
   linux_base.py check             what is newer by now, one line each: name, locked version, newest version
-  linux_base.py same <lock>       is that lock (the web view's) the same as this one?
+  linux_base.py fits <folder> <file...>  does the base there have every library these files (the web view) need?
 
 conda-forge pins a few packages to an older one than it has itself. Those in REPLACE keep their interface (same soname,
 nothing removed), so the lock takes the newest anyway; DROP are packages whose files the newest at-spi2-core brings itself.
@@ -84,13 +84,14 @@ if __name__ == '__main__':
         update()
     elif what == 'install':
         install(sys.argv[2])
-    elif what == 'same':
-        theirs = {l.strip() for l in open(sys.argv[2]) if l.startswith('http')}
-        # (Some of the base is only there for building, so only what both have must be the same.)
-        ours = {split(u): u for u in locked()}; names = {n: u for (n, _), u in ours.items()}
-        other = [u for u in theirs if names.get(split(u)[0], u) != u]
-        if other:
-            sys.exit('built with other versions: ' + ', '.join('-'.join(split(u)) for u in sorted(other)))
+    elif what == 'fits':
+        folder, files = sys.argv[2], sys.argv[3:]
+        needed = {n for f in files for n in subprocess.run(['patchelf', '--print-needed', f], check=True, capture_output=True, text=True).stdout.split()}
+        # (From the PC: the C library and the graphics driver's. Each other: next to each other.)
+        missing = [n for n in sorted(needed) if not os.path.exists(f'{folder}/lib/{n}') and not re.match(r'(ld-linux|lib(c|m|dl|rt|pthread|gbm|drm|javascriptcoregtk-4\.1|webkit2gtk-4\.1)\.so)', n)]
+        if missing:
+            sys.exit('needs libraries the base does not have: ' + ', '.join(missing))
+        print(len(needed), 'libraries needed, all there')
     elif what == 'check':
         for row in outdated():
             print(*row)
