@@ -1,0 +1,489 @@
+-- The C compiler identification is Clang 18.1.3
+-- The CXX compiler identification is Clang 18.1.3
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- The CMake build type is: Release
+-- Found Perl: /usr/bin/perl (found suitable version "5.38.2", minimum required is "5.10.0")
+-- Found PerlModules: TRUE  found components: English FindBin JSON::PP
+-- Found Python: /opt/jr/bin/python3 (found version "3.15.3") found components: Interpreter
+-- Ruby interpreter executable
+-- Ruby interpreter executable - /usr/bin/ruby (version: 3.2.3)
+-- Performing Test C_COMPILER_SUPPORTS_-fdebug-types-section
+-- Performing Test C_COMPILER_SUPPORTS_-fdebug-types-section - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fdebug-types-section
+-- Performing Test CXX_COMPILER_SUPPORTS_-fdebug-types-section - Success
+-- Performing Test C_COMPILER_SUPPORTS_-gsimple-template-names
+-- Performing Test C_COMPILER_SUPPORTS_-gsimple-template-names - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-gsimple-template-names
+-- Performing Test CXX_COMPILER_SUPPORTS_-gsimple-template-names - Success
+-- Performing Test C_COMPILER_SUPPORTS_-mllvm -dwarf-linkage-names__Abstract
+-- Performing Test C_COMPILER_SUPPORTS_-mllvm -dwarf-linkage-names__Abstract - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mllvm -dwarf-linkage-names__Abstract
+-- Performing Test CXX_COMPILER_SUPPORTS_-mllvm -dwarf-linkage-names__Abstract - Success
+-- Performing Test C_COMPILER_SUPPORTS_-fno-strict-aliasing
+-- Performing Test C_COMPILER_SUPPORTS_-fno-strict-aliasing - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-strict-aliasing
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-strict-aliasing - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_NO_STRICT_BOOL_TRUNCATE
+-- Performing Test CXX_COMPILER_SUPPORTS_NO_STRICT_BOOL_TRUNCATE - Failed
+-- Performing Test C_COMPILER_SUPPORTS_-fwrapv
+-- Performing Test C_COMPILER_SUPPORTS_-fwrapv - Success
+-- Performing Test C_COMPILER_SUPPORTS_-fno-finite-loops
+-- Performing Test C_COMPILER_SUPPORTS_-fno-finite-loops - Success
+-- Performing Test C_COMPILER_SUPPORTS_-fno-strict-bool
+-- Performing Test C_COMPILER_SUPPORTS_-fno-strict-bool - Failed
+-- Performing Test C_COMPILER_SUPPORTS_-fno-strict-float-cast-overflow
+-- Performing Test C_COMPILER_SUPPORTS_-fno-strict-float-cast-overflow - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fwrapv
+-- Performing Test CXX_COMPILER_SUPPORTS_-fwrapv - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-finite-loops
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-finite-loops - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-strict-bool
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-strict-bool - Failed
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-strict-float-cast-overflow
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-strict-float-cast-overflow - Success
+-- Performing Test C_COMPILER_SUPPORTS_-fno-exceptions
+-- Performing Test C_COMPILER_SUPPORTS_-fno-exceptions - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-exceptions
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-exceptions - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-rtti
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-rtti - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fcoroutines
+-- Performing Test CXX_COMPILER_SUPPORTS_-fcoroutines - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fasynchronous-unwind-tables
+-- Performing Test CXX_COMPILER_SUPPORTS_-fasynchronous-unwind-tables - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-tautological-compare
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-tautological-compare - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-tautological-compare
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-tautological-compare - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wcast-align
+-- Performing Test C_COMPILER_SUPPORTS_-Wcast-align - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wcast-align
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wcast-align - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wformat-security
+-- Performing Test C_COMPILER_SUPPORTS_-Wformat-security - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wmissing-format-attribute
+-- Performing Test C_COMPILER_SUPPORTS_-Wmissing-format-attribute - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wpointer-arith
+-- Performing Test C_COMPILER_SUPPORTS_-Wpointer-arith - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wundef
+-- Performing Test C_COMPILER_SUPPORTS_-Wundef - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wformat-security
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wformat-security - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wmissing-format-attribute
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wmissing-format-attribute - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wpointer-arith
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wpointer-arith - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wundef
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wundef - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Qunused-arguments
+-- Performing Test C_COMPILER_SUPPORTS_-Qunused-arguments - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-parentheses-equality
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-parentheses-equality - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-misleading-indentation
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-misleading-indentation - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-psabi
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-psabi - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-nullability-completeness
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-nullability-completeness - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Qunused-arguments
+-- Performing Test CXX_COMPILER_SUPPORTS_-Qunused-arguments - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-parentheses-equality
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-parentheses-equality - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-misleading-indentation
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-misleading-indentation - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-psabi
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-psabi - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-nullability-completeness
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-nullability-completeness - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-frelaxed-template-template-args
+-- Performing Test CXX_COMPILER_SUPPORTS_-frelaxed-template-template-args - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-noexcept-type
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-noexcept-type - Success
+-- Performing Test C_COMPILER_SUPPORTS_-pipe
+-- Performing Test C_COMPILER_SUPPORTS_-pipe - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-pipe
+-- Performing Test CXX_COMPILER_SUPPORTS_-pipe - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Werror__undefined-inline
+-- Performing Test C_COMPILER_SUPPORTS_-Werror__undefined-inline - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Werror__undefined-internal
+-- Performing Test C_COMPILER_SUPPORTS_-Werror__undefined-internal - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Werror__undefined-inline
+-- Performing Test CXX_COMPILER_SUPPORTS_-Werror__undefined-inline - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Werror__undefined-internal
+-- Performing Test CXX_COMPILER_SUPPORTS_-Werror__undefined-internal - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-character-conversion
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-character-conversion - Failed
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-character-conversion
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-character-conversion - Failed
+-- Performing Test C_COMPILER_SUPPORTS_-Wall
+-- Performing Test C_COMPILER_SUPPORTS_-Wall - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wextra
+-- Performing Test C_COMPILER_SUPPORTS_-Wextra - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wall
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wall - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wextra
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wextra - Success
+-- Performing Test C_COMPILER_SUPPORTS_-fcolor-diagnostics
+-- Performing Test C_COMPILER_SUPPORTS_-fcolor-diagnostics - Success
+-- Performing Test C_COMPILER_SUPPORTS_-fdiagnostics-color__always
+-- Performing Test C_COMPILER_SUPPORTS_-fdiagnostics-color__always - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fcolor-diagnostics
+-- Performing Test CXX_COMPILER_SUPPORTS_-fcolor-diagnostics - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fdiagnostics-color__always
+-- Performing Test CXX_COMPILER_SUPPORTS_-fdiagnostics-color__always - Success
+-- Performing Test ATOMICS_ARE_BUILTIN
+-- Performing Test ATOMICS_ARE_BUILTIN - Failed
+-- Performing Test ATOMICS_REQUIRE_LIBATOMIC
+-- Performing Test ATOMICS_REQUIRE_LIBATOMIC - Success
+-- Performing Test STD_FILESYSTEM_IS_AVAILABLE
+-- Performing Test STD_FILESYSTEM_IS_AVAILABLE - Success
+-- Performing Test HAVE_FLOAT16
+-- Performing Test HAVE_FLOAT16 - Success
+-- Linker variant in use: LLD 
+--   Linker supports thin archives - TRUE
+--   Linker supports split debug info - TRUE
+--   Linker supports --gdb-index - TRUE
+--   Linker supports --disable-new-dtags - TRUE
+--   Linker supports --gc-sections - TRUE
+-- Archiver variant in use: BFD
+--   Archiver supports thin archives - TRUE
+-- Performing Test C_COMPILER_SUPPORTS_-ffunction-sections
+-- Performing Test C_COMPILER_SUPPORTS_-ffunction-sections - Success
+-- Performing Test C_COMPILER_SUPPORTS_-fdata-sections
+-- Performing Test C_COMPILER_SUPPORTS_-fdata-sections - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-ffunction-sections
+-- Performing Test CXX_COMPILER_SUPPORTS_-ffunction-sections - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fdata-sections
+-- Performing Test CXX_COMPILER_SUPPORTS_-fdata-sections - Success
+-- Performing Test CXX_STDLIB_IS_LIBCPP
+-- Performing Test CXX_STDLIB_IS_LIBCPP - Failed
+-- Performing Test CXX_STDLIB_IS_GLIBCXX
+-- Performing Test CXX_STDLIB_IS_GLIBCXX - Success
+-- C++ standard library in use: GLIBCXX
+--   Assertions enabled, _GLIBCXX_ASSERTIONS=1
+-- Looking for features.h
+-- Looking for features.h - found
+-- Looking for errno.h
+-- Looking for errno.h - found
+-- Looking for langinfo.h
+-- Looking for langinfo.h - found
+-- Looking for sys/mman.h
+-- Looking for sys/mman.h - found
+-- Looking for pthread_np.h
+-- Looking for pthread_np.h - not found
+-- Looking for sys/param.h
+-- Looking for sys/param.h - found
+-- Looking for sys/time.h
+-- Looking for sys/time.h - found
+-- Looking for sys/timeb.h
+-- Looking for sys/timeb.h - found
+-- Looking for linux/memfd.h
+-- Looking for linux/memfd.h - found
+-- Looking for _aligned_malloc
+-- Looking for _aligned_malloc - not found
+-- Looking for localtime_r
+-- Looking for localtime_r - found
+-- Looking for malloc_trim
+-- Looking for malloc_trim - found
+-- Looking for statx
+-- Looking for statx - found
+-- Looking for timegm
+-- Looking for timegm - found
+-- Looking for timerfd_create
+-- Looking for timerfd_create - found
+-- Looking for vasprintf
+-- Looking for vasprintf - found
+-- Looking for regexec
+-- Looking for regexec - found
+-- Looking for pthread_main_np
+-- Looking for pthread_main_np - not found
+-- Looking for MAP_ALIGNED
+-- Looking for MAP_ALIGNED - not found
+-- Looking for SHM_ANON
+-- Looking for SHM_ANON - not found
+-- Looking for timingsafe_bcmp
+-- Looking for timingsafe_bcmp - not found
+-- Looking for SIGTRAP
+-- Looking for SIGTRAP - found
+-- Performing Test HAVE_STAT_BIRTHTIME_value
+-- Performing Test HAVE_STAT_BIRTHTIME_value - Failed
+-- Performing Test HAVE_TM_GMTOFF_value
+-- Performing Test HAVE_TM_GMTOFF_value - Success
+-- Performing Test HAVE_TM_ZONE_value
+-- Performing Test HAVE_TM_ZONE_value - Success
+-- Performing Test INT128_IS_USABLE
+-- Performing Test INT128_IS_USABLE - Success
+-- Found GLib: /opt/jr/lib/libglib-2.0.so (found suitable version "2.90.3", minimum required is "2.70.0") found components: GioUnix Thread Module
+-- Found Cairo: /opt/jr/lib/libcairo.so (found suitable version "1.18.6", minimum required is "1.16.0")
+-- Found LibGcrypt: /opt/jr/lib/libgcrypt.so (found suitable version "1.12.5-unknown", minimum required is "1.7.0")
+-- Found Soup3: /opt/jr/lib/libsoup-3.0.so (found suitable version "3.8.2", minimum required is "3.0.0")
+-- Found Tasn1: /opt/jr/lib/libtasn1.so (found version "4.21.0")
+-- Found hb-features.h
+-- Found the following HarfBuzz libraries:
+--  HarfBuzz (required): /opt/jr/lib/libharfbuzz.so
+--  ICU (required): /opt/jr/lib/libharfbuzz-icu.so
+-- Found HarfBuzz: /opt/jr/include/harfbuzz (found suitable version "15.2.0", minimum required is "2.7.4")
+-- Found ICU: /opt/jr/include (found suitable version "79.1", minimum required is "70.1") found components: data i18n uc
+-- Found JPEG: /opt/jr/lib/libjpeg.so (found version "80")
+-- Found Epoxy: /opt/jr/lib/libepoxy.so (found suitable version "1.5.10", minimum required is "1.5.4")
+-- Found LibXml2: /opt/jr/lib/libxml2.so (found suitable version "2.15.4", minimum required is "2.9.13")
+-- Found ZLIB: /opt/jr/lib/libz.so (found version "1.3.2")
+-- Found PNG: /opt/jr/lib/libpng.so (found version "1.6.59")
+-- Found SQLite3: /opt/jr/include (found version "3.55.0")
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Found the following WebP libraries:
+--  WebP (required): /opt/jr/lib/libwebp.so
+--  demux (required): /opt/jr/lib/libwebpdemux.so
+-- Found WebP: /opt/jr/include
+-- Found ATSPI: 2.58.3 (Required is at least version "2.5.3")
+-- Found glib-compile-resources (required): /opt/jr/bin/glib-compile-resources (2.90.3)
+-- Disabling USE_FLITE since ENABLE_SPEECH_SYNTHESIS is disabled.
+-- Disabling USE_GSTREAMER_WEBRTC since ENABLE_WEB_RTC is disabled.
+-- Disabling USE_LIBRICE since USE_GSTREAMER_WEBRTC is disabled.
+-- Checking for module 'gtk+-3.0'
+--   Found gtk+-3.0, version 3.24.52
+-- Checking for module 'gtk+-unix-print-3.0'
+--   Found gtk+-unix-print-3.0, version 3.24.52
+-- Found GTK: 3.24.52 (Required is at least version "3.22.0")
+-- Found LibXslt: /opt/jr/lib/libxslt.so (found suitable version "1.1.45", minimum required is "1.1.13")
+-- Found Secret: 0.21.8 (found version "0.21.8")
+-- Found LibDRM: /opt/jr/include/libdrm (found version "2.4.134")
+-- Looking for drmGetFormatModifierVendor
+-- Looking for drmGetFormatModifierVendor - found
+-- Looking for drmGetFormatModifierName
+-- Looking for drmGetFormatModifierName - found
+-- Looking for drmModeCreateDumbBuffer
+-- Looking for drmModeCreateDumbBuffer - not found
+-- Looking for drmModeDestroyDumbBuffer
+-- Looking for drmModeDestroyDumbBuffer - not found
+-- Found GBM: /usr/lib/x86_64-linux-gnu/libgbm.so
+-- Looking for gbm_bo_create_with_modifiers2
+-- Looking for gbm_bo_create_with_modifiers2 - found
+-- Found Enchant: /opt/jr/lib/libenchant-2.so (found version "2.8.22")
+-- Found X11: /opt/jr/include
+-- Looking for XOpenDisplay in /opt/jr/lib/libX11.so;/opt/jr/lib/libXext.so
+-- Looking for XOpenDisplay in /opt/jr/lib/libX11.so;/opt/jr/lib/libXext.so - found
+-- Looking for gethostbyname
+-- Looking for gethostbyname - found
+-- Looking for connect
+-- Looking for connect - found
+-- Looking for remove
+-- Looking for remove - found
+-- Looking for shmat
+-- Looking for shmat - found
+-- Looking for IceConnectionNumber in ICE
+-- Looking for IceConnectionNumber in ICE - found
+-- Checking for modules 'wayland-client;wayland-server;wayland-egl'
+--   Found wayland-client, version 1.26.0
+--   Found wayland-server, version 1.26.0
+--   Found wayland-egl, version 18.1.0
+-- Found Wayland: wayland-server;wayland-egl;wayland-client;m (Required is at least version "1.20")
+-- Checking for module 'wayland-protocols'
+--   Found wayland-protocols, version 1.50
+-- Found JPEGXL: /opt/jr/lib/libjxl.so (found suitable version "0.13.0", minimum required is "0.7.0")
+-- Found Hyphen: /opt/jr/lib/libhyphen.so
+-- Found Freetype: /opt/jr/lib/libfreetype.so (found suitable version "2.15.0", minimum required is "2.9.0")
+-- Performing Test FREETYPE_WOFF2_SUPPORT_IS_AVAILABLE
+-- Performing Test FREETYPE_WOFF2_SUPPORT_IS_AVAILABLE - Success
+-- Using FreeType's WOFF2 support
+-- Found AVIF: /opt/jr/include/avif (found suitable version "1.4.2", minimum required is "0.9.0")
+-- Found Journald: /opt/jr/lib/libsystemd.so (found version "263")
+-- Found LCMS2: /opt/jr/lib/liblcms2.so (found version "2.20")
+-- Found Libseccomp: /opt/jr/lib/libseccomp.so (found version "2.6.2")
+-- Checking for module 'gstreamer-1.0 >= 1.18.4'
+--   Found gstreamer-1.0, version 1.28.10
+-- Checking for module 'gstreamer-base-1.0 >= 1.18.4'
+--   Found gstreamer-base-1.0, version 1.28.10
+-- Checking for module 'gstreamer-full-1.0>=1.17.0'
+--   Package 'gstreamer-full-1.0', required by 'virtual:world', not found
+-- Checking for module 'gstreamer-allocators-1.0 >= 1.18.4'
+--   Found gstreamer-allocators-1.0, version 1.28.10
+-- Checking for module 'gstreamer-app-1.0 >= 1.18.4'
+--   Found gstreamer-app-1.0, version 1.28.10
+-- Checking for module 'gstreamer-audio-1.0 >= 1.18.4'
+--   Found gstreamer-audio-1.0, version 1.28.10
+-- Checking for module 'gstreamer-fft-1.0 >= 1.18.4'
+--   Found gstreamer-fft-1.0, version 1.28.10
+-- Checking for module 'gstreamer-gl-1.0 >= 1.18.4'
+--   Found gstreamer-gl-1.0, version 1.28.10
+-- Checking for module 'gstreamer-mpegts-1.0>=1.4.0'
+--   Found gstreamer-mpegts-1.0, version 1.28.10
+-- Checking for module 'gstreamer-pbutils-1.0 >= 1.18.4'
+--   Found gstreamer-pbutils-1.0, version 1.28.10
+-- Checking for module 'gstreamer-tag-1.0 >= 1.18.4'
+--   Found gstreamer-tag-1.0, version 1.28.10
+-- Checking for module 'gstreamer-video-1.0 >= 1.18.4'
+--   Found gstreamer-video-1.0, version 1.28.10
+-- Checking for module 'gstreamer-codecparsers-1.0 >= 1.18.4'
+--   Found gstreamer-codecparsers-1.0, version 1.28.10
+-- Checking for module 'gstreamer-transcoder-1.0 >= 1.18.4'
+--   Found gstreamer-transcoder-1.0, version 1.28.10
+-- Checking for module 'gstreamer-rtp-1.0 >= 1.18.4'
+--   Found gstreamer-rtp-1.0, version 1.28.10
+-- Checking for module 'gstreamer-sdp-1.0 >= 1.18.4'
+--   Found gstreamer-sdp-1.0, version 1.28.10
+-- Checking for module 'gstreamer-webrtc-1.0 >= 1.18.4'
+--   Found gstreamer-webrtc-1.0, version 1.28.10
+-- Found GStreamer: /opt/jr/include/gstreamer-1.0;/opt/jr/include/glib-2.0;/opt/jr/lib/glib-2.0/include;/opt/jr/include (found suitable version "1.28.10", minimum required is "1.18.4")
+-- Found Gperf: /usr/bin/gperf (Required is at least version "3.0.1")
+-- Platform-specific CMakeLists not found: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/bmalloc/PlatformGTK.cmake
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/WTF/wtf/PlatformGTK.cmake
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wunsafe-buffer-usage
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wunsafe-buffer-usage - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wunsafe-buffer-usage-in-libc-call
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wunsafe-buffer-usage-in-libc-call - Failed
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-unsafe-buffer-usage-in-format-attr-call
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-unsafe-buffer-usage-in-format-attr-call - Failed
+-- Copying generate-unified-source-bundles.py to: /home/runner/work/AniTrack/AniTrack/build/WTF/Scripts
+-- Found Unifdef: /usr/bin/unifdef
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/JavaScriptCore/PlatformGTK.cmake
+-- Performing Test CXX_COMPILER_SUPPORTS_-ffp-contract__off
+-- Performing Test CXX_COMPILER_SUPPORTS_-ffp-contract__off - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-slp-vectorize
+-- Performing Test CXX_COMPILER_SUPPORTS_-fno-slp-vectorize - Success
+-- Using source list file: Sources.txt
+-- Using source list file: inspector/remote/SourcesGLib.txt
+-- Platform-specific CMakeLists not found: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/JavaScriptCore/shell/PlatformGTK.cmake
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/ThirdParty/ANGLE/PlatformGTK.cmake
+-- Performing Test C_COMPILER_SUPPORTS_-w
+-- Performing Test C_COMPILER_SUPPORTS_-w - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-w
+-- Performing Test CXX_COMPILER_SUPPORTS_-w - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-cast-align
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-cast-align - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-cast-function-type
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-cast-function-type - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-sign-compare
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-sign-compare - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-unused-parameter
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-unused-parameter - Success
+-- Found Fontconfig: /opt/jr/lib/libfontconfig.so (found suitable version "2.18.4", minimum required is "2.13.0")
+-- Found the following WebP libraries:
+--  WebP (required): /opt/jr/lib/libwebp.so
+--  mux (required): /opt/jr/lib/libwebpmux.so
+-- Found EXPAT: /opt/jr/lib/libexpat.so (found version "2.11.0")
+-- Performing Test CXX_COMPILER_SUPPORTS_-fstrict-aliasing
+-- Performing Test CXX_COMPILER_SUPPORTS_-fstrict-aliasing - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-attributes
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-attributes - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-cast-align
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-cast-align - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-dangling-reference
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-dangling-reference - Failed
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-deprecated
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-deprecated - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-maybe-musttail-local-addr
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-maybe-musttail-local-addr - Failed
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-redundant-move
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-redundant-move - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-suggest-attribute__format
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-suggest-attribute__format - Failed
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-nontrivial-memcall
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-nontrivial-memcall - Failed
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-undef
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-undef - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-uninitialized
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-uninitialized - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-unused-but-set-variable
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-unused-but-set-variable - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-unused-parameter
+-- Performing Test CXX_COMPILER_SUPPORTS_-Wno-unused-parameter - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mf16c
+-- Performing Test CXX_COMPILER_SUPPORTS_-mf16c - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx2
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx2 - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512f
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512f - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512dq
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512dq - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512cd
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512cd - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512bw
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512bw - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512vl
+-- Performing Test CXX_COMPILER_SUPPORTS_-mavx512vl - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-march__x86-64-v3
+-- Performing Test CXX_COMPILER_SUPPORTS_-march__x86-64-v3 - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-march__x86-64-v4
+-- Performing Test CXX_COMPILER_SUPPORTS_-march__x86-64-v4 - Success
+-- Performing Test CXX_COMPILER_SUPPORTS_-mprefer-vector-width__512
+-- Performing Test CXX_COMPILER_SUPPORTS_-mprefer-vector-width__512 - Success
+-- Looking for reallocarray
+-- Looking for reallocarray - found
+-- Looking for strlcpy
+-- Looking for strlcpy - found
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-implicit-function-declaration
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-implicit-function-declaration - Success
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-vla
+-- Performing Test C_COMPILER_SUPPORTS_-Wno-vla - Success
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/WebInspectorUI/PlatformGTK.cmake
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/WebCore/PAL/pal/PlatformGTK.cmake
+-- Using source list file: Sources.txt
+-- Looking for shm_open
+-- Looking for shm_open - found
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/WebCore/PlatformGTK.cmake
+-- Using source list file: Sources.txt
+-- Using source list file: platform/SourcesAdwaita.txt
+-- Using source list file: platform/SourcesGCrypt.txt
+-- Using source list file: platform/SourcesGStreamer.txt
+-- Using source list file: platform/SourcesSkia.txt
+-- Using source list file: platform/SourcesSoup.txt
+-- Using source list file: SourcesGTK.txt
+-- Using source list file: platform/SourcesGLib.txt
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/WebKit/PlatformGTK.cmake
+-- Using source list file: Sources.txt
+-- Using source list file: Platform/Sources.txt
+-- Using source list file: SourcesGTK.txt
+-- Using source list file: SourcesGTKDeprecated.txt
+-- Using source list file: SourcesMessageReceivers.txt
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Source/PlatformGTK.cmake
+-- Found Gettext: /opt/jr/bin/msgmerge (found version "1.0")
+-- Using platform-specific CMakeLists: /home/runner/work/AniTrack/AniTrack/webkitgtk-2.54.6/Tools/PlatformGTK.cmake
+-- Enabled features:
+--  ENABLE_BUBBLEWRAP_SANDBOX .............................. ON
+--  ENABLE_DOCUMENTATION                                     OFF
+--  ENABLE_DRAG_SUPPORT .................................... ON
+--  ENABLE_GAMEPAD                                           OFF
+--  ENABLE_INTROSPECTION ................................... OFF
+--  ENABLE_JOURNALD_LOG                                      ON
+--  ENABLE_MINIBROWSER ..................................... OFF
+--  ENABLE_PDFJS                                             ON
+--  ENABLE_QUARTZ_TARGET ................................... OFF
+--  ENABLE_SPEECH_SYNTHESIS                                  OFF
+--  ENABLE_SPELLCHECK ...................................... ON
+--  ENABLE_TOUCH_EVENTS                                      ON
+--  ENABLE_VIDEO ........................................... ON
+--  ENABLE_WAYLAND_TARGET                                    ON
+--  ENABLE_WEBDRIVER ....................................... OFF
+--  ENABLE_WEB_AUDIO                                         ON
+--  ENABLE_X11_TARGET ...................................... ON
+--  USE_AVIF                                                 ON
+--  USE_FLITE .............................................. OFF
+--  USE_GBM                                                  ON
+--  USE_GSTREAMER .......................................... ON
+--  USE_GSTREAMER_WEBRTC                                     OFF
+--  USE_GTK4 ............................................... OFF
+--  USE_JPEGXL                                               ON
+--  USE_LCMS ............................................... ON
+--  USE_LIBBACKTRACE                                         OFF
+--  USE_LIBDRM ............................................. ON
+--  USE_LIBHYPHEN                                            ON
+--  USE_LIBSECRET .......................................... ON
+--  USE_SKIA_OPENTYPE_SVG                                    ON
+--  USE_SYSTEM_SYSPROF_CAPTURE ............................. NO
+--  USE_VULKAN                                               OFF
+--  USE_WOFF2 .............................................. OFF
+-- Configuring done (22.4s)
+-- Generating done (1.8s)
+-- Build files have been written to: /home/runner/work/AniTrack/AniTrack/build
