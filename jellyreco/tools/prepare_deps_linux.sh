@@ -177,6 +177,7 @@ cat "$WORK/mpv/MPV_VERSION"
 # DVD menus (dvd:// addresses) are left out: the app never opens a disc, and libdvdnav has open
 # security holes (CVE-2026-112058).
 # mpv's own Vulkan output is left out for the same reason (the app draws with OpenGL).
+# JACK is left out too (as before): it would have to be on every PC for the app to start.
 grep -q "libva.found() and features\['wayland'\]" "$WORK/mpv/meson.build"
 sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/meson.build"
 (
@@ -186,7 +187,7 @@ sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/mes
     -Dlua=disabled -Djavascript=disabled -Dcdda=disabled -Dlibcurl=disabled \
     -Dgl=enabled -Degl=enabled -Dwayland=disabled -Dx11=enabled -Dvaapi=enabled -Dvaapi-wayland=enabled -Dvulkan=disabled \
     -Dpulse=enabled -Dalsa=enabled -Dpipewire=enabled -Duchardet=enabled -Dlcms2=enabled -Dzimg=enabled -Drubberband=enabled \
-    -Dlibbluray=enabled -Dlibarchive=enabled -Ddvdnav=disabled
+    -Dlibbluray=enabled -Dlibarchive=enabled -Ddvdnav=disabled -Djack=disabled
   meson compile -C build
   $SUDO meson install -C build --quiet
 )
