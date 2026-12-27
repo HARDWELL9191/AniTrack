@@ -39,7 +39,7 @@ tauri-plugin-single-instance = { version = "2.5" }
 # Noticing when WebView2's process dies (recovery.rs); the same versions wry uses.
 webview2-com = "0.39"
 windows-core = "0.62"
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
   "Win32_System_Power",
