@@ -213,7 +213,7 @@ console.log("\nLanguages from the Jellyfin account, from episode to episode");
   await account({ AudioLanguagePreference: "jpn", PlayDefaultAudioTrack: false, SubtitleLanguagePreference: "eng", SubtitleMode: "Always", RememberAudioSelections: false, RememberSubtitleSelections: false });
   await from(3); await expect(3, "eng/eng", "changed on the server while the app is open: Always, also with English");
   await p.close();
-  settings = { ...settings, maxBitrateLocal: 300_000, maxBitrateRemote: 300_000 };
+  settings = { ...settings, maxVideoWidth: 160, limitResolution: true };
   await from(3); await playing();
   check(label(p.state.audioOptions).startsWith("English") && p.state.playMethod === "Transcode", `converted: ${p.state.playMethod}, sound ${label(p.state.audioOptions)}`);
   await p.close();
