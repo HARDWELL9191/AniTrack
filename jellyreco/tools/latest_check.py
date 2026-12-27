@@ -131,6 +131,44 @@ if (here / "linux_base.lock").exists():
         if name not in BUILD_ONLY: old.append(f"Linux base: {name} {have} -> {version}")
     print(len(linux_base.locked()), "packages in the Linux base")
 
+    # What's built from source over it (linux_extra.json), against each project.
+    extra = json.loads((here / "linux_extra.json").read_text())["parts"]
+    for p in extra:
+        tag = p.get("tag", "")
+        if "git" in p:
+            pattern = re.sub(r"\{v\}", lambda _: r"(\d+(?:[.-]\d+)+)", tag)
+            tags = git("ls-remote", "--tags", f"https://github.com/{p['git']}").stdout
+            versions = [m[1] for line in tags.splitlines() if (m := re.fullmatch(pattern, line.split("refs/tags/")[1].removesuffix("^{}")))]
+        elif "check" in p:   # the project's download page
+            try: page = urllib.request.urlopen(p["check"], timeout=60).read().decode(errors="replace")
+            except OSError as e: print(f"::notice::Linux base: {p['name']}: {e}"); continue
+            versions = re.findall(rf"{re.escape(p['url'][0].rsplit('/', 1)[1].split(p['version'])[0])}(\d+(?:\.\d+)+)\.tar", page)
+        else: print(f"::notice::Linux base: {p['name']} {p['version']}: checked by hand"); continue
+        if "below" in p: versions = [v for v in versions if numbers(v) < numbers(p["below"])]
+        if p.get("even"): versions = [v for v in versions if numbers(v)[1] % 2 == 0]
+        # (….90 and up are GNOME's previews of the next version.)
+        versions = [v for v in versions if not any(90 <= n < 100 for n in numbers(v)[2:3])]
+        version = max(versions, key=numbers, default=p["version"])
+        ok = numbers(version) <= numbers(p["version"])
+        print("ok  " if ok else "OLD ", "Linux base, from source:", p["name"], p["version"], "" if ok else f"-> {version}")
+        if not ok: old.append(f"Linux base: {p['name']} {p['version']} -> {version}")
+
+    # conda-forge itself can be behind: compared with what Homebrew has, another set of maintainers.
+    ELSEWHERE = {"libglib": "glib", "gtk3": "gtk+3", "libsqlite": "sqlite", "lcms2": "little-cms2", "libwebp-base": "webp", "epoxy": "libepoxy", "libvulkan-loader": "vulkan-loader",
+                 "liblzma": "xz", "libopus": "opus", "libjpeg-turbo": "jpeg-turbo", "pulseaudio-client": "pulseaudio", "harfbuzz": "harfbuzz", "cairo": "cairo", "libsoup": "libsoup",
+                 "libxslt": "libxslt", "libxml2-16": "libxml2", "gdk-pixbuf": "gdk-pixbuf", "pcre2": "pcre2", "zstd": "zstd", "lz4-c": "lz4", "libtiff": "libtiff", "libpng": "libpng",
+                 "libgcrypt-lib": "libgcrypt", "enchant": "enchant", "libseccomp": "libseccomp", "libxkbcommon": "libxkbcommon", "wayland": "wayland", "pixman": "pixman", "fribidi": "fribidi",
+                 "fontconfig": "fontconfig", "libsndfile": "libsndfile", "libflac": "flac", "libva": "libva", "libidn2": "libidn2", "gmp": "gmp", "libtasn1": "libtasn1", "libexpat": "expat"}
+    done = {p["name"] for p in extra}
+    for name, have in (linux_base.split(u) for u in linux_base.locked()):
+        f = ELSEWHERE.get(name)
+        if not f or name in done or f in done: continue
+        try: text = urllib.request.urlopen(f"https://raw.githubusercontent.com/Homebrew/homebrew-core/HEAD/Formula/{'lib' if f.startswith('lib') else f[0]}/{f}.rb", timeout=30).read().decode()
+        except OSError: print(f"::notice::Linux base: {name}: not compared"); continue
+        url = re.search(r'^  url "([^"]+)"(?:,\s+tag:\s+"([^"]+)")?', text, re.M)
+        m = re.search(r'^  version "([\d.]+)"', text, re.M) or re.search(r"(\d+(?:[._]\d+)+)", (url[2] or url[1].rsplit("/", 1)[1]) if url else "")
+        if m and numbers(m[1]) > numbers(have) and len(numbers(m[1])) == len(numbers(have)): old.append(f"Linux base: {name} {have} -> {m[1]}")
+
 # Known security holes in any crate (all of Cargo.lock) or npm package, from osv.dev.
 ask = [("crates.io", n, v) for n, vs in lock.items() for v in vs]
 ask += [("npm", k.rsplit("node_modules/", 1)[1], x["version"]) for k, x in json.loads((app / "package-lock.json").read_text())["packages"].items() if "node_modules/" in k and "version" in x]
