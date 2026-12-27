@@ -162,7 +162,7 @@ private struct FormatsHost: View {
         let from = seconds(p)
         for _ in 0..<120 {
             if case .failed = p.state { return false }
-            if seconds(p) >= from + by, p.hasPlaybackFrame { return true }
+            if seconds(p) >= from + by, p.hasVideoFrame { return true }
             try? await Task.sleep(for: .milliseconds(100))
         }
         return false
