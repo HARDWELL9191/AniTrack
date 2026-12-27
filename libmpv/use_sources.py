@@ -1,9 +1,11 @@
 """Points an MPVUI checkout's input lock at JellyReco's mpv / FFmpeg versions (libmpv/sources.json) and
 patches (libmpv/patches/<source>, in file-name order: MPVUI's Apple patches moved to these versions,
-then JellyReco's own, 01xx). Android's patches stay in the lock as they are; it isn't built here."""
+then JellyReco's own, 01xx), and its libraries at the ones built here (libmpv/components). Android's
+patches stay in the lock as they are; it isn't built here.
+use_sources.py <MPVUI checkout> <folder with the built components>"""
 import hashlib, json, pathlib, shutil, sys
 
-here, root = pathlib.Path(__file__).parent, pathlib.Path(sys.argv[1])
+here, root, built = pathlib.Path(__file__).parent, pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 want = json.loads((here / "sources.json").read_text())
 lock_path = root / "Build/Inputs.lock.json"
 lock = json.loads(lock_path.read_text())
@@ -23,13 +25,47 @@ for source in lock["sources"]:
         if old not in listed:
             old.unlink()
     print(source["id"], source["version"], source["commit"][:10], len(ours), "patches")
-for dep in lock["apple"]["dependencies"]:
-    new = want["dependencies"].get(dep["id"])
-    if new:
-        old = dep["version"]
-        dep.update(version=new["version"], url=f"{new['base']}/{dep['url'].rsplit('/', 1)[1]}", sha256=new["sha256"])
+components = json.loads((here / "components/components.json").read_text())
+versions = {k: v for c in components["scripts"].values() for k, v in c["makes"].items()}
+
+
+def locked(name):
+    """The build only takes https addresses with a checksum, and looks for that checksum among its
+    downloads first: the file is put there, so the address (where it was built) is never opened."""
+    data = (built / name).read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    place = root / ".build/mpvbuild/downloads" / sha / sha
+    place.mkdir(parents=True, exist_ok=True)
+    (place / "archive.zip").write_bytes(data)
+    return {"url": f"https://github.com/HARDWELL9191/AniTrack/blob/libmpv-build/libmpv/components/{name}", "sha256": sha}
+
+
+dependencies = lock["apple"]["dependencies"]
+for id in components["drop"]:
+    assert any(d["id"] == id for d in dependencies), id
+    print(id, "left out:", components["drop"][id])
+lock["apple"]["dependencies"] = dependencies = [d for d in dependencies if d["id"] not in components["drop"]]
+unused = set(versions)
+for dep in dependencies:
+    if dep["id"] in versions:
+        unused.discard(dep["id"])
+        print(dep["id"], dep["version"], "->", versions[dep["id"]])
+        dep.update(version=versions[dep["id"]], slices=["ios", "isimulator"], **locked(f"{dep['id']}-all.zip"))
         for r in dep["runtime"]:
-            r.update(url=f"{new['base']}/{r['url'].rsplit('/', 1)[1]}", sha256=new["runtime"][r["framework"]])
-        print(dep["id"], old, "->", new["version"])
+            r.update(locked(f"{r['framework']}.xcframework.zip"))
+    else:
+        print(dep["id"], dep["version"], "(as MPVUI has it)")
+assert not unused, unused
+# FFmpeg without what's left out.
+recipe = root / "Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift"
+text = recipe.read_text()
+for old, new in (('''            "libuavs3d",
+            "libsmbclient"
+''', '''            "libuavs3d"
+'''), ('''            "--enable-protocol=libsmbclient",
+''', "")):
+    assert text.count(old) == 1, old
+    text = text.replace(old, new)
+recipe.write_text(text)
 lock["apple"]["toolchain"].update(want["toolchain"])   # the Xcode on GitHub's image
 lock_path.write_text(json.dumps(lock, indent=2) + "\n")

@@ -3,6 +3,8 @@ name: libmpv build
 # Builds MPVUI's native Libmpv.xcframework (GPL libmpv + FFmpeg) from source at the
 # pinned MPVUI release's recipe, with the mpv / FFmpeg versions in libmpv/sources.json and the
 # patches in libmpv/patches (MPVUI's Apple patches moved to those versions, then JellyReco's own).
+# The libraries around them (HarfBuzz, dav1d, …) are built first, at the versions in
+# libmpv/components/components.json: the ready-made ones MPVUI uses are often months behind.
 on:
   push:
     branches: [libmpv-build]
@@ -29,7 +31,45 @@ env:
   STORE_DIR: "libmpv-jr-${{ github.run_number }}"
 
 jobs:
+  components:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [text, graphics, other]
+    name: components (${{ matrix.group }})
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: libmpv
+      - name: Build tools
+        run: |
+          brew install -q meson ninja cmake autoconf automake libtool nasm pkgconf wget 2>&1 | grep -v "already installed" | tail -5 || true
+          meson --version; cmake --version | head -1; autoconf --version | head -1
+      - name: Rust (libdovi)
+        if: matrix.group == 'graphics'
+        run: |
+          rustup toolchain install nightly --profile minimal --component rust-src
+          rustup default nightly
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          brew install -q cargo-c 2>&1 | tail -2
+          rustc --version; cargo cinstall --version
+      - name: Build
+        run: python3 libmpv/components/build.py ${{ matrix.group }} "$RUNNER_TEMP/work" "$PWD/out" 2>&1 | tee components.log; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: components-${{ matrix.group }}
+          path: out/
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: components-log-${{ matrix.group }}
+          path: components.log
+
   libmpv:
+    needs: components
     # Same image as the app workflow: macOS 27, Apple silicon, Xcode 27.1 (27A9275), set in libmpv/sources.json.
     runs-on: xcode-27
     timeout-minutes: 360
@@ -53,8 +93,15 @@ jobs:
           path: jr
           sparse-checkout: libmpv
 
-      - name: JellyReco's mpv and FFmpeg versions and patches
-        run: python3 jr/libmpv/use_sources.py mpvui
+      - name: The libraries built above
+        uses: actions/download-artifact@v8
+        with:
+          pattern: components-[tgo]*
+          merge-multiple: true
+          path: components
+
+      - name: JellyReco's mpv, FFmpeg and library versions and patches
+        run: python3 jr/libmpv/use_sources.py mpvui components
 
       - name: Show toolchain
         run: |
@@ -137,7 +184,7 @@ jobs:
         if: github.event_name == 'push' || inputs.publish
         run: |
           set -euo pipefail
-          PATCHES=$(cd jr/libmpv/patches/mpv && ls 01*.patch | tr '\n' ' '); VERSIONS=$(python3 -c "import json;d=json.load(open('jr/libmpv/sources.json'));print('mpv',d['mpv']['version'],'FFmpeg',d['ffmpeg']['version'],d['ffmpeg']['commit'][:10])")
+          PATCHES=$(cd jr/libmpv/patches/mpv && ls 01*.patch | tr '\n' ' '); VERSIONS=$(python3 -c "import json;d=json.load(open('jr/libmpv/sources.json'));c=json.load(open('jr/libmpv/components/components.json'));print('mpv',d['mpv']['version'],'FFmpeg',d['ffmpeg']['version'],d['ffmpeg']['commit'][:10],*(k+' '+v for x in c['scripts'].values() for k,v in x['makes'].items()))")
           git clone -q --depth 1 --branch libmpv-binaries \
             "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" store
           cd store

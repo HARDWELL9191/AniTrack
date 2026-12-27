@@ -1,0 +1,136 @@
+{
+  "_comment": "The player's libraries, built from source with mpvkit's build scripts (pinned commits) at the versions below. 'set' replaces the version strings in the script; 'groups' are built side by side, each in this order.",
+  "buildShared": "7650d0ed10152776e3c79c778e2ee4f6c03afb26",
+  "groups": {
+    "text": [
+      "libass",
+      "libbluray"
+    ],
+    "graphics": [
+      "lcms2",
+      "libdovi",
+      "libshaderc",
+      "libplacebo"
+    ],
+    "other": [
+      "libdav1d",
+      "nettle"
+    ]
+  },
+  "scripts": {
+    "libass": {
+      "repo": "libass-build",
+      "commit": "e08eb5bb3be5137e845f781dc9477d1843f23261",
+      "set": {
+        "\"libunibreak_6_1\"": "\"libunibreak_8_0_1\"",
+        "\"VER-2-14-3\"": "\"VER-2-15-0\"",
+        "\"v1.0.16\"": "\"v1.0.18\"",
+        "\"14.2.0\"": "\"15.2.0\""
+      },
+      "makes": {
+        "libunibreak": "8.0.1",
+        "libfreetype": "2.15.0",
+        "libfribidi": "1.0.18",
+        "libharfbuzz": "15.2.0",
+        "libass": "0.17.5"
+      }
+    },
+    "libbluray": {
+      "repo": "libbluray-build",
+      "commit": "dbf805927cc98558952e4f6e892300236f61be47",
+      "set": {
+        "    try BuildOpenSSL(options: options).buildALL()\n": "",
+        "\"0.17.4\"": "\"local\""
+      },
+      "needs": {
+        "libfreetype": "libfreetype-local"
+      },
+      "makes": {
+        "libbluray": "1.4.1"
+      }
+    },
+    "lcms2": {
+      "repo": "lcms2-build",
+      "commit": "06d19aafba9785945b5bdabb47342288f0cb3bf5",
+      "set": {
+        "\"lcms2.18\"": "\"lcms2.20\""
+      },
+      "makes": {
+        "lcms2": "2.20"
+      }
+    },
+    "libdovi": {
+      "repo": "libdovi-build",
+      "commit": "67cc634a2fbd63f697d2b70f7e05f3f1886b0460",
+      "set": {
+        "\"libdovi-3.3.2\"": "\"libdovi-3.5.0\""
+      },
+      "makes": {
+        "libdovi": "3.5.0"
+      }
+    },
+    "libshaderc": {
+      "repo": "libshaderc-build",
+      "commit": "fb5e136d6cd54464b2ed26b1445bdbc514c53ba5",
+      "set": {
+        "\"v2026.1\"": "\"v2026.5\""
+      },
+      "makes": {
+        "libshaderc": "2026.5"
+      }
+    },
+    "libplacebo": {
+      "repo": "libplacebo-build",
+      "commit": "2f22551f61c57ec117b020c545127739939c5f6b",
+      "set": {
+        "\"2.17.0\"": "\"local\"",
+        "\"3.3.2\"": "\"local\"",
+        "\"2025.5.0\"": "\"local\"",
+        "\"1.4.1\"": "\"1.4.2\""
+      },
+      "needs": {
+        "lcms2": "lcms2-local",
+        "libdovi": "libdovi-local",
+        "libshaderc": "libshaderc-local"
+      },
+      "makes": {
+        "libplacebo": "7.387.0"
+      }
+    },
+    "libdav1d": {
+      "repo": "libdav1d-build",
+      "commit": "fbe6705ba54649789e4dd80f5f88c66734650221",
+      "set": {
+        "\"1.5.3\"": "\"1.6.0\"",
+        "platform _: PlatformType, arch _: ArchType": "platform _: PlatformType, arch: ArchType",
+        "\"-Denable_asm=false\",": "\"-Denable_asm=\\(arch == .x86_64 ? \"false\" : \"true\")\","
+      },
+      "makes": {
+        "libdav1d": "1.6.0"
+      }
+    },
+    "nettle": {
+      "repo": "gnutls-build",
+      "commit": "3c7e93d95aac6327bc548fcbc57f5de4e1341c8f",
+      "set": {
+        "    try BuildGnutls(options: options).buildALL()\n": "",
+        "\"nettle_3.10_release_20240616\"": "\"nettle_4.0_release_20260205\"",
+        "\"v6.2.1\"": "\"6.3.0\""
+      },
+      "source": {
+        "gmp-6.3.0": {
+          "url": "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz",
+          "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
+        }
+      },
+      "makes": {
+        "gmp": "6.3.0",
+        "nettle": "4.0"
+      }
+    }
+  },
+  "drop": {
+    "openssl": "nothing in the player uses it (HTTPS is GnuTLS)",
+    "libsmbclient": "network drives (smb://): JellyReco only plays http(s) addresses from the server"
+  }
+}
