@@ -274,9 +274,13 @@ console.log("\nThe queue, quick choices and failures");
   settings = { ...settings, autoNext: "off", segmentActions: { ...settings.segmentActions, Outro: "skip" } };
   const segments = api.segments.bind(api);
   (api as any).segments = async (id: string) => ({ Items: id === eps[0].Id ? [{ Id: "credits", ItemId: id, Type: "Outro", StartTicks: 30e7, EndTicks: 60e7 }] : [] });
+  mpv.opened.length = 0;
   await p.playItem(eps[0], { startSeconds: 20 }); await at(eps[0]); await sleep(1500);
-  await p.seek(31); await sleep(6000);
-  check(p.state.item?.Id === eps[0].Id, `autoplay off: skipped credits don't start the next episode (${p.state.item?.Name}, ended ${p.state.ended})`);
+  await p.seek(31);
+  // At its end the player closes, as always with autoplay off.
+  check(await until("the end of the episode", () => !p.state.active, 30), "autoplay off: the episode ends after its skipped credits");
+  await sleep(2000);
+  check(!p.state.active && !mpv.opened.some((u) => u.includes(eps[1].Id.replace(/-/g, "")) || u.includes(eps[1].Id)), "and the next one doesn't start");
   await p.close();
   settings = { ...settings, autoNext: "smart" };
   await p.playItem(eps[0], { startSeconds: 20 }); await at(eps[0]); await sleep(1500);
