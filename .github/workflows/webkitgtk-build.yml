@@ -1,0 +1,79 @@
+name: WebKitGTK build
+
+# The web view JellyReco for Linux draws its pages with, at the newest stable release: Ubuntu 24.04, which the
+# AppImage is built on (so it runs on distributions from 2024 on), has an older one. Built with Ubuntu's own
+# options, for the same folders, and kept on the webkitgtk-binaries branch, which jellyreco/tools/prepare_deps_linux.sh
+# installs over Ubuntu's. A run that hits GitHub's 6 hours keeps what's compiled: start it again.
+on:
+  push:
+    branches: [webkitgtk-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VERSION: "2.54.6"
+
+jobs:
+  webkitgtk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - name: Room on the disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+          df -h / | tail -1; nproc; free -g | sed -n 2p
+      - name: What it needs
+        run: |
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update -qq
+          sudo apt-get build-dep -y -qq webkit2gtk > /dev/null
+          sudo apt-get install -y -qq clang lld ccache ninja-build zstd > /dev/null
+          clang --version | head -1
+      - name: Source (checked against the release's own checksum)
+        run: |
+          for f in "webkitgtk-$VERSION.tar.xz" "webkitgtk-$VERSION.tar.xz.sums"; do curl -fsSL --retry 5 -O "https://webkitgtk.org/releases/$f"; done
+          cat "webkitgtk-$VERSION.tar.xz.sums"
+          sum=$(sha256sum "webkitgtk-$VERSION.tar.xz" | cut -d' ' -f1); grep -q "$sum" "webkitgtk-$VERSION.tar.xz.sums"
+          tar xf "webkitgtk-$VERSION.tar.xz"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ccache
+          key: webkit-ccache-${{ github.run_id }}
+          restore-keys: webkit-ccache-
+      - name: Configure
+        run: |
+          ccache --max-size=6G > /dev/null
+          cmake -S "webkitgtk-$VERSION" -B build -G Ninja -DPORT=GTK -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu -DCMAKE_INSTALL_LIBEXECDIR=lib/x86_64-linux-gnu \
+            -DUSE_GTK4=OFF -DENABLE_DOCUMENTATION=OFF -DENABLE_INTROSPECTION=OFF -DENABLE_MINIBROWSER=OFF -DENABLE_WEBDRIVER=OFF \
+            -DUSE_LIBBACKTRACE=OFF -DENABLE_SPEECH_SYNTHESIS=OFF 2>&1 | tee configure.log | tail -70
+      - name: Build
+        id: build
+        run: timeout 310m ninja -C build 2>&1 | grep -vE "^\[[0-9]*[1-9]/" | tail -400
+        shell: bash --noprofile --norc -eo pipefail {0}
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: ~/.cache/ccache
+          key: webkit-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Pack
+        run: |
+          DESTDIR="$PWD/root" ninja -C build install > /dev/null
+          find root -type f \( -name "*.so*" -o -name "WebKit*Process" \) -exec strip --strip-unneeded {} +
+          cat root/usr/lib/x86_64-linux-gnu/pkgconfig/webkit2gtk-4.1.pc
+          tar -C root -cf - usr | zstd -19 -T0 -o "webkitgtk-$VERSION-ubuntu24.04-x86_64.tar.zst"
+          split -b 45M "webkitgtk-$VERSION-ubuntu24.04-x86_64.tar.zst" part-
+          sha256sum "webkitgtk-$VERSION-ubuntu24.04-x86_64.tar.zst"; ls -la part-*
+      - name: Keep it on the webkitgtk-binaries branch
+        run: |
+          mkdir store && cp part-* configure.log store/ && cd store
+          sha256sum part-* > parts.sha256
+          sha256sum "../webkitgtk-$VERSION-ubuntu24.04-x86_64.tar.zst" | cut -d' ' -f1 > sha256
+          echo "$VERSION" > VERSION
+          git init -q && git checkout -q -b webkitgtk-binaries && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "WebKitGTK $VERSION for JellyReco's AppImage (run $GITHUB_RUN_ID)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" webkitgtk-binaries
+          echo "::notice::WebKitGTK $VERSION, commit $(git rev-parse HEAD), sha256 $(cat sha256)"
