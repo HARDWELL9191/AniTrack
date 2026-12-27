@@ -113,7 +113,7 @@ def build(p):
         run("meson", "compile", "-C", "build", cwd=src)
         run("meson", "install", "-C", "build", "--quiet", cwd=src)
     elif p["build"] == "cmake":
-        run("cmake", "-S", ".", "-B", "build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={base}", "-DCMAKE_INSTALL_LIBDIR=lib", "-DBUILD_SHARED_LIBS=ON", *options, cwd=src)
+        run("cmake", "-S", p.get("folder", "."), "-B", "build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={base}", "-DCMAKE_INSTALL_LIBDIR=lib", "-DBUILD_SHARED_LIBS=ON", *options, cwd=src)
         run("cmake", "--build", "build", cwd=src)
         run("cmake", "--install", "build", cwd=src)
     else:

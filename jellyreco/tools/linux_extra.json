@@ -8,6 +8,7 @@
     {"name": "at-spi2-core", "version": "2.62.2", "git": "GNOME/at-spi2-core", "tag": "{v}", "build": "meson", "options": ["-Dintrospection=disabled", "-Ddocs=false", "-Duse_systemd=false", "-Dgtk2_atk_adaptor=false"], "library": "libatspi.so.0"},
     {"name": "gsettings-desktop-schemas", "version": "51.0", "git": "GNOME/gsettings-desktop-schemas", "tag": "{v}", "build": "meson", "options": ["-Dintrospection=false"]},
     {"name": "dav1d", "version": "1.6.0", "git": "videolan/dav1d", "tag": "{v}", "build": "meson", "options": ["-Denable_tools=false", "-Denable_tests=false"], "library": "libdav1d.so.7"},
+    {"name": "lz4-c", "version": "1.12.0", "git": "lz4/lz4", "tag": "v{v}", "build": "cmake", "folder": "build/cmake", "options": ["-DLZ4_BUILD_CLI=OFF"], "library": "liblz4.so.1"},
     {"name": "lerc", "version": "4.3.1", "git": "Esri/lerc", "tag": "v{v}", "build": "cmake", "library": "libLerc.so.4"},
     {"name": "freetype", "version": "2.15.0", "git": "freetype/freetype", "tag": "VER-{v}", "ref": "VER-2-15-0", "build": "meson", "patch": "unhinted_fonts", "options": ["-Dbrotli=enabled", "-Dharfbuzz=disabled", "-Dpng=enabled", "-Dzlib=system", "-Dbzip2=enabled", "-Dtests=disabled"], "library": "libfreetype.so.6"},
     {"name": "libxpresent", "version": "1.0.2", "url": ["https://xorg.freedesktop.org/archive/individual/lib/libXpresent-1.0.2.tar.xz"], "sha256": "4e5b21b4812206a4b223013606ae31170502c1043038777a1ef8f70c09d37602", "build": "autotools", "library": "libXpresent.so.1", "check": "https://xorg.freedesktop.org/archive/individual/lib/"},
