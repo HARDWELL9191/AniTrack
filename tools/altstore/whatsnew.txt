@@ -1,4 +1,4 @@
-1.1.2
+1.1.4
 • Your audio language from Jellyfin is now followed in every episode, also after you go to the next one.
 • When a movie or show doesn't have your language, it plays in English. Only without English does the video's own default play.
 • Audio and subtitles you pick by hand are kept for the rest of that show.
