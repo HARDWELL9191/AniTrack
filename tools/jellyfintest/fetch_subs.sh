@@ -44,6 +44,8 @@ for i in $(seq 1 60); do
 items=json.load(sys.stdin)['Items']
 ok=any(s['Type']=='Subtitle' for it in items for s in (it.get('MediaSources') or [{}])[0].get('MediaStreams',[]))
 sys.exit(0 if ok else 1)" && break
+  # (A new server is often still at its first scan when the library is added, and then leaves it out.)
+  [ $((i % 5)) = 0 ] && echo "$ITEMS" | grep -q '"Items":\[\]' && curl -s -o /dev/null -w "scan again -> %{http_code}\n" -X POST "$J/Library/Refresh" -H "$A"
   sleep 3
 done
 echo "$ITEMS" > "$out/items.json"
