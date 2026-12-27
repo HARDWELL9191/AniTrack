@@ -42,7 +42,7 @@ jobs:
           sum=$(sha256sum "webkitgtk-$VERSION.tar.xz" | cut -d' ' -f1); grep -q "$sum" "webkitgtk-$VERSION.tar.xz.sums"
           tar xf "webkitgtk-$VERSION.tar.xz"
       - name: Rows of text on whole pixels, as before 2.54
-        run: python3 patches/whole_pixel_text.py "webkitgtk-$VERSION"
+        run: python3 repo/patches/whole_pixel_text.py "webkitgtk-$VERSION"
       - uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ccache
