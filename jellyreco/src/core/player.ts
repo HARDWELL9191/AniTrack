@@ -7,11 +7,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { ApiError, appFetch, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
 import { DEFAULT_SETTINGS, STILL_WATCHING, SUBTITLE_COLORS, subtitleFont, type Settings, type SubtitleStyle } from "./settings";
-import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo } from "./types";
+import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo, UserConfiguration } from "./types";
 import { isSpecialsSeason, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
 import { aniListLibrary } from "./anilist";
 import { supToMatroska } from "./pgs";
+import { chooseTracks, handPicks, pickOf, rememberPick } from "./tracks";
 
 export interface MpvTrack {
   id: number;
@@ -143,6 +144,8 @@ export interface PlayOptions {
   mediaSourceId?: string;
   audioIndex?: number;
   subtitleIndex?: number;
+  /** The tracks above were picked by hand (on the title's page), not kept from a restarted stream. */
+  byHand?: boolean;
   /** Play these items in order, starting at `startIndex`. */
   queue?: Item[];
   startIndex?: number;
@@ -171,8 +174,8 @@ export class PlayerController {
   private pendingStart: { audio?: number; sub?: number } = {};
   /** The quality picked in the player, for this session (null: what Settings say; 0: original). */
   private chosenBitrate: number | null = null;
-  private lastAudioLang: string | null = null;
-  private lastSubLang: string | null = null;
+  /** The account's settings on the server (languages, subtitle mode), read again for every video. */
+  private account: UserConfiguration | null = null;
   private upNextDismissed = false;
   /** Set by the UI: shows "Resume from …?" and resolves true to resume. */
   onClose: (() => void) | null = null;
@@ -257,7 +260,7 @@ export class PlayerController {
       if (!queue.length) throw new Error("There's nothing to play here.");
       let q = queue;
       if (opts.shuffle && opts.queue) q = shuffled(queue);
-      await this.start(q, index, opts);
+      await this.start(q, index, { ...opts, byHand: true });
     } catch (e) {
       this.fail(e);
     }
@@ -447,8 +450,9 @@ export class PlayerController {
       : knownSaved;
     const early = knownStart !== null ? fetchInfo(knownStart) : null;
     early?.catch(() => {});
-    const item = await api.itemFull(base.Id).catch(() => base);
+    const [item, account] = await Promise.all([api.itemFull(base.Id).catch(() => base), api.me().catch(() => null)]);
     if (token !== this.loadToken) return;
+    if (account?.Configuration) this.account = account.Configuration;
     const isAudio = item.MediaType === "Audio" || item.Type === "Audio" || item.Type === "AudioBook";
 
     // Where to start.
@@ -486,13 +490,14 @@ export class PlayerController {
     }
     if (source.LiveStreamId && method !== "Transcode" && url.includes("/stream")) url += `&LiveStreamId=${encodeURIComponent(source.LiveStreamId)}`;
 
+    if (opts.byHand && !isAudio) this.rememberTracks(item, source.MediaStreams ?? [], opts.audioIndex, opts.subtitleIndex);
     const trickplay = pickTrickplay(item, source.Id ?? item.Id);
     if (method === "Transcode" && !isAudio && opts.audioIndex === undefined) {
       // The server puts one audio track (and a burned-in subtitle) into a converted video: the ones you
       // chose last (or set in Settings) have to be asked for.
-      const want = this.wantedTracks(source.MediaStreams ?? [], { audio: source.DefaultAudioStreamIndex ?? undefined, sub: opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? undefined }, opts);
+      const want = this.wantedTracks(source.MediaStreams ?? [], { audio: source.DefaultAudioStreamIndex ?? undefined, sub: opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? undefined }, opts, item);
       if (want.audio !== undefined && (want.audio !== source.DefaultAudioStreamIndex || (want.sub ?? -1) !== (opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? -1)))
-        return this.load(index, { ...opts, startSeconds: start, audioIndex: want.audio, subtitleIndex: want.sub ?? -1 });
+        return this.load(index, { ...opts, byHand: false, startSeconds: start, audioIndex: want.audio, subtitleIndex: want.sub ?? -1 });
     }
     this.chosenTracks = { audioIndex: opts.audioIndex, subtitleIndex: opts.subtitleIndex };
     this.pendingStart = { audio: opts.audioIndex ?? source.DefaultAudioStreamIndex ?? undefined, sub: opts.subtitleIndex ?? source.DefaultSubtitleStreamIndex ?? undefined };
@@ -666,31 +671,19 @@ export class PlayerController {
   /** The tracks picked for this very title (on its page, or before a restart of the stream). */
   private chosenTracks: PlayOptions = {};
 
-  /** Default audio/subtitle: picked for this title, else what you chose last or set in Settings, else
-   *  the server's pick (from the user's language settings). */
-  private wantedTracks(streams: MediaStream[], server: { audio?: number; sub?: number }, opts: PlayOptions): { audio?: number; sub?: number } {
-    const settings = this.getSettings();
-    let { audio, sub } = server;
-    if (opts.audioIndex !== undefined) audio = opts.audioIndex;
-    else if (settings.rememberAudio && this.lastAudioLang) {
-      const match = streams.find((x) => x.Type === "Audio" && x.Language === this.lastAudioLang);
-      if (match) audio = match.Index;
-    } else if (settings.preferredAudioLang) {
-      const match = streams.find((x) => x.Type === "Audio" && x.Language === settings.preferredAudioLang);
-      if (match) audio = match.Index;
-    }
-    if (opts.subtitleIndex !== undefined) sub = opts.subtitleIndex;
-    else if (settings.rememberSubs && this.lastSubLang !== null) {
-      if (this.lastSubLang === "off") sub = -1;
-      else {
-        const match = streams.find((x) => x.Type === "Subtitle" && x.Language === this.lastSubLang && !x.IsForced) ?? streams.find((x) => x.Type === "Subtitle" && x.Language === this.lastSubLang);
-        if (match) sub = match.Index;
-      }
-    } else if (settings.preferredSubLang) {
-      const match = streams.find((x) => x.Type === "Subtitle" && x.Language === settings.preferredSubLang);
-      if (match) sub = match.Index;
-    }
-    return { audio, sub };
+  /** The tracks a title starts with (see tracks.ts). */
+  private wantedTracks(streams: MediaStream[], server: { audio?: number; sub?: number }, opts: PlayOptions, item = this.state.item): { audio?: number; sub?: number } {
+    const picks = item ? handPicks(this.getApi()?.userId, item.SeriesId ?? item.Id, this.account) : {};
+    return chooseTracks(streams, server, { audio: opts.audioIndex, sub: opts.subtitleIndex }, this.account, picks);
+  }
+
+  /** Tracks you picked by hand go on through the show. */
+  private rememberTracks(item: Item | null, streams: MediaStream[], audio?: number, sub?: number) {
+    if (!item) return;
+    const find = (type: string, index: number) => streams.find((x) => x.Type === type && x.Index === index);
+    const sound = audio !== undefined ? find("Audio", audio) : undefined, text = sub !== undefined ? find("Subtitle", sub) : undefined;
+    const pick = { ...(sound && { audio: pickOf(sound) }), ...((text || sub === -1) && { sub: pickOf(text) }) };
+    if (Object.keys(pick).length) rememberPick(this.getApi()?.userId, item.SeriesId ?? item.Id, this.account, pick);
   }
 
   /** mpv opens the file with the right sound track and subtitle already on. Turned on only after it
@@ -1262,19 +1255,19 @@ export class PlayerController {
     this.patch({ audioOptions: audio, subOptions: subs });
   }
 
-  async selectAudio(opt: TrackOption) {
+  async selectAudio(opt: TrackOption, byHand = true) {
+    if (byHand && opt.jfIndex !== null && !this.state.isAudio) this.rememberTracks(this.state.item, this.streams("Audio"), opt.jfIndex);
     if (this.state.playMethod === "Transcode" && opt.jfIndex !== null) {
       // The transcode carries one audio track: restart it with the other one.
       const st = this.state;
       return this.load(st.index, { startSeconds: st.position, mediaSourceId: st.mediaSource?.Id ?? undefined, audioIndex: opt.jfIndex, subtitleIndex: this.currentSubIndex() ?? undefined });
     }
     if (opt.mpvId !== null) await this.engine.set("aid", String(opt.mpvId));
-    const lang = this.streams("Audio").find((s) => s.Index === opt.jfIndex)?.Language;
-    if (lang) this.lastAudioLang = lang;
     this.reportProgress("AudioTrackChange");
   }
 
-  async selectSub(opt: TrackOption, secondary = false) {
+  async selectSub(opt: TrackOption, secondary = false, byHand = true) {
+    if (byHand && !secondary && opt.jfIndex !== null) this.rememberTracks(this.state.item, this.streams("Subtitle"), undefined, opt.jfIndex);
     const prop = secondary ? "secondary-sid" : "sid";
     const st = this.state, burnedNow = st.playMethod === "Transcode" && st.subOptions.some((o) => o.burned && o.selected);
     if (!secondary && st.playMethod === "Transcode" && (opt.burned || burnedNow)) {
@@ -1283,7 +1276,6 @@ export class PlayerController {
     }
     if (opt.mpvId === null && !opt.pendingUrl) {
       await this.engine.set(prop, "no");
-      if (!secondary) this.lastSubLang = "off";
     } else if (opt.mpvId !== null) {
       await this.engine.set(prop, String(opt.mpvId));
     } else if (opt.pendingUrl) {
@@ -1297,16 +1289,12 @@ export class PlayerController {
         if (added) await this.engine.set("secondary-sid", String(added.id));
       }
     }
-    if (!secondary && opt.jfIndex !== null && opt.jfIndex >= 0) {
-      const lang = this.streams("Subtitle").find((s) => s.Index === opt.jfIndex)?.Language;
-      if (lang) this.lastSubLang = lang;
-    }
     this.reportProgress("SubtitleTrackChange");
   }
 
   private async selectAudioByIndex(index: number, report = true) {
     const opt = this.state.audioOptions.find((o) => o.jfIndex === index);
-    if (opt) await this.selectAudio(opt);
+    if (opt) await this.selectAudio(opt, false);
     else {
       const s = this.streams("Audio").find((x) => x.Index === index);
       const t = s && this.mpvTrackFor(s, "audio");
@@ -1319,7 +1307,7 @@ export class PlayerController {
     if (index < 0) { await this.engine.set("sid", "no"); return; }
     this.rebuildTrackOptions();
     const opt = this.state.subOptions.find((o) => o.jfIndex === index);
-    if (opt) await this.selectSub(opt);
+    if (opt) await this.selectSub(opt, false, false);
     if (report) this.reportProgress("SubtitleTrackChange");
   }
 

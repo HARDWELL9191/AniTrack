@@ -6,6 +6,7 @@ import { Select } from "./select";
 import { LIST_FIELDS } from "../core/api";
 import { toggleMyList } from "./foryou";
 import { AccountStorage } from "../core/storage";
+import { chooseTracks, handPicks } from "../core/tracks";
 import type { Item, MediaStream } from "../core/types";
 import { isSpecialsSeason, specialsLast, startEpisode, ticksToSeconds } from "../core/types";
 import {
@@ -54,6 +55,10 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
   const [audioIndex, setAudioIndex] = useState<number | undefined>();
   const [subIndex, setSubIndex] = useState<number | undefined>();
   useEffect(() => { setAudioIndex(undefined); setSubIndex(undefined); }, [source?.Id]);
+  // What plays unless you pick something here.
+  const account = model.user?.Configuration;
+  const start = chooseTracks(streams, { audio: source?.DefaultAudioStreamIndex ?? undefined, sub: source?.DefaultSubtitleStreamIndex ?? undefined },
+    { audio: audioIndex, sub: subIndex }, account, handPicks(api.userId, item.SeriesId ?? item.Id, account));
 
   // Its theme song or video, while this page is open (Settings → Display; off by default).
   const shown = usePageShown(), { enableThemeSongs, enableThemeVideos } = model.settings;
@@ -161,12 +166,12 @@ function Detail({ item, full, onChange }: { item: Item; full: boolean; onChange:
               )}
               {audios.length > 1 && (
                 <label><span>Audio</span>
-                  <Select value={audioIndex ?? source?.DefaultAudioStreamIndex ?? ""} onChange={(e) => setAudioIndex(Number(e.target.value))}>{audios.map((a) => <option key={a.Index} value={a.Index}>{streamLabel(a)}</option>)}</Select>
+                  <Select value={start.audio ?? ""} onChange={(e) => setAudioIndex(Number(e.target.value))}>{audios.map((a) => <option key={a.Index} value={a.Index}>{streamLabel(a)}</option>)}</Select>
                 </label>
               )}
               {subs.length > 0 && (
                 <label><span>Subtitles</span>
-                  <Select value={subIndex ?? source?.DefaultSubtitleStreamIndex ?? -1} onChange={(e) => setSubIndex(Number(e.target.value))}>
+                  <Select value={start.sub ?? -1} onChange={(e) => setSubIndex(Number(e.target.value))}>
                     <option value={-1}>Off</option>{subs.map((s) => <option key={s.Index} value={s.Index}>{streamLabel(s)}</option>)}
                   </Select>
                 </label>

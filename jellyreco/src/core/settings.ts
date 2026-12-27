@@ -156,10 +156,6 @@ export interface Settings {
   segmentActions: Record<SegmentType, SegmentAction>;
   /** Intro / recap / credits times from the open skip databases when the server has none. */
   skipDatabase: boolean;
-  rememberAudio: boolean;
-  rememberSubs: boolean;
-  preferredAudioLang: string; // ISO 639-2, overrides the server setting when set
-  preferredSubLang: string;
   subtitleStyle: SubtitleStyle;
   trickplay: boolean;
   /** Where a started video plays from: where you left off (default, like the iPhone) or the start. */
@@ -289,10 +285,6 @@ export const DEFAULT_SETTINGS: Settings = {
   upNextSeconds: 10,
   segmentActions: { Intro: "ask", Outro: "ask", Recap: "ask", Preview: "ask", Commercial: "skip", Unknown: "none" },
   skipDatabase: true,
-  rememberAudio: true,
-  rememberSubs: true,
-  preferredAudioLang: "",
-  preferredSubLang: "",
   subtitleStyle: DEFAULT_SUB_STYLE,
   trickplay: true,
   resumeBehavior: "resume",

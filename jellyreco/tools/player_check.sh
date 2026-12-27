@@ -21,6 +21,14 @@ ffmpeg -v error -y -f lavfi -i "color=black:s=640x360:r=24:d=300,format=yuv420p,
 S="$media/shows/Counting (2021)"
 for n in 1 2 3; do ffmpeg -v error -y -f lavfi -i "testsrc=s=320x180:r=24:d=60" -f lavfi -i "sine=330:d=60" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$S/Season 01/Counting S01E0$n.mkv"; done
 ffmpeg -v error -y -f lavfi -i "sine=550:d=30" "$S/theme.mp3"
+# A show whose episodes have different sound tracks (* = marked default) and one English subtitle.
+D="$media/shows/Dubs (2022)/Season 01"; mkdir -p "$D"
+episode() { local n="$1" i=0 args=() maps=() meta=(); shift
+  for l in "$@"; do args+=(-f lavfi -i "sine=$((300 + 100 * i)):d=60"); maps+=(-map "$((i + 1))"); local d=0; [[ "$l" == *\* ]] && d=default
+    meta+=("-metadata:s:a:$i" "language=${l%\*}" "-disposition:a:$i" "$d"); i=$((i + 1)); done
+  ffmpeg -v error -y -f lavfi -i "testsrc=s=320x180:r=24:d=60" "${args[@]}" -i "$out/en.srt" -map 0 "${maps[@]}" -map "$((i + 1))" -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+    -c:a aac -c:s srt "${meta[@]}" -metadata:s:s:0 language=eng -disposition:s:0 0 "$D/Dubs S01E0$n.mkv"; }
+episode 1 'eng*' jpn; episode 2 jpn fre 'eng*'; episode 3 'fre*' eng; episode 4 'ger*' fre; episode 5 'eng*' jpn
 ffmpeg -v error -y -f lavfi -i "sine=300:d=20,volume=-20dB" -metadata title=Quiet -metadata artist=Tone -metadata album=Tones "$media/music/Tone/Tones/01 Quiet.mp3"
 chmod -R a+rwX "$media"
 docker run -d --name jf -p 8096:8096 -v "$media:/media" jellyfin/jellyfin:latest >/dev/null
@@ -42,7 +50,7 @@ post "/Library/VirtualFolders?name=Music&collectionType=music&paths=/media/music
 A="Authorization: $H, Token=\"$T\""
 for i in $(seq 1 60); do
   curl -fsS "$J/Items?recursive=true&includeItemTypes=Movie,Episode,Audio&fields=MediaStreams" -H "$A" | python3 -c "
-import json,sys; items=json.load(sys.stdin)['Items']; print(len(items),'items'); sys.exit(0 if len(items)>=5 and all(i.get('MediaStreams') for i in items) else 1)" && break
+import json,sys; items=json.load(sys.stdin)['Items']; print(len(items),'items'); sys.exit(0 if len(items)>=10 and all(i.get('MediaStreams') for i in items) else 1)" && break
   sleep 3
 done
 # Loudness of the songs, as an administrator would let it run.

@@ -4,7 +4,7 @@
 
 import type {
   AuthResult, BackupManifest, BackupOptions, Item, ItemsResult, Lyrics, MediaSegment, PlaybackInfoResponse,
-  PublicSystemInfo, QuickConnectResult, SessionInfo, SystemInfo, User,
+  PublicSystemInfo, QuickConnectResult, SessionInfo, SystemInfo, User, UserConfiguration,
 } from "./types";
 
 export const APP_NAME = "JellyReco";
@@ -164,6 +164,12 @@ export class Jellyfin {
 
   logout() { return this.post<void>("/Sessions/Logout"); }
   me() { return this.get<User>("/Users/Me"); }
+  /** Changes some of the account's settings. The server takes all of them at once, so the others are read
+   *  first: they may have been changed on another device since. */
+  async saveConfiguration(patch: Partial<UserConfiguration>) {
+    const me = await this.me();
+    await this.post("/Users/Configuration", { ...me.Configuration, ...patch }, { userId: me.Id });
+  }
 
   /** Tells the server what this client can do (remote control, media types). */
   reportCapabilities() {

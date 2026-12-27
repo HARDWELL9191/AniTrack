@@ -177,7 +177,7 @@ function HomeSettings() {
     if (!config) return;
     const next = { ...config, ...patch } as UserConfiguration;
     setConfig(next);
-    void run(async () => { await api.post("/Users/Configuration", next, { userId: model.user!.Id }); await model.refreshUser(); await model.loadViews(); });
+    void run(async () => { await api.saveConfiguration(patch); await model.refreshUser(); await model.loadViews(); });
   };
   const move = (i: number, d: number) => {
     const a = [...sections];
@@ -280,7 +280,7 @@ function PlaybackSettings() {
     if (!config) return;
     const next = { ...config, ...patch } as UserConfiguration;
     setConfig(next);
-    void run(async () => { await api.post("/Users/Configuration", next, { userId: model.user!.Id }); await model.refreshUser(); });
+    void run(async () => { await api.saveConfiguration(patch); await model.refreshUser(); });
   };
   const langs = (cultures ?? []).filter((c) => c.ThreeLetterISOLanguageName);
   return (
@@ -301,8 +301,8 @@ function PlaybackSettings() {
           <Field label="Subtitles" hint="Smart: subtitles on when the audio isn't in your language.">
             <Segmented value={config.SubtitleMode} options={[{ value: "Default", label: "Default" }, { value: "Smart", label: "Smart" }, { value: "OnlyForced", label: "Only forced" }, { value: "Always", label: "Always" }, { value: "None", label: "None" }]} onChange={(v) => save({ SubtitleMode: v })} />
           </Field>
-          <Toggle label="Remember my audio choices per show" checked={config.RememberAudioSelections} onChange={(v) => { save({ RememberAudioSelections: v }); set("rememberAudio", v); }} />
-          <Toggle label="Remember my subtitle choices per show" checked={config.RememberSubtitleSelections} onChange={(v) => { save({ RememberSubtitleSelections: v }); set("rememberSubs", v); }} />
+          <Toggle label="Remember my audio choices per show" checked={config.RememberAudioSelections} onChange={(v) => save({ RememberAudioSelections: v })} />
+          <Toggle label="Remember my subtitle choices per show" checked={config.RememberSubtitleSelections} onChange={(v) => save({ RememberSubtitleSelections: v })} />
           <Toggle label="Play the next episode automatically" checked={config.EnableNextEpisodeAutoPlay} onChange={(v) => { save({ EnableNextEpisodeAutoPlay: v }); set("autoNext", v ? "smart" : "off"); }} />
         </Group>
       )}

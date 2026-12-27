@@ -159,7 +159,7 @@ await watch("Converted, subtitles burned in", { ...cap(1_000_000), burnInWhenTra
 
 console.log("\nA show");
 settings = { ...settings, ...none, stillWatching: "short" };
-const show = (await find({ includeItemTypes: ["Series"] }))[0], eps = await find({ includeItemTypes: ["Episode"] });
+const shows = await find({ includeItemTypes: ["Series"] }), show = shows.find((x) => x.Name?.startsWith("Counting"))!, eps = await find({ parentId: show.Id, includeItemTypes: ["Episode"] });
 // The theme song, on the show's page and then its episode's.
 settings = { ...settings, enableThemeSongs: true };
 mpv.opened.length = 0;
@@ -184,6 +184,41 @@ await p.togglePause(); await sleep(700);
 check(!screenKeptOn, "a paused one doesn't");
 await p.close(); await sleep(300);
 check(!screenKeptOn, "nor a closed player");
+
+console.log("\nLanguages from the Jellyfin account, from episode to episode");
+{
+  const dubs = await find({ parentId: shows.find((x) => x.Name?.startsWith("Dubs"))!.Id, includeItemTypes: ["Episode"] });
+  const me = await api.me(), before = me.Configuration!;
+  const account = (patch: Partial<typeof before>) => api.saveConfiguration({ ...before, ...patch });
+  const heard = async () => `${await mpv.get("current-tracks/audio/lang") ?? "off"}/${await mpv.get("current-tracks/sub/lang") ?? "off"}`;
+  const expect = async (n: number, want: string, why: string) => {
+    if (!(await until(`episode ${n}`, () => p.state.item?.Id === dubs[n - 1].Id && !p.state.loading && p.state.position > 0, 30))) return;
+    await sleep(2500);   // (a track that changes a moment later counts too)
+    const got = await heard();
+    check(got === want, `episode ${n} plays ${got} (expected ${want}): ${why}`);
+  };
+  const from = async (n: number) => { await p.playItem(dubs[n - 1], { startSeconds: 0 }); };
+  await account({ AudioLanguagePreference: "jpn", PlayDefaultAudioTrack: false, SubtitleLanguagePreference: "eng", SubtitleMode: "Smart" });
+  await from(1); await expect(1, "jpn/eng", "Japanese is set; Smart brings English subtitles");
+  await p.next(); await expect(2, "jpn/eng", "Japanese in another place in the file");
+  await p.next(); await expect(3, "eng/off", "no Japanese: English instead of the French default, and Smart needs no subtitle then");
+  await p.next(); await expect(4, "ger/eng", "neither: the file's default");
+  await p.next(); await expect(5, "jpn/eng", "back to Japanese: what played before by itself doesn't stick");
+  const english = p.state.audioOptions.find((o) => o.label.startsWith("English"))!;
+  await p.selectAudio(english); await sleep(500);
+  await p.close(); await sleep(500);
+  await from(2); await expect(2, "eng/off", "English chosen by hand goes on through the show");
+  await p.close();
+  await account({ AudioLanguagePreference: "jpn", PlayDefaultAudioTrack: false, SubtitleLanguagePreference: "eng", SubtitleMode: "Always", RememberAudioSelections: false, RememberSubtitleSelections: false });
+  await from(3); await expect(3, "eng/eng", "changed on the server while the app is open: Always, also with English");
+  await p.close();
+  settings = { ...settings, maxBitrateLocal: 300_000, maxBitrateRemote: 300_000 };
+  await from(3); await playing();
+  check(label(p.state.audioOptions).startsWith("English") && p.state.playMethod === "Transcode", `converted: ${p.state.playMethod}, sound ${label(p.state.audioOptions)}`);
+  await p.close();
+  settings = { ...settings, ...none };
+  await api.saveConfiguration(before);
+}
 
 console.log("\nCinema mode");
 const realIntros = api.intros.bind(api);

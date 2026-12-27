@@ -1,2 +1,5 @@
-1.1.3
-• Linux: scrolling and animations now really run at your screen's refresh rate (such as 165 Hz) instead of 60, also when you move the window to another screen.
+1.1.4
+• Your audio language from Jellyfin is now followed in every episode, also after the next one starts by itself.
+• When a movie or show doesn't have your language, it plays in English. Only without English does the video's own default play.
+• Audio and subtitles you pick by hand are kept for the rest of that show, also after you close the app.
+• Changing a language or subtitle setting no longer undoes other account settings you changed on another device.
