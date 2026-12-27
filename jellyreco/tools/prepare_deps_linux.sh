@@ -240,6 +240,10 @@ if [ -n "${GITHUB_ENV:-}" ]; then
   # ...and lists GTK's input methods and picture loaders with GTK's own tools (only these: the rest stays Ubuntu's).
   mkdir -p "$WORK/gtk-tools"
   for t in gtk-query-immodules-3.0 gdk-pixbuf-query-loaders glib-compile-schemas gio-querymodules; do ln -sf "$BASE/bin/$t" "$WORK/gtk-tools/$t"; done
+  # It asks ldd where libraries are, also for files it has already pointed at the AppImage's own folder, and stops at the
+  # few that stay the PC's (sound): this one always knows the base.
+  printf '#!/bin/bash\nLD_LIBRARY_PATH="%s/lib:%s/lib" exec /usr/bin/ldd "$@"\n' "$PREFIX" "$BASE" > "$WORK/gtk-tools/ldd"
+  chmod +x "$WORK/gtk-tools/ldd"
   echo "$WORK/gtk-tools" >> "$GITHUB_PATH"
   echo "RUSTFLAGS=-Clink-arg=-L$BASE/lib -Clink-arg=-Wl,-rpath,$PREFIX/lib -Clink-arg=-Wl,-rpath,$BASE/lib -Clink-arg=-Wl,-rpath-link,$BASE/lib" >> "$GITHUB_ENV"
 fi

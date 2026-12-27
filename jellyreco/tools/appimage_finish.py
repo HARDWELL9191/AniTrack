@@ -85,6 +85,12 @@ for f in [f for f in app.rglob("*") if elf(f)]:
         f.write_bytes(fixed)
         f.chmod(mode)
 
+# (The lists of GTK's input methods and picture loaders name the translations' folder, and in a note where they were made.)
+for f in app.rglob("*.cache"):
+    text = f.read_text()
+    fixed = "".join(l for l in text.splitlines(True) if not (l.startswith("#") and base in l)).replace(f"{base}/share", "/usr/share")
+    if fixed != text: f.write_text(fixed)
+
 # 4. Each file finds the libraries next to it.
 for f in [f for f in app.rglob("*") if elf(f)]:
     want = "$ORIGIN" if f.parent == lib else "$ORIGIN/" + os.path.relpath(lib, f.parent)
