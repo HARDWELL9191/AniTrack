@@ -286,7 +286,26 @@ private struct TracksHost: View {
         status = "cancelling"
         let cancelled = await afterCancel(e1, then: e2, client: client, autoplay: true)
         let off = await afterCancel(e1, then: e2, client: client, autoplay: false)
-        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " ")) cancelled \(cancelled) off \(off)"
+        status = "renderer"
+        let renderer = await afterMetal(e1, then: e2, client: client)
+        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " ")) cancelled \(cancelled) off \(off) renderer \(renderer)"
+    }
+
+    /// An episode that went to the Metal renderer: the next one starts on Apple's video layer again.
+    private func afterMetal(_ episode: BaseItem, then next: BaseItem, client: JellyfinClient) async -> String {
+        func name(_ c: PlaybackController) -> String { c.usesNativeOutput ? "native" : "metal" }
+        let c = PlaybackController(request: PlaybackRequest(item: episode, startSeconds: 0, queue: [next]), model: model, client: client)
+        controller = c
+        await c.start()
+        _ = await playing(c, episode.id)
+        await c.switchRenderer(toMetal: true)   // leaves the player as a failure of the native layer does
+        _ = await playing(c, episode.id)
+        let during = "\(name(c))/\(c.player.state == .playing)"
+        await c.playNext(auto: true)
+        let tracks = await playing(c, next.id)
+        let result = "\(during) then=\(name(c))/\(c.player.state == .playing) \(tracks)"
+        await c.stop()
+        return result
     }
 
     /// The Up Next card cancelled: what plays once the episode is over? With the setting off there's no card.
