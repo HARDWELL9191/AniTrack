@@ -1,3 +1,4 @@
 1.1.5
 • The Skip credits button no longer shows underneath the Up next card.
 • With the Up next card showing, Enter plays the next episode.
+• Linux: every part of the video player is now at its latest version.
