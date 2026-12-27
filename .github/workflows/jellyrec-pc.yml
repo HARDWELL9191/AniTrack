@@ -381,11 +381,6 @@ jobs:
           echo "APPDIR=$RUNNER_TEMP/squashfs-root" >> "$GITHUB_ENV"
           ls "$RUNNER_TEMP/squashfs-root/usr/lib" | grep -E "libmpv|libav|libplacebo|libass|libsw" || { echo "::error::libmpv isn't in the AppImage"; exit 1; }
           find "$RUNNER_TEMP/squashfs-root" -path "*ai/*" -maxdepth 4 | head -20
-          # WebKit must find the app's own monitor lookup (src/display.rs), or pages are stuck at 60 Hz on KDE.
-          bin=$(find "$RUNNER_TEMP/squashfs-root/usr/bin" -name jellyreco -type f | head -1)
-          for f in gdk_monitor_get_width_mm drmModeGetConnector drmWaitVBlank; do
-            nm -D --defined-only "$bin" | grep -q " T $f$" || { echo "::error::$f isn't exported by the app (refresh rate fix)"; exit 1; }
-          done
           # The subtitle fonts (Linux has none of Windows' fonts): without them digits and "!" come out smaller.
           [ -n "$(find "$RUNNER_TEMP/squashfs-root" -path '*/fonts/Inter-Bold.ttf' -size +100k)" ] || { echo "::error::The subtitle fonts aren't in the AppImage"; exit 1; }
 
@@ -416,6 +411,8 @@ jobs:
         run: |
           ../tools/ci_run.sh "Test media" python3 -I ../tools/make_test_media.py "$FFMPEG_BIN" "$RUNNER_TEMP/media"
           ../tools/ci_run.sh "mpv_check build" cargo build --release --example mpv_check
+          # Every desktop has these two (sound); a bare Ubuntu machine doesn't, and the AppImage leaves them to the PC.
+          sudo apt-get install -y -qq libpipewire-0.3-0t64 libasound2t64 > /dev/null
           LD_LIBRARY_PATH="$APPDIR/usr/lib" ../tools/ci_run.sh "Playback check" python3 -I ../tools/mpv_check.py target/release/examples/mpv_check "$APPDIR/usr/lib/libmpv.so.2" "$RUNNER_TEMP/media" "$RUNNER_TEMP/mpv-report.json"
 
       # A server with its own certificate: refused until the system trusts it, then it works, video included.

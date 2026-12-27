@@ -291,6 +291,11 @@ fn tune_webkit(w: &tauri::WebviewWindow) {
             if !keep_60 {
                 display::page_at_display_rate(&wv.inner());
             }
+            // Letters as the font has them, like on Windows: since FreeType 2.14, hinting (nudging them onto whole pixels)
+            // spaces the app's font (Inter) up to 4 % wider.
+            if let Some(gtk) = gtk::Settings::default() {
+                gtk.set_property("gtk-xft-hinting", 0i32);
+            }
             use gtk::prelude::*;
             let view = wv.inner();
             display::pace::measure(&view);
@@ -433,10 +438,7 @@ fn delete_subtitle(app: tauri::AppHandle, path: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
-    {
-        linux_environment();
-        display::vblank::install();
-    }
+    linux_environment();
     #[cfg(windows)]
     display::follow_fastest_monitor();
     let mut builder = tauri::Builder::default();

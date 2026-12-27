@@ -68,33 +68,6 @@ static const char *jr_trust_store_file(void)
     f.write_text(s)
 
 
-def unhinted_fonts(src):
-    """Since 2.14, FreeType hints fonts whose only instructions say "not hinted", like the app's (Inter). Its letters
-    then get whole-pixel widths, and text is up to 5% wider than on Windows and than the font says. As before 2.14."""
-    f = src / "src/base/ftobjs.c"
-    s, rule = f.read_text(), "ttface->cvt_program_size <= 7 "
-    assert s.count(rule) == 1
-    f.write_text(s.replace(rule, "ttface->cvt_program_size == 0 "))
-    # Also since 2.14, a variable font at its default weight is scaled like any other font: a few points of its letters
-    # land 1/64 of a pixel elsewhere. As it was, so text is drawn exactly as before.
-    f = src / "src/truetype/ttgload.c"
-    s, plain = f.read_text(), """          for ( ; vec < limit; vec++ )
-          {
-            vec->x = FT_MulFix( vec->x, x_scale );
-            vec->y = FT_MulFix( vec->y, y_scale );
-          }
-"""
-    assert s.count(plain) == 1
-    f.write_text(s.replace(plain, """          if ( FT_HAS_MULTIPLE_MASTERS( FT_FACE( loader->face ) ) )
-            for ( ; vec < limit; vec++ )
-            {
-              vec->x = ADD_LONG( FT_MulFix( INT_TO_F26DOT6( vec->x ), x_scale ), 32 ) >> 6;
-              vec->y = ADD_LONG( FT_MulFix( INT_TO_F26DOT6( vec->y ), y_scale ), 32 ) >> 6;
-            }
-          else
-""" + plain))
-
-
 def build(p):
     src, options, jobs = source(p), p.get("options", []), f"-j{os.cpu_count()}"
     if "patch" in p: globals()[p["patch"]](src)

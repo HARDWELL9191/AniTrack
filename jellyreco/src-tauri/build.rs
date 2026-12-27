@@ -11,12 +11,5 @@ fn main() {
         }
         println!("cargo:rustc-link-arg-bins=-Wl,--push-state,--no-as-needed,-lmpv,--pop-state");
     }
-    // WebKit has to find these in the program before GDK's, libdrm's and the C library's (src/display.rs).
-    if target_os == "linux" {
-        for name in ["gdk_monitor_get_width_mm", "drmModeGetConnector", "drmWaitVBlank", "nanosleep"] {
-            println!("cargo:rustc-link-arg-bins=-Wl,--export-dynamic-symbol={name}");
-            println!("cargo:rustc-link-arg-examples=-Wl,--export-dynamic-symbol={name}");
-        }
-    }
     tauri_build::build()
 }
