@@ -41,28 +41,30 @@ dependencies:
   - woff2
   - libgcrypt
   - libtasn1
+  # What nettle, GnuTLS and glib-networking are built with (tools/linux_extra.py)
+  - gmp
+  - libidn2
+  - libunistring
   - libsecret
   - enchant
   - hyphen
   - libseccomp
+  - lz4-c
   - libsystemd
   - libdrm
   - wayland
   - wayland-protocols
   - libxkbcommon
-  - gnutls
   - gsettings-desktop-schemas
   # The player
   - libva
   - libvulkan-loader
-  - vulkan-headers
+  - libvulkan-headers
   - pulseaudio-client
   - pipewire
   - alsa-lib
   - uchardet
-  - libarchive
   - zimg
-  - rubberband
   - xorg-libx11
   - xorg-libxext
   - xorg-libxrandr

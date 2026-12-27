@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Linux x86_64 build dependencies for JellyReco (run on Ubuntu 24.04, as in CI):
+#  - The base in $BASE: GTK, GLib, GStreamer and everything under them (linux_base.lock, updated with
+#    linux_base.py), the newest versions conda-forge does not have (linux_extra.py) and the web view itself, WebKitGTK, built on the same
+#    base by the webkitgtk-build branch. Ubuntu's own packages only give the compilers and what has to come from
+#    the PC anyway (glibc, the graphics driver's libraries).
 #  - FFmpeg 9 (BtbN's GPL shared build: every codec, plus VA-API, NVDEC/CUDA, Vulkan and QSV
 #    decoders), libass, libplacebo and the smaller libraries around them at their newest versions
 #    (Ubuntu's are up to three years older), and libmpv built against them, installed
-#    to $PREFIX and registered with ldconfig, so the app links libmpv and the AppImage bundler copies
-#    it with everything it needs.
+#    to $PREFIX (found through run paths, never by the machine's own tools), so the app links libmpv and the
+#    AppImage bundler copies it with everything it needs.
 #  - The on-device AI: ONNX Runtime (CPU, uses AVX2/AVX-512 where the CPU has them) plus its WebGPU
 #    plugin (any Vulkan GPU: AMD, Intel, Nvidia), Intel's OpenVINO plugin in ai/openvino (Core Ultra
 #    NPU, with Intel's NPU driver installed), and the bge-small model with fixed shapes.
@@ -21,16 +25,17 @@ WORK="${WORK:-${RUNNER_TEMP:-/tmp}/jellyreco-deps}"
 MPV_COMMIT="b0841e8c4d156b8403dc1876c4cbd9011eb583f3"
 PLACEBO_COMMIT="275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
 LIBASS_COMMIT="64ebcac709d949e6059bdacf5356c3af7848e8e5"
-# 8.0.1, 2.20, 2026.5, 3.0.6, 4.0.0, 3.8.12, 1.5.0. (HarfBuzz, FreeType, FriBidi and Fontconfig aren't in the
-# AppImage: the desktop's own are used, as AppImages have to.)
+# 8.0.1, 2026.5, 4.0.0, 3.8.12, 1.5.0. (lcms2, zimg, libjpeg-turbo and uchardet come with the base.)
 UNIBREAK_COMMIT="ff24f284a567a006c183b3507b6c650d6ec68b94"
-LCMS_COMMIT="7717fce0d85447ef3b2df0cca2e99207c15eeecd"
 SHADERC_COMMIT="a990be083b48bd2357fe0c2db553ca92ac125494"
-ZIMG_COMMIT="f819b14e8f39d1282400b0d9543e8ef73c1b2bbd"
 RUBBERBAND_COMMIT="1d95888bec3ae0a17c0c4af791810d5a63f6bc35"
 LIBARCHIVE_COMMIT="68acf70c1fb6e490e45bbd0c29590945c29a069d"
 BLURAY_TAG="1.5.0"
-JPEG_COMMIT="1c00544ba99ec151c3f4aa3c93c099f9079950cc"   # libjpeg-turbo 3.2.2
+BASE="/opt/jr"   # (the web view is built for this folder)
+MICROMAMBA_SHA256="ac4e93e4e20c41525042e7c789efc6a3a615a954dfed52afebe83ddafe4199ad"   # 2.10.0-1
+WEBKIT_VERSION="2.54.6"
+WEBKIT_COMMIT="@WEBKIT_COMMIT@"   # on the webkitgtk-binaries branch
+WEBKIT_SHA256="@WEBKIT_SHA256@"
 FFMPEG_SERIES="${FFMPEG_SERIES:-9}"
 ORT_VERSION="1.32.0"
 WEBGPU_EP_VERSION="0.6.0"
@@ -38,19 +43,50 @@ OPENVINO_EP_VERSION="1.9.0"
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
 mkdir -p "$WORK"
 
-echo "::group::Build tools and libraries for libmpv"
+echo "::group::Build tools"
 $SUDO apt-get update -qq
+# (The last lines: what the base doesn't have. gbm belongs to the PC's graphics driver.)
 $SUDO apt-get install -y --no-install-recommends \
-  build-essential meson ninja-build pkg-config nasm git curl xz-utils python3-pip python3-venv patchelf file \
-  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libsoup-3.0-dev \
-  autoconf automake libtool cmake libsamplerate0-dev libxml2-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
-  libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxss-dev libxpresent-dev libxkbcommon-dev \
-  libwayland-dev wayland-protocols libegl-dev libgl-dev libgbm-dev libdrm-dev libva-dev libvdpau-dev libvulkan-dev \
-  libpulse-dev libasound2-dev libpipewire-0.3-dev zlib1g-dev libuchardet-dev \
-  libacl1-dev liblzma-dev libzstd-dev liblz4-dev libbz2-dev nettle-dev libsecret-1-dev \
-  libfuse2t64 xvfb xauth x11-utils imagemagick \
-  ocl-icd-libopencl1
+  build-essential meson ninja-build pkg-config nasm git curl xz-utils zstd python3-pip python3-venv patchelf file dpkg-dev \
+  autoconf automake libtool cmake m4 gettext autopoint texinfo \
+  libfuse2t64 xvfb xauth x11-utils imagemagick dbus \
+  libgbm-dev ocl-icd-libopencl1
 echo "::endgroup::"
+
+echo "::group::Linux base ($(grep -c ^http "$HERE/linux_base.lock") packages)"
+if [ -z "${MICROMAMBA:-}" ]; then
+  mkdir -p "$WORK/mm"
+  curl -fsSL --retry 5 https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-1.tar.bz2 -o "$WORK/mm.tar.bz2"
+  echo "$MICROMAMBA_SHA256  $WORK/mm.tar.bz2" | sha256sum -c -
+  tar xjf "$WORK/mm.tar.bz2" -C "$WORK/mm" bin/micromamba
+  export MICROMAMBA="$WORK/mm/bin/micromamba"
+fi
+$SUDO rm -rf "$BASE" && $SUDO mkdir -p "$BASE" && $SUDO chown "$(id -u)" "$BASE"
+python3 "$HERE/linux_base.py" install "$BASE" > "$WORK/base.log" 2>&1 || { tail -40 "$WORK/base.log"; exit 1; }
+WORK="$WORK" python3 "$HERE/linux_extra.py" "$BASE"
+echo "::endgroup::"
+
+echo "::group::WebKitGTK $WEBKIT_VERSION"
+rm -rf "$WORK/webkit" && mkdir -p "$WORK/webkit"
+webkit_from="https://raw.githubusercontent.com/${GITHUB_REPOSITORY:-HARDWELL9191/AniTrack}/$WEBKIT_COMMIT"
+curl -fsSL --retry 5 "$webkit_from/parts.sha256" -o "$WORK/webkit/parts.sha256"
+for part in $(awk '{print $2}' "$WORK/webkit/parts.sha256"); do curl -fsSL --retry 5 "$webkit_from/$part" -o "$WORK/webkit/$part"; done
+cat "$WORK/webkit/"part-* > "$WORK/webkit/all.tar.zst"
+echo "$WEBKIT_SHA256  $WORK/webkit/all.tar.zst" | sha256sum -c -
+curl -fsSL --retry 5 "$webkit_from/linux_base.lock" -o "$WORK/webkit/linux_base.lock"
+# Built on another base: it would need library versions the AppImage doesn't have.
+python3 "$HERE/linux_base.py" same "$WORK/webkit/linux_base.lock"
+$SUDO tar -C / --zstd -xf "$WORK/webkit/all.tar.zst"
+echo "::endgroup::"
+
+# Where pkg-config looks: the player's own libraries, the base, and the few named ones of Ubuntu's.
+$SUDO mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include" "$PREFIX/bin" "$PREFIX/host-pc"
+for pc in gbm webkit2gtk-4.1 webkit2gtk-web-extension-4.1 javascriptcoregtk-4.1; do
+  $SUDO cp "/usr/lib/x86_64-linux-gnu/pkgconfig/$pc.pc" "$PREFIX/host-pc/"
+done
+export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig:$BASE/lib/pkgconfig:$BASE/share/pkgconfig:$PREFIX/host-pc"
+export CMAKE_PREFIX_PATH="$PREFIX:$BASE" CPPFLAGS="-I$PREFIX/include -I$BASE/include"
+export LDFLAGS="-L$PREFIX/lib -L$BASE/lib -Wl,-rpath,$PREFIX/lib -Wl,-rpath,$BASE/lib -Wl,-rpath-link,$BASE/lib"
 
 echo "::group::FFmpeg $FFMPEG_SERIES (BtbN, GPL, shared)"
 # The newest release in the series from BtbN's "latest" release, e.g.
@@ -75,16 +111,13 @@ echo "Using $name"
 curl -fsSL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name" -o "$WORK/ffmpeg.tar.xz"
 rm -rf "$WORK/ffmpeg" && mkdir -p "$WORK/ffmpeg"
 tar -xJf "$WORK/ffmpeg.tar.xz" -C "$WORK/ffmpeg" --strip-components=1
-$SUDO mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include" "$PREFIX/bin"
 $SUDO cp -a "$WORK/ffmpeg/lib/"*.so* "$PREFIX/lib/"
 $SUDO cp -a "$WORK/ffmpeg/include/"* "$PREFIX/include/"
 $SUDO cp -a "$WORK/ffmpeg/bin/ffmpeg" "$WORK/ffmpeg/bin/ffprobe" "$PREFIX/bin/"
 for pc in "$WORK/ffmpeg/lib/pkgconfig/"*.pc; do
   sed -e "s|^prefix=.*|prefix=$PREFIX|" "$pc" | $SUDO tee "$PREFIX/lib/pkgconfig/$(basename "$pc")" > /dev/null
 done
-echo "$PREFIX/lib" | $SUDO tee /etc/ld.so.conf.d/jellyreco-mpv.conf > /dev/null
-$SUDO ldconfig
-"$PREFIX/bin/ffmpeg" -hide_banner -version > "$WORK/ffmpeg-version.txt"
+LD_LIBRARY_PATH="$PREFIX/lib" "$PREFIX/bin/ffmpeg" -hide_banner -version > "$WORK/ffmpeg-version.txt"
 sed -n 1p "$WORK/ffmpeg-version.txt"
 echo "::endgroup::"
 
@@ -96,35 +129,24 @@ source_at() {
   git -C "$WORK/$1" -c advice.detachedHead=false checkout -q FETCH_HEAD
   git -C "$WORK/$1" submodule --quiet update --init --recursive --depth 1
 }
-export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
-echo "::group::Newest libunibreak, lcms2, shaderc, zimg, Rubber Band, libarchive and libbluray"
+echo "::group::Newest libunibreak, shaderc, Rubber Band, libarchive and libbluray"
 source_at unibreak https://github.com/adah1972/libunibreak "$UNIBREAK_COMMIT"
 (cd "$WORK/unibreak" && { [ -x configure ] || autoreconf -fi; } && ./configure --prefix="$PREFIX" --disable-static --enable-shared && make -j"$(nproc)" && $SUDO make install) > "$WORK/unibreak.log" 2>&1 || { tail -40 "$WORK/unibreak.log"; exit 1; }
-source_at lcms2 https://github.com/mm2/Little-CMS "$LCMS_COMMIT"
-(cd "$WORK/lcms2" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Dtests=disabled -Djpeg=disabled -Dtiff=disabled \
-  && meson compile -C build && $SUDO meson install -C build --quiet)
 source_at shaderc https://github.com/google/shaderc "$SHADERC_COMMIT"
 (cd "$WORK/shaderc" && python3 utils/git-sync-deps > /dev/null 2>&1 && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
   -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DSPIRV_SKIP_EXECUTABLES=ON -DENABLE_GLSLANG_BINARIES=OFF > /dev/null \
   && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
-source_at zimg https://github.com/sekrit-twc/zimg "$ZIMG_COMMIT"
-(cd "$WORK/zimg" && autoreconf -fi && ./configure --prefix="$PREFIX" --disable-static --enable-shared && make -j"$(nproc)" && $SUDO make install) > "$WORK/zimg.log" 2>&1 || { tail -40 "$WORK/zimg.log"; exit 1; }
 source_at rubberband https://github.com/breakfastquay/rubberband "$RUBBERBAND_COMMIT"
 (cd "$WORK/rubberband" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Dfft=builtin -Dresampler=builtin \
   -Djni=disabled -Dladspa=disabled -Dlv2=disabled -Dvamp=disabled -Dcmdline=disabled -Dtests=disabled && meson compile -C build && $SUDO meson install -C build --quiet)
 source_at libarchive https://github.com/libarchive/libarchive "$LIBARCHIVE_COMMIT"
 (cd "$WORK/libarchive" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_TEST=OFF -DENABLE_TAR=OFF \
-  -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_OPENSSL=OFF -DENABLE_NETTLE=ON > /dev/null && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
-# (With libjpeg 8's interface, as Ubuntu's: GTK and WebKit in the AppImage use the same file.)
-source_at jpeg https://github.com/libjpeg-turbo/libjpeg-turbo "$JPEG_COMMIT"
-(cd "$WORK/jpeg" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DWITH_JPEG8=ON -DENABLE_STATIC=OFF \
-  -DWITH_TOOLS=OFF -DWITH_TESTS=OFF > /dev/null && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
+  -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_OPENSSL=OFF -DENABLE_NETTLE=ON -DENABLE_ACL=OFF -DENABLE_XATTR=OFF > /dev/null && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
 source_at bluray https://code.videolan.org/videolan/libbluray.git "refs/tags/$BLURAY_TAG"
 (cd "$WORK/bluray" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Denable_docs=false -Denable_tools=false -Denable_devtools=false \
   -Denable_examples=false -Dbdj_jar=disabled -Dembed_udfread=true && meson compile -C build && $SUDO meson install -C build --quiet)
-$SUDO ldconfig
-for pc in libunibreak lcms2 shaderc zimg rubberband libarchive libbluray libjpeg; do echo "$pc $(pkg-config --modversion "$pc") from $(pkg-config --variable=prefix "$pc")"; [ "$(pkg-config --variable=prefix "$pc")" = "$PREFIX" ]; done
+for pc in libunibreak shaderc rubberband libarchive libbluray; do echo "$pc $(pkg-config --modversion "$pc") from $(pkg-config --variable=prefix "$pc")"; [ "$(pkg-config --variable=prefix "$pc")" = "$PREFIX" ]; done
 echo "::endgroup::"
 
 echo "::group::libass and libplacebo"
@@ -144,7 +166,6 @@ source_at libplacebo https://github.com/haasn/libplacebo "$PLACEBO_COMMIT"
   meson compile -C build
   $SUDO meson install -C build --quiet
 )
-$SUDO ldconfig
 echo "::endgroup::"
 
 echo "::group::libmpv"
@@ -169,7 +190,6 @@ sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/mes
   meson compile -C build
   $SUDO meson install -C build --quiet
 )
-$SUDO ldconfig
 ls -la "$PREFIX/lib/libmpv.so"*
 echo "::endgroup::"
 
@@ -213,5 +233,8 @@ echo "::endgroup::"
 if [ -n "${GITHUB_ENV:-}" ]; then
   echo "FFMPEG_BIN=$PREFIX/bin/ffmpeg" >> "$GITHUB_ENV"
   echo "MPV_PREFIX=$PREFIX" >> "$GITHUB_ENV"
-  echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+  echo "PKG_CONFIG_LIBDIR=$PKG_CONFIG_LIBDIR" >> "$GITHUB_ENV"
+  # The packer (linuxdeploy and its GTK plugin) looks for GTK here instead of among Ubuntu's.
+  echo "LD_GTK_LIBRARY_PATH=$BASE/lib" >> "$GITHUB_ENV"
+  echo "RUSTFLAGS=-Clink-arg=-L$BASE/lib -Clink-arg=-Wl,-rpath,$PREFIX/lib -Clink-arg=-Wl,-rpath,$BASE/lib -Clink-arg=-Wl,-rpath-link,$BASE/lib" >> "$GITHUB_ENV"
 fi

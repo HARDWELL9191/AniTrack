@@ -4,6 +4,7 @@
   linux_base.py update            solve for the newest versions and write linux_base.lock
   linux_base.py install <folder>  put exactly the files in linux_base.lock there
   linux_base.py check             what is newer by now, one line each: name, locked version, newest version
+  linux_base.py same <lock>       is that lock (the web view's) the same as this one?
 
 conda-forge pins a few packages to an older one than it has itself. Those in REPLACE keep their interface (same soname,
 nothing removed), so the lock takes the newest anyway; DROP are packages whose files the newest at-spi2-core brings itself.
@@ -83,6 +84,13 @@ if __name__ == '__main__':
         update()
     elif what == 'install':
         install(sys.argv[2])
+    elif what == 'same':
+        theirs = {l.strip() for l in open(sys.argv[2]) if l.startswith('http')}
+        # (Some of the base is only there for building, so only what both have must be the same.)
+        ours = {split(u): u for u in locked()}; names = {n: u for (n, _), u in ours.items()}
+        other = [u for u in theirs if names.get(split(u)[0], u) != u]
+        if other:
+            sys.exit('built with other versions: ' + ', '.join('-'.join(split(u)) for u in sorted(other)))
     elif what == 'check':
         for row in outdated():
             print(*row)

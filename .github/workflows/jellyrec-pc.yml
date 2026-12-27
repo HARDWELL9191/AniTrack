@@ -342,6 +342,11 @@ jobs:
       - name: Build the AppImage
         run: ./tools/ci_run.sh "AppImage build" npx tauri build --verbose --bundles appimage --config src-tauri/version.json
 
+      - name: The libraries every PC may have too old, into the AppImage
+        run: |
+          sudo apt-get install -y -qq squashfs-tools > /dev/null
+          ./tools/ci_run.sh "AppImage finish" python3 -I tools/appimage_finish.py "$(ls src-tauri/target/release/bundle/appimage/*_"${APP_VERSION}"_*.AppImage | head -1)" /opt/jr "$MPV_PREFIX"
+
       - name: Tests
         working-directory: jellyreco/src-tauri
         run: |
