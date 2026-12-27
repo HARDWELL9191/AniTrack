@@ -162,21 +162,21 @@ pub fn battery_saver_on() -> bool {
 /// Power Saver (power-profiles-daemon, the switch GNOME and KDE show) or a low-power platform profile.
 #[cfg(target_os = "linux")]
 pub fn battery_saver_on() -> bool {
-    let via_daemon = || -> Option<bool> {
-        let conn = zbus::blocking::Connection::system().ok()?;
+    let via_daemon = async || -> Option<bool> {
+        let conn = zbus::Connection::system().await.ok()?;
         for (dest, path, iface) in [
             ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles"),
             ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles"),
         ] {
-            if let Ok(reply) = conn.call_method(Some(dest), path, Some("org.freedesktop.DBus.Properties"), "Get", &(iface, "ActiveProfile")) {
-                let v: zbus::zvariant::OwnedValue = reply.body().deserialize().ok()?;
+            if let Ok(reply) = conn.call_method(Some(dest), path, Some("org.freedesktop.DBus.Properties"), "Get", &(iface, "ActiveProfile")).await {
+                let v: zbus::OwnedVariant = reply.body().deserialize().ok()?;
                 let s: String = v.try_into().ok()?;
                 return Some(s == "power-saver");
             }
         }
         None
     };
-    via_daemon().unwrap_or_else(|| std::fs::read_to_string("/sys/firmware/acpi/platform_profile").map(|p| p.trim() == "low-power").unwrap_or(false))
+    tauri::async_runtime::block_on(via_daemon()).unwrap_or_else(|| std::fs::read_to_string("/sys/firmware/acpi/platform_profile").map(|p| p.trim() == "low-power").unwrap_or(false))
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]

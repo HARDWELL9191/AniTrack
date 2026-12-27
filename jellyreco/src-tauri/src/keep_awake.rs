@@ -23,7 +23,7 @@
 mod linux {
     use std::collections::HashMap;
     use tauri::async_runtime::Mutex;
-    use zbus::zvariant::{OwnedObjectPath, Value};
+    use zbus::{OwnedObjectPath, Variant as Value};
     use zbus::Connection;
 
     enum Held {
@@ -375,7 +375,7 @@ pub async fn keep_awake(app: tauri::AppHandle, on: bool) -> Result<Vec<String>, 
 #[cfg(all(test, target_os = "linux"))]
 mod local_bus_test {
     use std::sync::{Arc, Mutex};
-    use zbus::zvariant::{OwnedObjectPath, Value};
+    use zbus::{OwnedObjectPath, Variant as Value};
     use std::collections::HashMap;
 
     type Log = Arc<Mutex<Vec<String>>>;
@@ -411,13 +411,13 @@ mod local_bus_test {
     fn holds_and_releases_on_a_session_bus() {
         tauri::async_runtime::block_on(async {
             let log: Log = Default::default();
-            let _a = zbus::connection::Builder::session().unwrap().name("org.freedesktop.ScreenSaver").unwrap()
-                .serve_at("/org/freedesktop/ScreenSaver", Saver(log.clone())).unwrap().build().await.unwrap();
-            let _b = zbus::connection::Builder::session().unwrap().name("org.freedesktop.portal.Desktop").unwrap()
-                .serve_at("/org/freedesktop/portal/desktop", Portal(log.clone())).unwrap()
-                .serve_at("/org/freedesktop/portal/desktop/request/1_1/t", Request(log.clone())).unwrap().build().await.unwrap();
-            let _c = zbus::connection::Builder::session().unwrap().name("org.gnome.SessionManager").unwrap()
-                .serve_at("/org/gnome/SessionManager", Gnome(log.clone())).unwrap().build().await.unwrap();
+            let _a = zbus::connection::Builder::session().name("org.freedesktop.ScreenSaver")
+                .serve_at("/org/freedesktop/ScreenSaver", Saver(log.clone())).build().await.unwrap();
+            let _b = zbus::connection::Builder::session().name("org.freedesktop.portal.Desktop")
+                .serve_at("/org/freedesktop/portal/desktop", Portal(log.clone()))
+                .serve_at("/org/freedesktop/portal/desktop/request/1_1/t", Request(log.clone())).build().await.unwrap();
+            let _c = zbus::connection::Builder::session().name("org.gnome.SessionManager")
+                .serve_at("/org/gnome/SessionManager", Gnome(log.clone())).build().await.unwrap();
             let held = super::linux::set(true).await.unwrap();
             println!("held: {held:?}");
             assert_eq!(held.len(), 3);
@@ -430,6 +430,47 @@ mod local_bus_test {
             assert_eq!(log.iter().filter(|l| l.contains("inhibit") && !l.contains("uninhibit")).count(), 3, "each route taken once");
             assert!(log.contains(&"saver uninhibit 42".to_string()) && log.contains(&"gnome uninhibit 7".to_string()) && log.contains(&"portal close".to_string()));
         });
+    }
+}
+
+/// The battery saver switch and "Show in folder", on a bus of the test's own (dbus-run-session, with
+/// DBUS_SYSTEM_BUS_ADDRESS set to the same address).
+#[cfg(all(test, target_os = "linux"))]
+mod local_desktop_test {
+    use std::sync::{Arc, Mutex};
+
+    struct Profiles;
+    #[zbus::interface(name = "org.freedesktop.UPower.PowerProfiles")]
+    impl Profiles {
+        #[zbus(property)]
+        fn active_profile(&self) -> String { "power-saver".into() }
+    }
+    struct Files(Arc<Mutex<Vec<String>>>);
+    #[zbus::interface(name = "org.freedesktop.FileManager1")]
+    impl Files {
+        fn show_items(&self, uris: Vec<String>, _id: String) { self.0.lock().unwrap().extend(uris); }
+    }
+
+    #[test]
+    #[ignore]
+    fn battery_saver_and_show_in_folder() {
+        assert!(!crate::secure::battery_saver_on(), "nobody answers yet");
+        let shown = Arc::new(Mutex::new(vec![]));
+        let _held = tauri::async_runtime::block_on(async {
+            let a = zbus::connection::Builder::system().name("org.freedesktop.UPower.PowerProfiles")
+                .serve_at("/org/freedesktop/UPower/PowerProfiles", Profiles).build().await.unwrap();
+            let b = zbus::connection::Builder::session().name("org.freedesktop.FileManager1")
+                .serve_at("/org/freedesktop/FileManager1", Files(shown.clone())).build().await.unwrap();
+            (a, b)
+        });
+        assert!(crate::secure::battery_saver_on());
+        let file = std::env::temp_dir().join("jellyreco show me.txt");
+        std::fs::write(&file, "x").unwrap();
+        tauri_plugin_opener::reveal_item_in_dir(&file).unwrap();
+        assert!(shown.lock().unwrap()[0].ends_with("/jellyreco%20show%20me.txt"), "{shown:?}");
+        // From inside an async call too, as the app does.
+        tauri::async_runtime::block_on(async { tauri_plugin_opener::reveal_item_in_dir(&file) }).unwrap();
+        assert_eq!(shown.lock().unwrap().len(), 2);
     }
 }
 

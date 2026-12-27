@@ -344,7 +344,10 @@ jobs:
 
       - name: Tests
         working-directory: jellyreco/src-tauri
-        run: ../tools/ci_run.sh "Tests" cargo test --release --lib
+        run: |
+          ../tools/ci_run.sh "Tests" cargo test --release --lib
+          # Screen kept on, battery saver, "Show in folder" and one running app at a time, on a real D-Bus.
+          ../tools/ci_run.sh "D-Bus tests" dbus-run-session -- ../tools/dbus_tests.sh
 
       - name: Collect the AppImage
         run: |

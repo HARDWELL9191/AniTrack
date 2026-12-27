@@ -61,7 +61,7 @@ gtk = "0.19"
 webkit2gtk = { version = "3", features = ["v2_38"] }
 # Sign-ins in the desktop keyring; battery saver from power-profiles-daemon.
 secret-service = { version = "6", default-features = false, features = ["rt-tokio", "crypto-rust"] }
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }
 # Keep the screen on while a video plays on Wayland compositors that only honour the idle-inhibit
 # protocol (sway, river, niri, labwc, wayfire…), through GTK's own Wayland connection.
 wayland-client = "0.31"
@@ -73,6 +73,10 @@ wayland-protocols = { version = "0.32", features = ["client", "unstable", "stagi
 # new version over it and put those changes back.
 [patch.crates-io]
 tauri-plugin-http = { path = "vendor/tauri-plugin-http" }
+# These two, unchanged except for zbus 6 instead of 5 (search for "JellyReco:" in them; zbus 5's parts are no longer maintained, RUSTSEC-2026-0370 to
+# -0372). To be dropped as soon as Tauri's own releases use zbus 6.
+tauri-plugin-opener = { path = "vendor/tauri-plugin-opener" }
+tauri-plugin-single-instance = { path = "vendor/tauri-plugin-single-instance" }
 
 [profile.release]
 codegen-units = 1

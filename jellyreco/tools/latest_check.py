@@ -1,7 +1,7 @@
 """Is every part of JellyReco (Windows, Linux, iPhone) at its project's own latest stable release? Compared with the
 projects' tags, never with what somebody else has packaged: ready-made builds can be months behind.
 Every older part becomes a warning on the build. latest_check.py [--strict: exit 1 when something is older]"""
-import json, pathlib, re, subprocess, sys
+import json, pathlib, re, subprocess, sys, urllib.request
 
 here = pathlib.Path(__file__).parent
 linux = (here / "prepare_deps_linux.sh").read_text()
@@ -59,6 +59,12 @@ for script in components.get("scripts", {}).values():
 if sources: parts += [("iPhone", "mpv", sources["mpv"]["commit"]), ("iPhone", "ffmpeg", sources["ffmpeg"]["version"])]
 recipe = git("show", "FETCH_HEAD:.github/workflows/libmpv-build.yml").stdout
 if m := re.search(r'MPVUI_REF: "([\d.]+)"', recipe): parts.append(("iPhone", "mpvui", m[1]))
+# MPVUI is in the app three times: how the library is built (above), the changes to mpv and FFmpeg, and the Swift code.
+if "mpvui" in sources: parts.append(("iPhone, player changes", "mpvui", sources["mpvui"]["version"]))
+ios_branch = "jellyfin" if "--strict" in sys.argv else "ios-preview"
+git("fetch", "-q", "--depth", "1", "origin", ios_branch)
+if m := re.search(r"MPVUI ([\d.]+) \(LePips", git("show", "FETCH_HEAD:Vendor/MPVUI/Package.swift").stdout): parts.append(("iPhone, player code", "mpvui", m[1]))
+else: print("::warning::The iPhone app's MPVUI version couldn't be read")
 
 old = []
 for where, name, have in parts:
@@ -73,7 +79,6 @@ for where, name, have in parts:
     if not current: old.append(f"{where}: {name} {have[:10]} -> {version}")
 
 # The AI files come from PyPI, on Windows and Linux.
-import urllib.request
 for name, variables in {"onnxruntime": ("ORT_VERSION", "OrtVersion"), "onnxruntime-ep-webgpu": ("WEBGPU_EP_VERSION", "WebGpuVersion"),
                         "onnxruntime-ep-openvino": ("OPENVINO_EP_VERSION", "OpenVinoVersion"), "onnxruntime-qnn": (None, "QnnVersion")}.items():
     try: version = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/{name}/json", timeout=30))["info"]["version"]
@@ -82,6 +87,63 @@ for name, variables in {"onnxruntime": ("ORT_VERSION", "OrtVersion"), "onnxrunti
         if variable and (m := re.search(rf'^\$?{variable}\s*=\s*"([\d.]+)"', text, re.M)):
             print("ok  " if m[1] == version else "OLD ", where, name, m[1], "" if m[1] == version else f"-> {version}")
             if m[1] != version: old.append(f"{where}: {name} {m[1]} -> {version}")
+
+# The app's own packages: every crate and npm package it names, and the copies in vendor/.
+STAYS = {   # why something is older on purpose; it's printed on every build, and goes when the reason does
+    "windows-core": "the types webview2-com (Tauri's window on Windows) hands out come from this version",
+}
+app = here.parent
+
+
+def crate(name):
+    """Its newest stable version, from crates.io's index."""
+    n = name.lower()
+    folder = {1: "1", 2: "2", 3: f"3/{n[:1]}"}.get(len(n), f"{n[:2]}/{n[2:4]}")
+    lines = urllib.request.urlopen(f"https://index.crates.io/{folder}/{n}", timeout=30).read().decode().splitlines()
+    known = [x["vers"].split("+")[0] for x in map(json.loads, lines) if not x["yanked"]]
+    # (Some have never had a stable release: then the newest of all.)
+    return max([v for v in known if "-" not in v] or known, key=numbers)
+
+
+import tomllib
+toml = tomllib.loads((app / "src-tauri/Cargo.toml").read_text())
+lock = {}
+for x in tomllib.loads((app / "src-tauri/Cargo.lock").read_text())["package"]: lock.setdefault(x["name"], []).append(x["version"])
+tables = [toml, *toml.get("target", {}).values()]
+crates = {d.get("package", n) if isinstance(d, dict) else n for t in tables for k in ("dependencies", "build-dependencies", "dev-dependencies") for n, d in t.get(k, {}).items()}
+crates |= {x.name for x in (app / "src-tauri/vendor").iterdir() if x.is_dir()}
+for name in sorted(crates):
+    try: version = crate(name)
+    except OSError as e: print(f"::notice::{name}: {e}"); continue
+    have = max(lock[name], key=numbers).split("+")[0]
+    stays = have != version and STAYS.get(name)
+    print("ok  " if have == version else "STAY" if stays else "OLD ", "PC", name, have, "" if have == version else f"-> {version}" + (f" ({stays})" if stays else ""))
+    if have != version and not stays: old.append(f"PC: {name} {have} -> {version}")
+for name, x in json.loads(subprocess.run(["npm", "outdated", "--json"], capture_output=True, text=True, cwd=app).stdout or "{}").items():
+    old.append(f"PC: {name} {x.get('current')} -> {x['latest']}")
+
+# The Linux base: everything under the window and the player (linux_base.lock). Some of it is only there for the build.
+if (here / "linux_base.lock").exists():
+    sys.path.insert(0, str(here))
+    import linux_base
+    BUILD_ONLY = {"openssl", "tk", "python"}
+    for name, have, version in linux_base.outdated():
+        if name not in BUILD_ONLY: old.append(f"Linux base: {name} {have} -> {version}")
+    print(len(linux_base.locked()), "packages in the Linux base")
+
+# Known security holes in any crate (all of Cargo.lock) or npm package, from osv.dev.
+ask = [("crates.io", n, v) for n, vs in lock.items() for v in vs]
+ask += [("npm", k.rsplit("node_modules/", 1)[1], x["version"]) for k, x in json.loads((app / "package-lock.json").read_text())["packages"].items() if "node_modules/" in k and "version" in x]
+holes = 0
+try:
+    for i in range(0, len(ask), 500):
+        body = json.dumps({"queries": [{"package": {"ecosystem": e, "name": n}, "version": v} for e, n, v in ask[i:i + 500]]}).encode()
+        answer = json.load(urllib.request.urlopen(urllib.request.Request("https://api.osv.dev/v1/querybatch", body, {"Content-Type": "application/json"}), timeout=60))
+        for (e, n, v), r in zip(ask[i:], answer["results"]):
+            for hole in r.get("vulns", []):
+                holes += 1; old.append(f"Security: {n} {v}: https://osv.dev/{hole['id']}")
+    print(f"{len(ask)} packages checked for known security holes: {holes} found")
+except OSError as e: print(f"::warning::Security holes couldn't be checked: {e}")
 for x in old: print(f"::warning::Outdated: {x}")
 print(f"{len(parts)} parts checked, {len(old)} outdated")
 sys.exit(1 if old and "--strict" in sys.argv else 0)
