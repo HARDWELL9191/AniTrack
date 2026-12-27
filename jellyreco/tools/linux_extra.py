@@ -26,7 +26,7 @@ def source(p):
     shutil.rmtree(src, ignore_errors=True)
     if "url" not in p:
         ref = p.get("ref") or p["tag"].format(v=p["version"])
-        run("git", "-c", "advice.detachedHead=false", "clone", "-q", "--depth", "1", "--recurse-submodules", "-b", ref, f"https://github.com/{p['git']}", str(src), cwd=work)
+        run("git", "-c", "advice.detachedHead=false", "-c", "url.https://github.com/GNOME/.insteadOf=https://gitlab.gnome.org/GNOME/", "clone", "-q", "--depth", "1", "--recurse-submodules", "-b", ref, f"https://github.com/{p['git']}", str(src), cwd=work)
         return src
     for url in p["url"]:
         try: data = urllib.request.urlopen(url, timeout=120).read()

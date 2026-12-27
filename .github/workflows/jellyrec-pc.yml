@@ -401,6 +401,14 @@ jobs:
           if [ -n "$bundled" ]; then echo "::error::The AppImage bundles graphics libraries (GPU acceleration would break): $bundled"; exit 1; fi
           echo "::notice::No GPU driver libraries bundled: the system's driver is used (GPU acceleration)"
 
+      # Test builds: the AppImage itself on a branch, to compare every screen with the released one.
+      - name: Keep the test AppImage (pc-test-files branch)
+        if: ${{ github.ref_name == 'pc-test' }}
+        run: |
+          rm -rf "$RUNNER_TEMP/keep" && mkdir "$RUNNER_TEMP/keep" && split -b 90M out/JellyReco-x86_64.AppImage "$RUNNER_TEMP/keep/app." && cd "$RUNNER_TEMP/keep"
+          git init -q && git checkout -q -b pc-test-files && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "Test AppImage of run $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pc-test-files
+
       # Every container / video codec / audio codec / subtitle format in the test set must play to the
       # end through the libmpv inside the AppImage, with every audio and subtitle track found.
       - name: Playback check (the AppImage's libmpv, all formats with audio and subtitle tracks)

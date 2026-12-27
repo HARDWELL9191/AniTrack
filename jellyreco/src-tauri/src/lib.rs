@@ -249,6 +249,11 @@ fn linux_environment() {
             std::env::set_var("LIBVA_DRIVERS_PATH", dirs.join(":"));
         }
     }
+    // WebKitGTK 2.54's new way of putting the page's layers together (Skia) leaves out the blur and colour of glass that
+    // lies in other glass. Its other way (TextureMapper), which every version before used, draws both right.
+    if unset("WEBKIT_USE_SKIA_FOR_COMPOSITION") {
+        std::env::set_var("WEBKIT_USE_SKIA_FOR_COMPOSITION", "0");
+    }
     // Nvidia's driver and WebKitGTK's DMA-BUF renderer can leave the window blank.
     if unset("WEBKIT_DISABLE_DMABUF_RENDERER") && std::path::Path::new("/proc/driver/nvidia/version").exists() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");

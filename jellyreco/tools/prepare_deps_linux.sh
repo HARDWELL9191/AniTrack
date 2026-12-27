@@ -236,5 +236,9 @@ if [ -n "${GITHUB_ENV:-}" ]; then
   echo "PKG_CONFIG_LIBDIR=$PKG_CONFIG_LIBDIR" >> "$GITHUB_ENV"
   # The packer (linuxdeploy and its GTK plugin) looks for GTK here instead of among Ubuntu's.
   echo "LD_GTK_LIBRARY_PATH=$BASE/lib" >> "$GITHUB_ENV"
+  # ...and lists GTK's input methods and picture loaders with GTK's own tools (only these: the rest stays Ubuntu's).
+  mkdir -p "$WORK/gtk-tools"
+  for t in gtk-query-immodules-3.0 gdk-pixbuf-query-loaders glib-compile-schemas gio-querymodules; do ln -sf "$BASE/bin/$t" "$WORK/gtk-tools/$t"; done
+  echo "$WORK/gtk-tools" >> "$GITHUB_PATH"
   echo "RUSTFLAGS=-Clink-arg=-L$BASE/lib -Clink-arg=-Wl,-rpath,$PREFIX/lib -Clink-arg=-Wl,-rpath,$BASE/lib -Clink-arg=-Wl,-rpath-link,$BASE/lib" >> "$GITHUB_ENV"
 fi
