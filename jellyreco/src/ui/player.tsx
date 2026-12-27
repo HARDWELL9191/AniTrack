@@ -35,6 +35,8 @@ export function usePlayerOpen(): { active: boolean; isAudio: boolean; themeVideo
 
 const SEGMENT_LABEL: Record<string, string> = { Intro: "Skip intro", Outro: "Skip credits", Recap: "Skip recap", Preview: "Skip preview", Commercial: "Skip ad", Unknown: "Skip" };
 
+const upNextShown = (st: PlayerState) => !!st.upNext && st.upNextCountdown !== null && !st.stillWatching;
+
 type Panel = null | "audio" | "subs" | "episodes" | "chapters" | "queue" | "settings" | "speed" | "help";
 
 export function PlayerOverlay() {
@@ -217,6 +219,8 @@ export function PlayerOverlay() {
       else if (k === ".") { handled(); void p.frameStep(true); }
       else if (k === "PageDown") { handled(); jumpChapter(p, st, 1); }
       else if (k === "PageUp") { handled(); jumpChapter(p, st, -1); }
+      else if (k === "Enter" && target?.closest?.(".up-next")) return; // the card's own buttons
+      else if (k === "Enter" && upNextShown(st)) { handled(); void p.next(); }
       else if (k === "Enter" && st.activeSegment) { handled(); void p.skipSegment(st.activeSegment); }
       else if (/^[0-9]$/.test(k) && st.duration) { handled(); void p.seek((Number(k) / 10) * st.duration); }
       else if (k === "Home") { handled(); void p.seek(0); }
@@ -325,13 +329,14 @@ export function PlayerOverlay() {
 
       {stats && <Stats st={st} />}
 
-      {segment && segAction !== "none" && !st.error && (
+      {/* One card in this corner at a time, as on the iPhone: Up next plays the next episode anyway. */}
+      {segment && segAction !== "none" && !st.error && !upNextShown(st) && !st.stillWatching && (
         <button className="skip-button lg" onClick={() => void p.skipSegment(segment)}>
           {SEGMENT_LABEL[segment.Type] ?? "Skip"} <Icon name="nextFill" size={14} />
         </button>
       )}
       {st.stillWatching && <StillWatching p={p} next={st.upNext ?? st.queue[st.index + 1] ?? null} />}
-      {st.upNext && st.upNextCountdown !== null && !st.stillWatching && <UpNext p={p} next={st.upNext} countdown={st.upNextCountdown} />}
+      {upNextShown(st) && <UpNext p={p} next={st.upNext!} countdown={st.upNextCountdown!} />}
 
       {/* Bottom: title, then one floating glass bar with the timeline and every control. */}
       <div className="player-dock">
@@ -794,7 +799,7 @@ function HelpPanel() {
     ["Space / K", "Play or pause"], ["← / →", "Back / forward (short)"], ["J / L, Shift+← / →", "Back / forward (long)"],
     ["↑ / ↓", "Volume"], ["M", "Mute"], ["F / F11", "Full screen"], ["Esc", "Close panel, leave full screen, stop"],
     ["N / P", "Next / previous"], ["[ / ] / Backspace", "Slower / faster / normal speed"], ["C / A", "Next subtitle / audio track"],
-    ["Z / X", "Subtitle delay −/+ 0.1s"], ["Enter", "Skip intro / credits"], ["PgUp / PgDn", "Previous / next chapter"],
+    ["Z / X", "Subtitle delay −/+ 0.1s"], ["Enter", "Skip intro / credits, play up next"], ["PgUp / PgDn", "Previous / next chapter"],
     ["0–9", "Jump to 0%–90%"], [", / .", "Frame back / forward"], ["S / Shift+S", "Screenshot with / without subtitles"],
     ["I", "Stats for nerds"], ["E", "Episodes"], ["B", "A-B loop"], ["R", "Repeat"], ["Tab", "Show / hide controls"], ["Double-click", "Full screen"],
     ["Mouse wheel", "Volume"],
