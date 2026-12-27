@@ -928,7 +928,7 @@ final class AniListService {
         entries.removeAll { $0.id == entry.id }
         do {
             _ = try await client.run(Queries.deleteEntry, variables: ["id": entry.id], as: DeleteEntryData.self)
-            stillNotForMe([mediaId])
+            gone([mediaId])
             updateOtherSeasons(of: entry.media, .removed(whole: true))
         } catch {
             if !entries.contains(where: { $0.id == entry.id }) { entries.append(entry) }
@@ -1026,7 +1026,7 @@ final class AniListService {
                 for (saved, season, status) in written { Self.apply(saved, media: season, status: status, to: &list) }
                 list.removeAll { removed.contains($0.id) }
                 entries = list
-                stillNotForMe(removedEntries.filter { removed.contains($0.value.id) }.map(\.key))
+                gone(removedEntries.filter { removed.contains($0.value.id) }.map(\.key))
                 removeKnownFromFeeds()
             }
             if failed && removing && viewer?.id == account { await refreshList() }
@@ -1108,13 +1108,11 @@ final class AniListService {
         return (lists, s.status == .PLANNING && s.hiddenFromStatusLists == true)
     }
 
-    /// Taken off your list, but also Not for me: that stays (AniList deleted the entry both were in).
-    private func stillNotForMe(_ mediaIds: [Int]) {
-        let out = mediaIds.filter { dismissed.contains($0) }
-        guard !out.isEmpty else { return }
-        for id in out { notForMeEntries[id] = nil; pendingNotForMe.insert(id) }
+    /// Taken off your list: off Not for me too, no leftovers (on AniList it was one entry).
+    private func gone(_ mediaIds: [Int]) {
+        guard mediaIds.contains(where: { dismissed.contains($0) }) else { return }
+        for id in mediaIds { dismissed.remove(id); notForMeEntries[id] = nil; pendingNotForMe.remove(id) }
         saveNotForMeState()
-        syncNotForMe()
     }
 
     /// The "Not for me" shows, newest knowledge first (for the Not for me screen).
