@@ -138,6 +138,36 @@ enum Keyboard {
     }
 }
 
+/// A number box that keeps what you type while you type it ("1.", or the 1 of 180 where 10 is the least)
+/// and applies the limits when you leave it, like the PC's.
+struct NumberField: View {
+    let placeholder: String
+    /// Reads the number to show; writing applies the limits.
+    @Binding var value: String
+    var range: ClosedRange<Double> = -Double.greatestFiniteMagnitude...Double.greatestFiniteMagnitude
+    var width: CGFloat = 120
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).frame(maxWidth: width)
+            .submitLabel(.done)
+            .focused($focused)
+            .onAppear { text = value }
+            .onChange(of: value) { _, new in if !focused { text = new } }
+            .onChange(of: text) { _, new in
+                guard focused, let n = Double(new.replacingOccurrences(of: ",", with: ".")), range.contains(n) else { return }
+                value = new
+            }
+            .onChange(of: focused) { _, now in
+                guard !now, text != value else { return }
+                value = text
+                text = value
+            }
+    }
+}
+
 // MARK: - Settings rows (Apple's Settings look)
 
 /// A dropdown row like Apple's Settings: title (and help) on the left, the grey value with its

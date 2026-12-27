@@ -206,7 +206,7 @@ enum ItemKind: String, Codable, CaseIterable {
     case person = "Person", musicAlbum = "MusicAlbum", musicArtist = "MusicArtist", audio = "Audio"
     case video = "Video", trailer = "Trailer", tvChannel = "TvChannel", program = "Program"
     case playlist = "Playlist", photo = "Photo", photoAlbum = "PhotoAlbum", musicVideo = "MusicVideo"
-    case liveTvProgram = "LiveTvProgram", recording = "Recording", genre = "Genre", studio = "Studio"
+    case recording = "Recording", genre = "Genre", studio = "Studio"
     case unknown
 
     init(from decoder: Decoder) throws {
@@ -662,7 +662,7 @@ struct DeviceInfoDto: Codable, Hashable, Identifiable {
     var appVersion: String?
     var lastUserName: String?
     var lastUserId: String?
-    var dateLastActivated: Date?
+    var dateLastActivity: Date?
 }
 
 struct AuthKey: Codable, Hashable, Identifiable {
@@ -714,9 +714,17 @@ struct PluginInfo: Codable, Hashable, Identifiable {
     var status: String?
     var canUninstall: Bool?
     var hasImage: Bool?
+    /// An update waiting for the restart is listed next to the version it replaces, with the same id.
+    var versionId: String { "\(id)|\(version ?? "")" }
 }
 
 enum Fmt {
+    /// The time of day of a schedule: "00:30".
+    static func timeOfDay(_ ticks: Int64?) -> String {
+        let minutes = Int(seconds(ticks ?? 0)) / 60
+        return String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
+
     static func runtime(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())
         let h = total / 3600, m = (total % 3600) / 60

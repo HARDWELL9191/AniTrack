@@ -275,7 +275,7 @@ struct ForYouView: View {
         } else if picks.isEmpty && anilist.isBuilding(library, aniCategory) {
             VStack(spacing: 14) {
                 ProgressView()
-                Text(aniCategory.map { "Finding \($0.name) picks for you…" } ?? "Hoshi is reading your list…").font(.headline)
+                Text(aniCategory.map { "Finding \($0.name) picks for you…" } ?? "Reading your AniList list…").font(.headline)
                 Text(model.settings.useOnDeviceAI
                      ? "Comparing your favorites with on-device AI. This only runs when your list changes."
                      : "Comparing your favorites with what fans recommend.")

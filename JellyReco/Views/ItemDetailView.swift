@@ -558,7 +558,8 @@ struct ItemDetailView: View {
                 // Extras don't change with watched state: fetched once per page.
                 if extras.isEmpty { extras = (try? await client.specialFeatures(full.id)) ?? [] }
                 // AI-ranked, local only: unwatched titles on your server closest to this one.
-                similar = Array(await model.reco.moreLike(full).prefix(16))
+                // Worked out once per page; what you watched meanwhile leaves it.
+                if similar.isEmpty { similar = Array(await model.reco.moreLike(full).prefix(16)) } else { similar.removeAll { model.isPlayed($0) } }
             }
             if !Task.isCancelled { loadedKey = key }
         } catch {

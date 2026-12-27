@@ -300,13 +300,21 @@ struct AnimeListsView: View {
         !byRating || f == .all || anilist.hasMyScore(row.entry.media) == (f == .rated)
     }
 
-    /// How many Completed shows each of All / Rated / Not rated lists (with the other filters).
-    private func ratedCount(_ f: RatedFilter) -> Int {
+    /// The open list with the category and search, and whether each show is on your server: worked out once
+    /// for all the counts beside the filter's choices.
+    private func listed() -> [(row: AniListService.ShowRow, onServer: Bool)] {
         anilist.shows(in: [status]).filter { row in
-            ratingFits(row, f) && server.keeps(onServer: index.item(for: row.entry.media) != nil)
-                && (category?.matches(row.entry.media) ?? true)
+            (category?.matches(row.entry.media) ?? true)
                 && ([row.entry.media.title] + row.foldedTitles).contains { matchesText([$0.english, $0.romaji, $0.native]) }
-        }.count
+        }.map { (row: $0, onServer: index.item(for: $0.entry.media) != nil) }
+    }
+
+    /// How many Completed shows each of All / Rated / Not rated lists (with the other filters).
+    private func ratedCounts() -> [RatedFilter: Int] {
+        let all = listed()
+        return Dictionary(uniqueKeysWithValues: RatedFilter.allCases.map { f in
+            (f, all.filter { ratingFits($0.row, f) && server.keeps(onServer: $0.onServer) }.count)
+        })
     }
 
     private var rows: [Row] {
@@ -325,22 +333,21 @@ struct AnimeListsView: View {
         return result
     }
 
-    /// How many anime a "Show" choice lists for the list that's open (with the category and search).
-    private func shown(_ f: ServerFilter) -> Int {
+    /// How many anime each "Show" choice lists for the list that's open (with the category and search).
+    private func shownCounts() -> [ServerFilter: Int] {
+        let filters = ServerFilter.allCases
         if showingNotForMe {
-            return anilist.notForMeTitles.filter {
-                f.keeps(onServer: index.item(for: $0) != nil) && (category?.matches($0) ?? true)
-                    && matchesText([$0.title.english, $0.title.romaji, $0.title.native])
-            }.count
+            let here = anilist.notForMeTitles.filter {
+                (category?.matches($0) ?? true) && matchesText([$0.title.english, $0.title.romaji, $0.title.native])
+            }.map { index.item(for: $0) != nil }
+            return Dictionary(uniqueKeysWithValues: filters.map { f in (f, here.filter { f.keeps(onServer: $0) }.count) })
         }
-        let shows = anilist.shows(in: [status]).filter { row in
-            ratingFits(row, ratedFilter) && f.keeps(onServer: index.item(for: row.entry.media) != nil)
-                && (category?.matches(row.entry.media) ?? true)
-                && ([row.entry.media.title] + row.foldedTitles).contains { matchesText([$0.english, $0.romaji, $0.native]) }
-        }.count
-        let fromServer = status == .PLANNING && f != .notOnServer && category == nil
+        let here = listed().filter { ratingFits($0.row, ratedFilter) }.map(\.onServer)
+        let fromServer = status == .PLANNING && category == nil
             ? serverAnime.filter { matchesText([$0.1.displayName, $0.1.originalTitle]) }.count : 0
-        return shows + fromServer
+        return Dictionary(uniqueKeysWithValues: filters.map { f in
+            (f, here.filter { f.keeps(onServer: $0) }.count + (f != .notOnServer ? fromServer : 0))
+        })
     }
 
     private func sortShows(_ list: inout [AniListService.ShowRow]) {
@@ -400,7 +407,8 @@ struct AnimeListsView: View {
     }
 
     private var ratedOptions: [(value: RatedFilter, label: String)] {
-        RatedFilter.allCases.map { (f: RatedFilter) -> (value: RatedFilter, label: String) in (value: f, label: "\(f.label) (\(ratedCount(f)))") }
+        let counts = ratedCounts()
+        return RatedFilter.allCases.map { (f: RatedFilter) -> (value: RatedFilter, label: String) in (value: f, label: "\(f.label) (\(counts[f] ?? 0))") }
     }
 
     @ToolbarContentBuilder private var listToolbar: some ToolbarContent {
@@ -495,16 +503,17 @@ struct AnimeListsView: View {
 
     /// On your server or not, and AniReco's categories (popular genres and tags, "All categories…").
     private var filterMenu: some View {
+        let counts = shownCounts()
         let label = [server == .all ? nil : server.shortLabel, category?.name].compactMap { $0 }.joined(separator: " · ")
         return Menu {
             Section("Show") {
                 ForEach(ServerFilter.allCases) { f in
-                    Button { server = f } label: { Label("\(f.label) (\(shown(f)))", systemImage: server == f ? "checkmark" : f.symbol) }
+                    Button { server = f } label: { Label("\(f.label) (\(counts[f] ?? 0))", systemImage: server == f ? "checkmark" : f.symbol) }
                 }
             }
             AniCategoryMenuItems(selected: $category, showAll: $showAllCategories)
         } label: {
-            DropdownLabel(text: label.isEmpty ? "All" : label, symbol: "line.3.horizontal.decrease", count: shown(server))
+            DropdownLabel(text: label.isEmpty ? "All" : label, symbol: "line.3.horizontal.decrease", count: counts[server] ?? 0)
         }
         .menuStyle(.button)
         .buttonStyle(.glass)

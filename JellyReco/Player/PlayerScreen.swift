@@ -446,7 +446,7 @@ private struct PlayerContent: View {
                     }
                 })
             let extras = UIMenu(title: "", options: .displayInline, children: [
-                delayMenu("Audio Timing", symbol: "waveform.badge.plus", value: controller.audioDelay) { controller.setAudioDelay($0) },
+                delayMenu("Audio Timing", symbol: "waveform.badge.plus", value: { controller.audioDelay }) { controller.setAudioDelay($0) },
             ])
             return UIMenu(children: [tracks, extras])
         }
@@ -473,7 +473,7 @@ private struct PlayerContent: View {
                     }
                 })
             let extras = UIMenu(title: "", options: .displayInline, children: [
-                delayMenu("Subtitle Timing", symbol: "text.badge.checkmark", value: controller.subtitleDelay) { controller.setSubtitleDelay($0) },
+                delayMenu("Subtitle Timing", symbol: "text.badge.checkmark", value: { controller.subtitleDelay }) { controller.setSubtitleDelay($0) },
                 size,
             ])
             return UIMenu(children: [subs, extras])
@@ -482,14 +482,14 @@ private struct PlayerContent: View {
     }
 
     /// Timing submenu; it stays open so you can tap several steps in a row.
-    private func delayMenu(_ title: String, symbol: String, value: Double, set: @escaping (Double) -> Void) -> UIMenu {
+    private func delayMenu(_ title: String, symbol: String, value: @escaping () -> Double, set: @escaping (Double) -> Void) -> UIMenu {
         func step(_ label: String, _ delta: Double) -> UIAction {
-            UIAction(title: label, attributes: .keepsMenuPresented) { _ in set(value + delta) }
+            UIAction(title: label, attributes: .keepsMenuPresented) { _ in set(((value() + delta) * 10).rounded() / 10) }
         }
-        return UIMenu(title: title, subtitle: String(format: "%+.1f s", value), image: UIImage(systemName: symbol), children: [
+        return UIMenu(title: title, subtitle: String(format: "%+.1f s", value()), image: UIImage(systemName: symbol), children: [
             step("Earlier by 0.5 s", -0.5), step("Earlier by 0.1 s", -0.1),
             step("Later by 0.1 s", 0.1), step("Later by 0.5 s", 0.5),
-            UIAction(title: "Reset", attributes: value == 0 ? .disabled : []) { _ in set(0) },
+            UIAction(title: "Reset", attributes: value() == 0 ? .disabled : []) { _ in set(0) },
         ])
     }
 

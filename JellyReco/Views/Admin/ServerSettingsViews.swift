@@ -753,7 +753,7 @@ struct ConfigFieldRow: View {
         case .toggle, .select, .switches, .publishedURIs:
             EmptyView()   // drawn by `body`
         case .number(let spec):
-            numberRow(editor.number(field.store, field.key, spec), placeholder: spec.placeholder ?? (spec.nullable ? "Auto" : ""))
+            numberRow(editor.number(field.store, field.key, spec), spec)
         case .text:
             VStack(alignment: .leading, spacing: 4) {
                 Text(field.label).font(.subheadline)
@@ -800,11 +800,10 @@ struct ConfigFieldRow: View {
         }
     }
 
-    private func numberRow(_ binding: Binding<String>, placeholder: String) -> some View {
+    private func numberRow(_ binding: Binding<String>, _ spec: ConfigField.NumberSpec) -> some View {
         LabeledContent(field.label) {
-            TextField(placeholder, text: binding)
-                .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).frame(maxWidth: 120)
-                .submitLabel(.done)
+            NumberField(placeholder: spec.placeholder ?? (spec.nullable ? "Auto" : ""), value: binding,
+                        range: (spec.min ?? -.greatestFiniteMagnitude)...(spec.max ?? .greatestFiniteMagnitude))
         }
     }
 }
@@ -827,7 +826,7 @@ extension ConfigEditor {
         }, set: { text in
             let t = text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
             if t.isEmpty {
-                self.set(store, key, spec.nullable ? NSNull() : 0)
+                self.set(store, key, spec.nullable ? NSNull() : Int((spec.min ?? 0) * spec.scale))
                 return
             }
             guard var v = Double(t) else { return }

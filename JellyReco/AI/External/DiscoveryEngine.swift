@@ -393,7 +393,7 @@ final class DiscoveryEngine {
         struct Scored { var title: ExternalTitle; let collab: Double; var tag: Double; let quality: Double; var score: Double }
         var scored: [Scored] = candidates.values.filter(allowed).map { t in
             let c = (votes[t.id] ?? 0) / maxVote
-            let tag = max(0, profile.similarity(to: Self.pseudoItem(t), sameLibraryBoost: nil))
+            let tag = max(0, profile.similarity(to: Self.pseudoItem(t)))
             let q = Self.quality(t)
             return Scored(title: t, collab: c, tag: tag, quality: q, score: 0.45 * c + 0.35 * tag + 0.20 * q)
         }
@@ -411,7 +411,7 @@ final class DiscoveryEngine {
         for i in shortlist.indices { if let d = detailed[i] { shortlist[i].title = d } }
         shortlist = shortlist.filter { !owned.contains($0.title) }
         for i in shortlist.indices {
-            shortlist[i].tag = max(0, profile.similarity(to: Self.pseudoItem(shortlist[i].title), sameLibraryBoost: nil))
+            shortlist[i].tag = max(0, profile.similarity(to: Self.pseudoItem(shortlist[i].title)))
         }
 
         // 5) On-device AI: overviews compared with your favourites' (and away from dislikes).
@@ -425,14 +425,9 @@ final class DiscoveryEngine {
             let extDislikes = model.externalNotForMe.prefix(40)
             let inputs = anchors.map { RecoEngine.embeddingInput($0.item) } + extDislikes.map(\.embeddingInput)
                 + shortlist.map(\.title.embeddingInput)
-            // The on-device model can be slow to load the first time: never wait more than 25 s.
-            let vectors: [String: [Float]] = await withTaskGroup(of: [String: [Float]]?.self) { group in
-                group.addTask { await Task.detached(priority: .utility) { await SemanticEngine.shared.vectors(for: inputs) }.value }
-                group.addTask { try? await Task.sleep(nanoseconds: 25_000_000_000); return nil }
-                let first = await group.next() ?? nil
-                group.cancelAll()
-                return first ?? [:]
-            }
+            // The on-device model can be slow to load the first time: never wait more than 25 s. (What it
+            // works out after that is saved for the next time.)
+            let vectors = await SemanticEngine.vectors(for: inputs, within: 25)
             var taste: [Float] = []
             var likedVectors: [(String, [Float])] = []
             for a in anchors {

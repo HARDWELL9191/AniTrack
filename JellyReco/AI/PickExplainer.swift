@@ -31,6 +31,9 @@ final class PickExplainer {
         }
     }
 
+    /// Another account: these texts name the last one's titles.
+    func forget() { cache = [:] }
+
     func cached(_ id: String) -> String? { cache[id] }
 
     func explain(_ item: BaseItem, because: [String], liked: [String], highlights: [String], noun: String) async throws -> String {

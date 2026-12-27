@@ -4,7 +4,7 @@ enum TMDBError: LocalizedError {
     case noKey, badKey(String?), http(Int, String?), network(String)
     var errorDescription: String? {
         switch self {
-        case .noKey: return "Add your free TMDB API key in Settings → Recommendations."
+        case .noKey: return "Add your free TMDB API key in Settings → For You."
         case .badKey(let m): return "TMDB didn't accept the key\(m.map { ": \($0)" } ?? ""). Paste the API Read Access Token (the long one) or the API key."
         case .http(let c, let m): return "TMDB error \(c)\(m.map { ": \($0)" } ?? "")."
         case .network(let m): return "Couldn't reach TMDB: \(m)"

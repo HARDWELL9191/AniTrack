@@ -552,16 +552,14 @@ struct LibraryImageOptionsView: View {
             if supported.contains("Backdrop") {
                 Section("Backdrops") {
                     LabeledContent("Maximum number of backdrops per item") {
-                        TextField("0", text: Binding(get: { String(limit("Backdrop")) }, set: {
+                        NumberField(placeholder: "0", value: Binding(get: { String(limit("Backdrop")) }, set: {
                             update("Backdrop", limit: max(0, Int($0) ?? 0), minWidth: minWidth("Backdrop"))
-                        }))
-                        .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(maxWidth: 80)
+                        }), width: 80)
                     }
                     LabeledContent("Minimum backdrop download width") {
-                        TextField("0", text: Binding(get: { String(minWidth("Backdrop")) }, set: {
+                        NumberField(placeholder: "0", value: Binding(get: { String(minWidth("Backdrop")) }, set: {
                             update("Backdrop", limit: limit("Backdrop"), minWidth: max(0, Int($0) ?? 0))
-                        }))
-                        .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(maxWidth: 80)
+                        }), width: 80)
                     }
                 }
             }

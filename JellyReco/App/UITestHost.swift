@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import CoreText
 import MPVUI
@@ -692,4 +693,5 @@ private struct IdentifyTestHost: View {
               overview: "A sample overview for the identify results list, long enough to wrap onto a few lines.", imageURL: nil, ids: ids)
     }
 }
+#endif
 #endif

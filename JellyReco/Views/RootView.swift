@@ -499,7 +499,10 @@ struct QuickConnectSheet: View {
             code = start.code
             for _ in 0..<120 {   // ~10 minutes
                 try await Task.sleep(nanoseconds: 5_000_000_000)
-                let state = try await client.quickConnectState(secret: secret)
+                let state: QuickConnectResult
+                do { state = try await client.quickConnectState(secret: secret) } catch let error as URLError where error.code != .cancelled {
+                    continue   // the network failed for a moment: keep asking
+                }
                 if state.authenticated == true {
                     let result = try await client.authenticateQuickConnect(secret: secret)
                     model.signIn(server: info, url: url, result: result)
@@ -507,9 +510,10 @@ struct QuickConnectSheet: View {
                     return
                 }
             }
+            code = nil
             error = "The code expired. Try again."
         } catch {
-            if !AppModel.isCancellation(error) { self.error = error.localizedDescription }
+            if !AppModel.isCancellation(error) { code = nil; self.error = error.localizedDescription }
         }
     }
 }

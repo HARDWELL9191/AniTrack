@@ -12,19 +12,25 @@ struct JellyRecoApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
             if let mode = ProcessInfo.processInfo.environment["JELLYRECO_UITEST"] {
                 UITestHost(mode: mode).environment(model)
                     .tint(Theme.accent)
                     .toggleStyle(GreenSwitchToggleStyle())
                     .preferredColorScheme(.dark)
-            } else {
-                RootView()
-                    .environment(model)
-                    .tint(Theme.accent)
-                    .toggleStyle(GreenSwitchToggleStyle())
-                    .preferredColorScheme(model.settings.appearance.scheme)
-                    .task { await model.bootstrap() }
-            }
+            } else { root }
+            #else
+            root
+            #endif
         }
+    }
+
+    private var root: some View {
+        RootView()
+            .environment(model)
+            .tint(Theme.accent)
+            .toggleStyle(GreenSwitchToggleStyle())
+            .preferredColorScheme(model.settings.appearance.scheme)
+            .task { await model.bootstrap() }
     }
 }

@@ -177,6 +177,15 @@ final class AppModel {
         return false
     }
 
+    /// New addresses for a saved server: the one that's open moves to its first one right away.
+    func setAddresses(_ urls: [String], for server: SavedServer) {
+        store.setURLs(urls, for: server.id)
+        guard server.id == store.currentServerId, let old = client, let url = store.currentServer?.url, url != old.baseURL else { return }
+        refreshTask?.cancel(); refreshTask = nil
+        client = JellyfinClient(baseURL: url, token: old.token, userId: old.userId)
+        Task { await refreshSession() }
+    }
+
     // MARK: Sign-in
 
     func signIn(server info: PublicSystemInfo, url: URL, result: AuthenticationResult) {
@@ -212,7 +221,11 @@ final class AppModel {
     func signOutCurrentUser(revoke: Bool = true) {
         let old = client
         if revoke { Task { await old?.logout() } }
-        if let sid = store.currentServerId, let uid = store.currentUserId { store.removeUser(uid, from: sid) }
+        if let sid = store.currentServerId, let uid = store.currentUserId {
+            // Its AniList login goes with it (not when only the sign-in expired: you'll be back).
+            if revoke { AniListService.forgetLogin(server: sid, user: uid) }
+            store.removeUser(uid, from: sid)
+        }
         resetAccountState()
         client = nil
         user = nil
@@ -233,6 +246,7 @@ final class AppModel {
     func removeSavedServer(_ server: SavedServer) {
         let wasCurrent = server.id == store.currentServerId
         revoke(server.users, on: server)
+        for u in server.users { AniListService.forgetLogin(server: server.id, user: u.id) }
         store.removeServer(server.id)
         if wasCurrent { signOutCurrentUser(revoke: false) }
     }
@@ -243,6 +257,7 @@ final class AppModel {
             return
         }
         revoke([user], on: server)
+        AniListService.forgetLogin(server: server.id, user: user.id)
         store.removeUser(user.id, from: server.id)
     }
 
@@ -277,6 +292,7 @@ final class AppModel {
         settings.forgetTMDBKey()   // after `dirty` is emptied: never saved over anyone's key
         reco.reset()
         discovery.reset()
+        PickExplainer.shared.forget()
         anilistMigration?.cancel(); anilistMigration = nil
         seenMove?.cancel(); seenMove = nil
         anilist.syncAccount()

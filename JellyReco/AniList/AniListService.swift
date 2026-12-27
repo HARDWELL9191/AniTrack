@@ -98,6 +98,9 @@ final class AniListService {
 
     private var tokenKey: String? { accountKey.map { "anilist-token|\($0)" } }
 
+    /// An account or server removed from this iPhone: its AniList login goes too.
+    static func forgetLogin(server: String, user: String) { Keychain.set(nil, for: "anilist-token|\(server)|\(user)") }
+
     /// The Jellyfin account in use: its own AniList login. Called before anything reads the
     /// AniList state; switching Jellyfin accounts puts the previous account's AniList away.
     func syncAccount() {
@@ -145,6 +148,9 @@ final class AniListService {
     }
 
     func handleAuthCallback(_ url: URL) async {
+        // Only after a login started here: any website or app can open this link, with someone else's login in it.
+        guard let started = AniListAuth.startedAt, Date().timeIntervalSince(started) < 15 * 60 else { return }
+        AniListAuth.startedAt = nil
         guard let token = AniListAuth.token(from: url) else {
             model?.errorMessage = "AniList login failed: AniList didn't send an access token back."
             return
@@ -1286,6 +1292,8 @@ enum AniListAuth {
     /// Must match the redirect URL of your AniList API client (anilist.co/settings/developer).
     static let callbackScheme = "jellyreco"
     static let redirectURL = "jellyreco://auth"
+    /// When "Log in with AniList" was tapped (nil: no login under way).
+    @MainActor static var startedAt: Date?
 
     static func authorizeURL(clientId: String) -> URL? {
         let trimmed = clientId.trimmingCharacters(in: .whitespacesAndNewlines)

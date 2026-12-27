@@ -288,10 +288,12 @@ final class RecoEngine {
             let pendingBefore = refreshIds
             do {
                 var fresh: [String: [BaseItem]] = [:]
-                for source in libraries {
-                    if Task.isCancelled { return }
-                    fresh[source.id] = try await fetchLibrary(source, reader: reader)
-                }
+                // All at once, not one after the other.
+                let reads = libraries.map { source in (id: source.id, items: Task { try await fetchLibrary(source, reader: reader) }) }
+                defer { reads.forEach { $0.items.cancel() } }
+                try await withTaskCancellationHandler {
+                    for read in reads { fresh[read.id] = try await read.items.value }
+                } onCancel: { reads.forEach { $0.items.cancel() } }
                 if Task.isCancelled { return }   // e.g. the account changed while reading
                 ingest(fresh)
                 snapshotAt = Date()
@@ -664,7 +666,7 @@ final class RecoEngine {
         let sameKind = byId.values.filter { $0.kind == baseKind && $0.id != baseItemId }
         // Closest by genres, tags and studio: scored off the main thread (the whole library).
         let byTags = await Task.detached(priority: .userInitiated) {
-            Array(sameKind.map { ($0, one.similarity(to: $0, sameLibraryBoost: nil)) }
+            Array(sameKind.map { ($0, one.similarity(to: $0)) }
                 .sorted { $0.1 > $1.1 }
                 .prefix(80))
         }.value
@@ -694,7 +696,7 @@ final class RecoEngine {
         let lo = sims.first ?? 0, hi = sims.last ?? 1
         let span = max(hi - lo, 0.0001)
         func score(_ c: BaseItem) -> Double {
-            let tag = tagScore[c.id] ?? one.similarity(to: c, sameLibraryBoost: nil)
+            let tag = tagScore[c.id] ?? one.similarity(to: c)
             let mine = Double(match(for: c) ?? 60) / 100
             if let s = semantic[c.id] {
                 return 0.45 * Double((s - lo) / span) + 0.35 * tag + 0.20 * mine
@@ -765,7 +767,7 @@ struct TasteProfile {
         norm = sqrt(features.values.reduce(0) { $0 + $1 * $1 })
     }
 
-    func similarity(to item: BaseItem, sameLibraryBoost: Double?) -> Double {
+    func similarity(to item: BaseItem) -> Double {
         similarity(toVector: Self.vector(for: item))
     }
 

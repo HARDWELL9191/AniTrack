@@ -218,7 +218,7 @@ struct ServerAddressesSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { model.store.setURLs(urls, for: server.id); dismiss() }.disabled(urls.isEmpty)
+                    Button("Save") { model.setAddresses(urls, for: server); dismiss() }.disabled(urls.isEmpty)
                 }
             }
             .task {

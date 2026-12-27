@@ -165,6 +165,9 @@ struct LibraryView: View {
     @State private var reloadTask: Task<Void, Never>?
     @State private var total = 0
     @State private var isLoading = false
+    /// The server answered for what's shown (so an empty list means there's nothing).
+    @State private var answered = false
+    @State private var failed = false
     @State private var sort: LibrarySort
     @State private var descending: Bool
     @State private var filters = LibraryFilters()
@@ -217,9 +220,12 @@ struct LibraryView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.trailing, showsScrubber ? 22 : 0)
-            if isLoading && items.isEmpty {
+            if items.isEmpty && failed && !isLoading {
+                ContentUnavailableView("Couldn't load this library", systemImage: "wifi.exclamationmark",
+                                       description: Text("Pull down to try again."))
+            } else if items.isEmpty && (isLoading || !answered) {
                 ProgressView().padding(40)
-            } else if !isLoading && items.isEmpty {
+            } else if items.isEmpty {
                 ContentUnavailableView(filters.isActive ? "No matches" : "Empty library",
                                        systemImage: "rectangle.stack",
                                        description: Text(filters.isActive ? "Try removing some filters." : ""))
@@ -371,7 +377,10 @@ struct LibraryView: View {
             guard gen == generation else { return }
             items = page.items ?? []
             total = page.totalRecordCount ?? items.count
+            answered = true
+            failed = false
         } catch {
+            if gen == generation, !AppModel.isCancellation(error) { failed = true }
             model.report(error)
         }
     }

@@ -316,21 +316,10 @@ final class PlaybackController {
             }
             startTracks = converted ?? chosenTracks(src, item: full)
 
-            // The native layer (far less battery than the Metal renderer) draws subtitles on their own
-            // layer above the video with JellyReco's libmpv, Dolby Vision included. Without that
-            // layer, native Dolby Vision frames can't be drawn on, so such a file starting with a
-            // subtitle on would open on the Metal renderer straight away.
-            let startSubtitle = wantedSubtitleIndex
-            let startsWithSubtitle = streams.contains { $0.isSubtitle && $0.index == startSubtitle }
-            let dolbyVision = streams.contains { $0.isVideo && ($0.videoRangeType ?? "").uppercased().contains("DOVI") }
-            if !Self.nativeSubtitleLayer, !fallback, dolbyVision, startsWithSubtitle {
-                if usesNativeOutput { rebuildPlayer(output: .metal) }
-                metalForSubtitles = true
-            } else if !usesNativeOutput, !triedMetal {
-                // Only the previous file needed Metal (it failed on the native layer, or for its
-                // subtitles): every new file and every retry starts on the native layer again.
+            if !usesNativeOutput, !triedMetal {
+                // Only the previous file needed Metal (it failed on the native layer): every new file
+                // and every retry starts on the native layer again.
                 rebuildPlayer(output: .sampleBuffer)
-                metalForSubtitles = false
             }
 
             let url: URL?
@@ -603,7 +592,7 @@ final class PlaybackController {
         default: return true                           // loading / buffering: catch the start quickly
         }
         if !didApplyTracks || pendingSubtitleSelection != nil || restoreTracks != nil { return true }
-        if activeSegment != nil || upNextCountdown != nil || askStillWatching || subtitleSwitchStarted { return true }
+        if activeSegment != nil || upNextCountdown != nil || askStillWatching { return true }
         // Media time that passes in one slow tick (more at higher speeds), plus a margin.
         let now = currentSeconds
         let ahead = 2.5 * max(1, player.playbackRate) + 1
@@ -640,7 +629,7 @@ final class PlaybackController {
         let restoreReady = restoreTracks?.subtitle.map { id in player.subtitleTracks.contains { $0.mpvID == id } } ?? true
         // Not while the file is still opening: the list can then still be the previous episode's, and
         // mpv drops a choice made for a file with other tracks.
-        if !didApplyTracks, state != .loading, !player.audioTracks.isEmpty, (subsReady && restoreReady) || waitedEnough {
+        if !didApplyTracks, state != .loading, !player.audioTracks.isEmpty || !streams.contains(where: \.isAudio), (subsReady && restoreReady) || waitedEnough {
             didApplyTracks = true
             applyInitialTracks()
         }
@@ -651,7 +640,6 @@ final class PlaybackController {
         }
         checkAudioSync()
         updateSegments()
-        checkSubtitleRendering()
         if didApplyTracks, currentLayoutKey != layoutKind { applySubtitleLayout() }
 
         if state == .ended { await handleEnded() }
@@ -672,14 +660,14 @@ final class PlaybackController {
             triedMetal = true
             endSession(failed: true)
             rebuildPlayer(output: .metal)
-            await open(item, start: at > 1 ? at : request.startSeconds, fallback: false)
+            await open(item, start: at > 1 ? at : openedAt, fallback: false)
             return
         }
         // 3) The iPhone really can't play it: server conversion, only if allowed.
         if settings.transcodeFallback && !triedTranscode {
             triedTranscode = true
             endSession(failed: true)
-            await open(item, start: at > 1 ? at : request.startSeconds, fallback: true)
+            await open(item, start: at > 1 ? at : openedAt, fallback: true)
             return
         }
         let codecs = describeFile()
@@ -879,28 +867,6 @@ final class PlaybackController {
         endSession()
         rebuildPlayer(output: toMetal ? .metal : .sampleBuffer)
         await open(item, start: at, fallback: method == .transcode)
-    }
-
-    /// The native layer draws subtitles into the picture, except on native Dolby Vision frames (the
-    /// player library reports that as `nativeSubtitles` unavailable and shows none). Only then, with
-    /// a subtitle on, move to the Metal renderer at the same spot with the same tracks.
-    @ObservationIgnored private var metalForSubtitles = false
-    @ObservationIgnored private var subtitleSwitchStarted = false
-    /// JellyReco's libmpv draws the native output's subtitles on a layer of their own above the
-    /// video (at screen resolution, on every video including Dolby Vision; into the frames only
-    /// during Picture in Picture), so no renderer switch is needed for them.
-    static let nativeSubtitleLayer = true
-    private func checkSubtitleRendering() {
-        // Any subtitle: without the subtitle layer the native output draws none onto Dolby Vision frames.
-        guard !Self.nativeSubtitleLayer, usesNativeOutput, !subtitleSwitchStarted, phase == .playing,
-              player.videoFeatureCapabilities.nativeSubtitles.availability == .unavailable,
-              player.selectedSubtitle() != nil || player.selectedSubtitle(for: .secondary) != nil else { return }
-        subtitleSwitchStarted = true
-        metalForSubtitles = true
-        Task {
-            await switchRenderer(toMetal: true)
-            subtitleSwitchStarted = false
-        }
     }
 
     private func describeFile() -> String {
@@ -1661,7 +1627,8 @@ final class PlaybackController {
     func skip(_ segment: MediaSegment, auto: Bool = false) {
         skippedSegments.insert(segment.id)
         activeSegment = nil
-        if segment.type == "Outro", upNext != nil, runsToEnd(segment) {
+        // (Skipped by themselves with autoplay off: only to the end of this one.)
+        if segment.type == "Outro", upNext != nil, runsToEnd(segment), !auto || settings.autoPlayNext {
             // Credits skipped automatically count as autoplay, so "Are you still watching?" still comes.
             if auto, settings.stillWatchingAfter > 0, autoplayStreak >= settings.stillWatchingAfter {
                 askStillWatching = true
@@ -1717,6 +1684,7 @@ final class PlaybackController {
             while let self, let left = self.upNextCountdown, left > 0 {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 if Task.isCancelled { return }
+                if self.player.isPaused, self.player.state != .ended { continue }   // paused: it waits with you
                 self.upNextCountdown = left - 1
             }
             // Cleared without a cancel (a new file opened): not a finished countdown.
@@ -1820,13 +1788,13 @@ final class PlaybackController {
         triedMetal = false
         triedTranscode = false
         endSession(failed: true)
-        await open(item, start: currentSeconds > 1 ? currentSeconds : request.startSeconds, fallback: false)
+        await open(item, start: currentSeconds > 1 ? currentSeconds : openedAt, fallback: false)
     }
 
     func retryWithConversion() async {
         triedTranscode = true
         endSession(failed: true)
-        await open(item, start: currentSeconds > 1 ? currentSeconds : request.startSeconds, fallback: true)
+        await open(item, start: currentSeconds > 1 ? currentSeconds : openedAt, fallback: true)
     }
 
     /// Closing: the player stops at once and the screen can close; telling the server (which can

@@ -67,6 +67,7 @@ struct AniListLoginControls: View {
         working = true
         defer { working = false }
         do {
+            AniListAuth.startedAt = Date()
             let callback = try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: AniListAuth.callbackScheme)
             await model.anilist.handleAuthCallback(callback)
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
@@ -313,6 +314,7 @@ struct RateFinishedSheet: View {
     }
 }
 
+#if DEBUG
 /// UI test only ("anilist-reco"): runs the ported AniReco recommender against real AniList with
 /// a small made-up list (no account needed) and checks what For You relies on: shows-only picks
 /// for Anime, movies-only for Anime Movies, nothing from your list, nothing already on the
@@ -428,3 +430,4 @@ struct AniListRecoTestHost: View {
         return (failures.isEmpty ? "ANILIST PASS" : "ANILIST FAIL: \(failures.joined(separator: "; "))") + "\n" + log.joined(separator: "\n")
     }
 }
+#endif

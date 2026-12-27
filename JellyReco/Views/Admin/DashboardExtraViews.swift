@@ -388,11 +388,10 @@ struct JSONValueRow: View {
         } else if let n = value as? NSNumber {
             let isFloat = CFNumberIsFloatType(n as CFNumber)
             LabeledContent(label) {
-                TextField("0", text: Binding(get: { isFloat ? String(format: "%g", n.doubleValue) : n.stringValue }, set: { t in
+                NumberField(placeholder: "0", value: Binding(get: { isFloat ? String(format: "%g", n.doubleValue) : n.stringValue }, set: { t in
                     let t = t.replacingOccurrences(of: ",", with: ".")
                     if isFloat { if let d = Double(t) { value = d } } else if let i = Int(t) { value = i } else if t.isEmpty { value = 0 }
                 }))
-                .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).frame(maxWidth: 120)
             }
         } else if value is String || value is NSNull {
             let text = Binding<String>(get: { value as? String ?? "" }, set: { value = $0 })

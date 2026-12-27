@@ -132,8 +132,10 @@ actor SemanticEngine {
         recordsOnDisk = 0
         unsaved = []
         cacheLoadedFor = backend
-        guard let data = try? Data(contentsOf: cacheURL(backend), options: .mappedIfSafe), data.count >= 8 else { return }
-        data.withUnsafeBytes { raw in
+        let url = cacheURL(backend)
+        guard let data = try? Data(contentsOf: url) else { return }
+        var end = 0
+        if data.count >= 8 { data.withUnsafeBytes { raw in
             guard raw.loadUnaligned(fromByteOffset: 0, as: UInt32.self) == Self.magic else { return }
             let dim = Int(raw.loadUnaligned(fromByteOffset: 4, as: Int32.self))
             guard dim > 0 else { return }
@@ -150,6 +152,15 @@ actor SemanticEngine {
                 recordsOnDisk += 1
                 offset += stride
             }
+            end = offset
+        } }
+        // A record cut off by a crash or a full disk goes, or everything added behind it would be read
+        // shifted. A file without a proper beginning starts anew.
+        if end == 0 {
+            try? FileManager.default.removeItem(at: url)
+        } else if end < data.count, let handle = try? FileHandle(forWritingTo: url) {
+            try? handle.truncate(atOffset: UInt64(end))
+            try? handle.close()
         }
     }
 
@@ -262,6 +273,32 @@ actor SemanticEngine {
             if let cached = cache[Self.stableKey(item.key)] { result[item.key] = cached }
         }
         return result
+    }
+
+    /// The same, but nothing at all if it takes longer than this; the work itself carries on. (A task group
+    /// can't do this: it waits for its slowest part.)
+    nonisolated static func vectors(for inputs: [Input], within seconds: Double) async -> [String: [Float]] {
+        await withCheckedContinuation { continuation in
+            let answer = FirstAnswer(continuation)
+            Task.detached(priority: .utility) { answer.give(await shared.vectors(for: inputs)) }
+            Task.detached {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                answer.give([:])
+            }
+        }
+    }
+
+    private final class FirstAnswer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<[String: [Float]], Never>?
+        init(_ continuation: CheckedContinuation<[String: [Float]], Never>) { self.continuation = continuation }
+        func give(_ value: [String: [Float]]) {
+            let waiting = lock.withLock { () -> CheckedContinuation<[String: [Float]], Never>? in
+                defer { continuation = nil }
+                return continuation
+            }
+            waiting?.resume(returning: value)
+        }
     }
 
     /// Unit vectors for the inputs; the model loads only if something is new.

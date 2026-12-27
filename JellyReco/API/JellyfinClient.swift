@@ -309,7 +309,7 @@ final class JellyfinClient: @unchecked Sendable {
     func reportCapabilities() async {
         struct Caps: Encodable {
             var playableMediaTypes = ["Video", "Audio"]
-            var supportedCommands = ["DisplayMessage", "SetAudioStreamIndex", "SetSubtitleStreamIndex"]
+            var supportedCommands: [String] = []   // the iPhone app takes none
             var supportsMediaControl = false
             var supportsPersistentIdentifier = true
         }

@@ -401,8 +401,8 @@ struct TaskDetailView: View {
 
     private func describe(_ t: TaskTrigger) -> String {
         switch t.type {
-        case "DailyTrigger": return "Daily at \(Fmt.clock(Fmt.seconds(t.timeOfDayTicks ?? 0)))"
-        case "WeeklyTrigger": return "Every \(t.dayOfWeek ?? "week") at \(Fmt.clock(Fmt.seconds(t.timeOfDayTicks ?? 0)))"
+        case "DailyTrigger": return "Daily at \(Fmt.timeOfDay(t.timeOfDayTicks))"
+        case "WeeklyTrigger": return "Every \(t.dayOfWeek ?? "week") at \(Fmt.timeOfDay(t.timeOfDayTicks))"
         case "IntervalTrigger": return "Every \(Fmt.runtime(Fmt.seconds(t.intervalTicks ?? 0)))"
         case "StartupTrigger": return "When the server starts"
         default: return t.type
@@ -808,14 +808,13 @@ struct UserAdminDetail: View {
     private func number(_ label: String, _ key: String, min: Double, scale: Double = 1, help: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent(label) {
-                TextField("0", text: Binding(get: {
+                NumberField(placeholder: "0", value: Binding(get: {
                     let v = ((policy[realKey(key)] as? NSNumber)?.doubleValue ?? 0) / scale
                     return v == v.rounded() ? String(Int(v)) : String(format: "%g", v)
                 }, set: { t in
                     guard let v = Double(t.replacingOccurrences(of: ",", with: ".")) ?? (t.isEmpty ? 0 : nil) else { return }
                     put(key, Int((Swift.max(min, v) * scale).rounded()))
-                }))
-                .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).frame(maxWidth: 90)
+                }), range: min...Double.greatestFiniteMagnitude, width: 90)
             }
             Text(help).font(.caption).foregroundStyle(.secondary)
         }
@@ -1049,7 +1048,7 @@ struct DevicesView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(d.customName.flatMap { $0.isEmpty ? nil : $0 } ?? d.name ?? "Device").font(.headline)
                     Text([d.appName, d.appVersion, d.lastUserName].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                    if let last = d.dateLastActivated { Text("Last used \(last.formatted(.relative(presentation: .named)))").font(.caption2).foregroundStyle(.tertiary) }
+                    if let last = d.dateLastActivity { Text("Last used \(last.formatted(.relative(presentation: .named)))").font(.caption2).foregroundStyle(.tertiary) }
                 }
                 .swipeActions {
                     if d.id != JellyfinClient.deviceId {
@@ -1079,7 +1078,7 @@ struct DevicesView: View {
     private func load() async {
         struct Page: Codable { var items: [DeviceInfoDto]? }
         devices = ((try? await model.client?.get("/Devices", as: Page.self))?.items ?? devices)
-            .sorted { ($0.dateLastActivated ?? .distantPast) > ($1.dateLastActivated ?? .distantPast) }
+            .sorted { ($0.dateLastActivity ?? .distantPast) > ($1.dateLastActivity ?? .distantPast) }
     }
 
     private func delete(_ d: DeviceInfoDto) async {
@@ -1326,7 +1325,7 @@ struct PluginsView: View {
 
     var body: some View {
         List {
-            ForEach(plugins) { p in
+            ForEach(plugins, id: \.versionId) { p in
                 NavigationLink { PluginSettingsView(plugin: p) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
