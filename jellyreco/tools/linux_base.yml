@@ -15,6 +15,7 @@ dependencies:
   - at-spi2-core
   - epoxy
   - bubblewrap
+  - brotli
   - gstreamer
   - gst-plugins-base
   - gst-plugins-good
