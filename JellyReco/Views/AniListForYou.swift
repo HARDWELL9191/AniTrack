@@ -232,7 +232,7 @@ struct AniListPickCard: View {
                             } label: {
                                 Label("Already watched", systemImage: "eye.fill")
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
+                                    .minimumScaleFactor(ScreenFit.minimumTextScale)
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.glass)

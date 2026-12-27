@@ -22,6 +22,9 @@ enum ScreenFit {
         return scale
     }
 
+    /// How far a button's text may shrink to stay on one line: a little further on a narrower screen (iOS' text sizes go in steps).
+    static var minimumTextScale: CGFloat { scale == 1 ? 0.8 : 0.7 }
+
     /// A width or height made for the largest iPhone, on this one.
     static func x(_ size: CGFloat) -> CGFloat { scale == 1 ? size : (size * scale).rounded() }
 

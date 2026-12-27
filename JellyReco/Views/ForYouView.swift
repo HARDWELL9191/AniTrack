@@ -621,7 +621,7 @@ struct ExternalPickCard: View {
                         } label: {
                             Label(model.isOnMyList(t) ? "On My List" : "Add to My List",
                                   systemImage: model.isOnMyList(t) ? "bookmark.fill" : "bookmark")
-                                .lineLimit(1).minimumScaleFactor(0.8)
+                                .lineLimit(1).minimumScaleFactor(ScreenFit.minimumTextScale)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.tintedGlass)
@@ -642,7 +642,7 @@ struct ExternalPickCard: View {
                             onHandled()
                             Task { await model.markSeenElsewhere(t) }
                         } label: {
-                            Label("Already seen", systemImage: "eye.fill").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+                            Label("Already seen", systemImage: "eye.fill").lineLimit(1).minimumScaleFactor(ScreenFit.minimumTextScale).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.glass)
                     }
