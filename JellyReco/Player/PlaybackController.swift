@@ -1977,7 +1977,7 @@ final class TrickplayProvider {
 
     /// The thumbnail for a time, or nil while its sheet downloads (the next call has it).
     func thumbnail(at seconds: Double) -> UIImage? {
-        guard info.interval > 0, info.tileWidth > 0, info.tileHeight > 0 else { return nil }
+        guard info.interval > 0 else { return nil }
         let perSheet = max(1, info.tileWidth * info.tileHeight)
         let index = min(max(0, Int(seconds * 1000) / info.interval), max(0, info.thumbnailCount - 1))
         let sheet = index / perSheet

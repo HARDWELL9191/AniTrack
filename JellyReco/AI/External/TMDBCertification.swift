@@ -40,7 +40,6 @@ enum TMDBCertification {
         "NC-17": "18+", "R18": "18+", "R18+": "18+", "X": "18+", "X18+": "18+", "18A": "18+", "R-18": "18+",
     ]
 
-    /// AniReco's four age bubbles: PG (everything under 13), 13+ (13–16), 17+, 18+.
     /// The parental limits a server knows, in the app's words: "13+ · up to age 14". One line per
     /// score (they'd all read "13+" otherwise, and picking one would be a guess).
     static func limitLabel(_ name: String, score: Int, sub: Int?) -> String {
@@ -60,6 +59,7 @@ enum TMDBCertification {
         return (order + others).compactMap { label in byLabel[label].map { (label: label, ratings: $0) } }
     }
 
+    /// AniReco's four age bubbles: PG (everything under 13), 13+ (13–16), 17+, 18+.
     static func bucket(_ certification: String) -> String? {
         let c = clean(certification).uppercased()
         if let label = named[c] { return label }
