@@ -1031,10 +1031,9 @@ input[type="range"]:not(.lg-slider) { accent-color: var(--accent); }
 .back-float { background-color: rgba(18, 18, 24, 0.34); color: #fff; backdrop-filter: blur(14px) saturate(140%) brightness(0.9); box-shadow: var(--lg-rim-dark), 0 6px 18px rgba(0, 0, 0, 0.3); }
 .back-float:hover:not(:disabled) { background-color: rgba(18, 18, 24, 0.5); }
 
-/* Sidebar list counts and the highlighted pick in "More picks" */
+/* Sidebar list counts */
 .nav-count { margin-left: auto; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--press); }
 .nav-item { position: relative; }
-.card.highlighted .card-cover { box-shadow: 0 0 0 2.5px var(--accent), 0 8px 22px rgba(0, 0, 0, 0.25); }
 
 /* Library options editor */
 .lib-options { display: flex; flex-direction: column; gap: 18px; }

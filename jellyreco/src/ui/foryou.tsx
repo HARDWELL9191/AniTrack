@@ -283,7 +283,7 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
           onNext={next} onHandled={() => { setHandled((h) => h + 1); nearEnd(safe); }} />
         {recs.length > 1 && (
           <Shelf title="More picks">
-            {recs.map((r, i) => <AniMediaCard key={r.media.id} media={r.media} highlighted={i === safe} onClick={() => { setIndex(i); nearEnd(i); }} />)}
+            {recs.map((r, i) => <AniMediaCard key={r.media.id} media={r.media} onClick={() => { setIndex(i); nearEnd(i); }} />)}
             {(building || loadingMore) && <div className="shelf-spinner"><span className="spinner" /></div>}
           </Shelf>
         )}
@@ -300,7 +300,7 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
           onNext={() => setIndex(safe + 1 >= picks.length ? 0 : safe + 1)} onHandled={() => setHandled((h) => h + 1)} />
         {picks.length > 1 && (
           <Shelf title="More picks">
-            {picks.map((p, i) => <TitleCard key={titleId(p.title)} t={p.title} match={p.match} score={p.title.score ? Math.round(p.title.score * 10) : null} showYear={false} highlighted={i === safe} onClick={() => setIndex(i)} />)}
+            {picks.map((p, i) => <TitleCard key={titleId(p.title)} t={p.title} match={p.match} score={p.title.score ? Math.round(p.title.score * 10) : null} showYear={false} onClick={() => setIndex(i)} />)}
             {building && <div className="shelf-spinner"><span className="spinner" /></div>}
           </Shelf>
         )}
@@ -470,7 +470,7 @@ function TmdbAgeBubble({ t }: { t: ExternalTitle }) {
 }
 
 /** A poster for a title you don't have (opens its details). */
-export function TitleCard({ t, match, score, showYear = true, onClick, width = 140, highlighted, notOnServer, actions }: { t: ExternalTitle; match?: number; score?: number | null; showYear?: boolean; onClick?: () => void; width?: number; highlighted?: boolean; notOnServer?: boolean; actions?: MenuAction[] }) {
+export function TitleCard({ t, match, score, showYear = true, onClick, width = 140, notOnServer, actions }: { t: ExternalTitle; match?: number; score?: number | null; showYear?: boolean; onClick?: () => void; width?: number; notOnServer?: boolean; actions?: MenuAction[] }) {
   const open = onClick ?? (() => ui.openSheet({ kind: "tmdb", item: t }));
   // Right-click (or the … button) opens the card's own actions, as long-press does on the iPhone.
   const menu = actions?.length ? (e: RMouseEvent) => {
@@ -479,7 +479,7 @@ export function TitleCard({ t, match, score, showYear = true, onClick, width = 1
     ui.showMenu({ ...menuSpot(e), item: { Id: titleId(t), Name: t.title, Type: isMovie(t) ? "Movie" : "Series" }, actions });
   } : undefined;
   return (
-    <div className={`card ${highlighted ? "highlighted" : ""}`} style={{ width, ["--ar" as string]: "2 / 3" }} onContextMenu={menu}>
+    <div className="card" style={{ width, ["--ar" as string]: "2 / 3" }} onContextMenu={menu}>
       <button className="card-cover" onClick={open} title={t.title}>
         <Cover url={resized(t.posterURL, "w342")} width={width} height={Math.round(width * 1.5)} radius={14} icon="film" />
         {/* As on the iPhone: age bubble top left, match % bottom left, and a My List title you don't
@@ -538,14 +538,14 @@ function PickCard({ pick, position, total, onNext, onHandled }: { pick: External
 
 /** AniReco's cover card: match bottom left, age top left, your list's status top right, then the
  *  title and the score. */
-function AniMediaCard({ media, highlighted, onClick, width = 140 }: { media: Media; highlighted?: boolean; onClick: () => void; width?: number }) {
+function AniMediaCard({ media, onClick, width = 140 }: { media: Media; onClick: () => void; width?: number }) {
   const model = useModel();
   const ani = model.anilist;
   const match = ani.match(media);
   const entry = ani.entry(media.id);
   const status = entry && LIST_STATUSES.find((s) => s.status === entry.status);
   return (
-    <div className={`card ${highlighted ? "highlighted" : ""}`} style={{ width, ["--ar" as string]: "2 / 3" }}>
+    <div className="card" style={{ width, ["--ar" as string]: "2 / 3" }}>
       <button className="card-cover" onClick={onClick} title={ani.titleOf(media)}>
         <Cover url={coverURL(media) ?? undefined} width={width} height={Math.round(width * 1.45)} radius={12} icon="tv" style={media.coverImage?.color ? { background: `${media.coverImage.color}40` } : undefined} />
         <div className="card-badges"><AniListAgeBubble id={media.id} /></div>
