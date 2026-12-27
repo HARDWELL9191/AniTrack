@@ -77,7 +77,7 @@ actor TMDBClient {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             if code == 429 {   // rate limited: wait as told, then retry
                 let wait = Double((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? Double(attempt + 1)
-                try await Task.sleep(nanoseconds: UInt64(min(wait, 10) * 1_000_000_000))
+                try await Task.sleep(nanoseconds: UInt64(min(max(wait, 0), 10) * 1_000_000_000))
                 continue
             }
             let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["status_message"] as? String
