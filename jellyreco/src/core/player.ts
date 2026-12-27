@@ -1174,11 +1174,11 @@ export class PlayerController {
     await this.load(st.index - 1, { startSeconds: 0 });
   }
 
-  /** Another title of the queue, from where you left it. */
-  async jumpTo(index: number) {
+  /** Another title of the queue, from its start. `resume` (the episode list): from where you left it. */
+  async jumpTo(index: number, resume = false) {
     if (index < 0 || index >= this.state.queue.length) return;
     void this.reportStop();
-    await this.load(index, { resume: true });
+    await this.load(index, resume ? { resume } : { startSeconds: 0 });
   }
 
   /** Plays another version (e.g. 4K vs 1080p) from the same spot. */

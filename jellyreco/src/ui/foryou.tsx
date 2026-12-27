@@ -88,11 +88,11 @@ export async function titleAction(model: AppModel, t: ExternalTitle, action: "my
   if (isAniList(t)) {
     const ani = model.anilist;
     if (action === "undoNotForMe") { await ani.undoNotForMe(t.sourceId); return; }
-    if (action === "myList" && ani.isPlanned(t.sourceId)) { if (await ani.removeFromPlanning(t.sourceId)) model.toast("Removed from your AniList Planning list", "success"); return; }
+    if (action === "myList" && ani.isPlanned(t.sourceId)) { if (await ani.removeFromList(t.sourceId)) model.toast("Removed from your AniList Planning list", "success"); return; }
     const media = await ani.media(t.sourceId);
     if (!media) { model.toast("Couldn't reach AniList. Try again in a moment.", "error"); return; }
     if (action === "myList") { if (await ani.planToWatch(media)) model.toast("Added to your AniList Planning list", "success"); }
-    else if (action === "notForMe") { if (await ani.turnDown(media)) model.toast("Won't be suggested again (saved on AniList)", "success"); }
+    else if (action === "notForMe") { ani.turnDown(media); model.toast("Won't be suggested again (saved on AniList)", "success"); }
     else if (action === "seen") { if (await ani.markCompleted(media)) { model.toast("Marked Completed on AniList", "success"); if (ani.ratePrompt) ui.openSheet({ kind: "anilistRate", media: ani.ratePrompt }); } }
     return;
   }
@@ -612,7 +612,7 @@ function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { 
             ? <button className="glass-button prominent" disabled={adding || added} onClick={() => void plan()}><Icon name={added ? "check" : "bookmark"} size={16} /> {added ? "Added" : "Plan to watch"}</button>
             : null}
           <button className={`glass-button ${canPlan || added ? "" : "span-2"}`} onClick={details}><Icon name="info" size={16} /> Details</button>
-          <button className="glass-button danger" onClick={async () => { onHandled(); if (await ani.turnDown(m)) model.toast("Won't be suggested again (saved on AniList)", "success"); }}><Icon name="thumbsDown" size={16} /> Not for me</button>
+          <button className="glass-button danger" onClick={() => { onHandled(); ani.turnDown(m); model.toast("Won't be suggested again (saved on AniList)", "success"); }}><Icon name="thumbsDown" size={16} /> Not for me</button>
           {ani.loggedIn && <button className="glass-button" onClick={() => void watched()}><Icon name="eye" size={16} /> Already watched</button>}
           <button className="glass-button" onClick={details}><Icon name="layers" size={16} /> More like this</button>
           <button className="glass-button" onClick={onNext}><Icon name="shuffle" size={16} /> Another pick</button>

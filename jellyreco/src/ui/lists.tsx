@@ -270,7 +270,7 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
       ...(o ? [{ label: "Open on your server", icon: "play", run: () => navigate(routeFor(o)) }] : []),
       { label: "Details", icon: "info", run: () => ui.openSheet({ kind: "tmdb", item: ani.title(r.entry.media) }) },
       ...(r.entry.status !== "COMPLETED" ? [{ label: "Completed", icon: "checkCircle", run: () => void completed(r.entry.media) }] : []),
-      { label: "Remove from your AniList list", icon: "trash", danger: true, run: () => void ani.removeFromPlanning(r.entry.mediaId, true).then((ok) => { if (ok) model.toast("Removed from your AniList list", "success"); }) },
+      { label: "Remove from your AniList list", icon: "trash", danger: true, run: () => void ani.removeFromList(r.entry.mediaId).then((ok) => { if (ok) model.toast("Removed from your AniList list", "success"); }) },
     ];
   };
   const ratedFor = (f: "all" | "rated" | "unrated") => listed.filter((r) => ratingFits(r, f) && keeps(server, r.here)).length;

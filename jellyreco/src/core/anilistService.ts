@@ -707,16 +707,16 @@ export class AniListService {
     }
   }
 
-  /** Off your Planning list (and its other seasons). `whole`: off your AniList list, whatever the seasons
-   *  are marked; otherwise a season you've watched keeps its place and your score. */
-  async removeFromPlanning(mediaId: number, whole = false): Promise<boolean> {
+  /** Off your AniList list with every season of the show, watched ones and their scores too: a show is one thing
+   *  here (as AniReco's Remove). */
+  async removeFromList(mediaId: number): Promise<boolean> {
     const entry = this.entry(mediaId);
     if (!entry) return false;
     this.setEntries(this.entries.filter((e) => e.id !== entry.id));
     this.changed();
     try {
       await this.client.run(Queries.deleteEntry, { id: entry.id });
-      this.updateOtherSeasons(entry.media, { kind: "removed", whole });
+      this.updateOtherSeasons(entry.media, { kind: "removed", whole: true });
       return true;
     } catch (e) {
       if (!this.entries.some((x) => x.id === entry.id)) this.setEntries([...this.entries, entry]);
@@ -816,20 +816,14 @@ export class AniListService {
     void this.syncNotForMe();
   }
 
-  /** "Not for me" on any anime. On your Planning list: it moves from there to Not for me. Anything else on
-   *  your list keeps its place (a watched show isn't suggested anyway): says so, and false. */
-  async turnDown(media: Media): Promise<boolean> {
+  /** "Not for me" on any anime. On your Planning list: it moves from there to Not for me. */
+  turnDown(media: Media) {
     const entry = this.entry(media.id);
-    if (entry && entry.status !== "PLANNING") {
-      this.host.toast(`${this.titleOf(media)} is on your AniList list already, so it's never suggested.`);
-      return false;
-    }
-    if (entry) {
+    if (entry?.status === "PLANNING") {
       this.setEntries(this.entries.filter((e) => e.id !== entry.id));
       this.updateOtherSeasons(media, { kind: "removed", whole: false });
     }
     this.dismiss(media);
-    return true;
   }
 
   /** "Not for me" on a pick: off every feed now, onto AniList's private list in the background. */

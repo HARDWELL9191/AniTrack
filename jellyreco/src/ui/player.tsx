@@ -752,8 +752,7 @@ function EpisodesPanel({ st, p, close }: { st: PlayerState; p: PlayerController;
   const play = async (e: Item) => {
     const idx = st.queue.findIndex((q) => q.Id === e.Id);
     close();
-    if (e.Id === item.Id) return; // already playing
-    if (idx >= 0) await p.jumpTo(idx);
+    if (idx >= 0) await p.jumpTo(idx, e.Id !== item.Id); // (the one that's playing starts over)
     else await p.playItem(e, { resume: true });
   };
   return (

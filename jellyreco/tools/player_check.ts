@@ -246,8 +246,8 @@ console.log("\nThe queue, quick choices and failures");
   const long = p.state.queue.length;
   await p.enqueue([eps[2]]);
   check(p.state.queue.length === long + 1 && p.state.queue[long].Id === eps[2].Id, "an episode added to the queue is that episode, not its whole show");
-  await p.jumpTo(p.state.index + 1); await at(film);
-  check(near(p.state.position, 121, 6), `picked from the queue, the film goes on where it was (${p.state.position.toFixed(1)})`);
+  await p.jumpTo(p.state.index + 1, true); await at(film);
+  check(near(p.state.position, 121, 6), `picked with "resume", the film goes on where it was (${p.state.position.toFixed(1)})`);
   // Two choices right after each other: the last one plays, and only that.
   await p.close(); await sleep(500);
   mpv.opened.length = 0;

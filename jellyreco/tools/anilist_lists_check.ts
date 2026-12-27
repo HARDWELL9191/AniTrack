@@ -1,5 +1,5 @@
 // "Not for me", Planning and removing from it, against a pretend AniList that keeps a list like the real
-// one: a show's watched seasons and scores are never touched by taking what's planned off the list.
+// one: removing a show takes every season off, "Not for me" only what was planned.
 // npx vite build --ssr tools/anilist_lists_check.ts --outDir <dir> && node <dir>/anilist_lists_check.js
 import { type Media, setAniListFetch } from "../src/core/anilist";
 import { Queries } from "../src/core/anilistQueries";
@@ -62,21 +62,25 @@ const m = (id: number) => media.get(id)!;
 
 put(1, "COMPLETED", 90, 12); put(2, "PLANNING"); put(3, "PLANNING");
 let s = await open();
-check(await s.removeFromPlanning(2), "removing a planned season says it worked"); await pause(400);
-check(status() === "1:COMPLETED/90", `the watched season and its score stay, the other planned ones go (${status()})`);
+check(await s.removeFromList(2), "removing a planned season says it worked"); await pause(400);
+check(status() === "", `every season of the show goes, watched ones too (${status()})`);
+put(1, "COMPLETED", 90, 12); put(2, "PLANNING"); put(3, "PLANNING"); await s.refreshList();
+s.turnDown(m(2)); console.log("     " + "Not for me on a planned season of a show you watched"); await pause(500);
+check(status() === "1:COMPLETED/90 2:NOT", `the watched season and its score stay, what was planned goes (${status()})`);
+await s.undoNotForMe(2); await pause(200);
 
 check(await s.planToWatch(m(10)), "Plan to watch"); await pause(200);
 check(status() === "10:PLANNING 1:COMPLETED/90", `it's on Planning (${status()})`);
-check(await s.turnDown(m(10)), "Not for me on something you planned"); await pause(400);
+s.turnDown(m(10)); console.log("     " + "Not for me on something you planned"); await pause(400);
 check(status() === "10:NOT 1:COMPLETED/90" && !s.entry(10) && s.notForMeTitles.some((x) => x.id === 10), `it moves from Planning to Not for me (${status()})`);
 await s.refreshList(); await pause(150);
 check(!s.entry(10) && s.notForMeTitles.length === 1 && status() === "10:NOT 1:COMPLETED/90", "and stays there after a refresh");
 
-notes.length = 0;
-check(!(await s.turnDown(m(1))) && notes.length === 1 && status().includes("1:COMPLETED/90"), `Not for me on something you watched: it keeps its place, and that's said (${notes[0]})`);
+s.turnDown(m(1)); await pause(200);
+check(status().includes("1:COMPLETED/90"), "Not for me on something you watched never touches it on AniList");
 
 down = true;
-check(await s.turnDown(m(11)), "Not for me without a connection"); await pause(200);
+s.turnDown(m(11)); console.log("     " + "Not for me without a connection"); await pause(200);
 check(!status().includes("11:"), "AniList doesn't have it yet");
 s = await open();
 check(s.notForMeTitles.some((x) => x.id === 11), "it's remembered after a restart");
@@ -90,6 +94,6 @@ void s.turnDown(m(11)); await pause(60); await s.undoNotForMe(11); slow = 0; awa
 check(!status().includes("11:") && !s.notForMeTitles.some((x) => x.id === 11), `undone while it was going up: gone as well (${status()})`);
 
 down = true; notes.length = 0; put(11, "PLANNING"); down = false; await s.refreshList(); down = true;
-check(!(await s.removeFromPlanning(11)) && !!s.entry(11) && notes.length === 1, "removing without a connection: says so, and it's still on the list");
+check(!(await s.removeFromList(11)) && !!s.entry(11) && notes.length === 1, "removing without a connection: says so, and it's still on the list");
 console.log(failed ? `\n${failed} FAILED` : "\nall fine");
 process.exit(failed ? 1 : 0);
