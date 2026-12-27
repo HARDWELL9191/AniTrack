@@ -12,13 +12,16 @@ permissions:
 
 env:
   # What people see, and the build number (AltStore offers a higher version; raise both for a release).
-  JR_VERSION: "1.1.4"
-  JR_BUILD: "95"
+  JR_VERSION: "1.1.6"
+  JR_BUILD: "96"
 
 jobs:
   build:
     # GitHub's Xcode 27 image (macOS 27, Apple Silicon) — iOS 27 SDK.
     runs-on: xcode-27
+    env:
+      # The newest Xcode on GitHub's image; its default is older.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -281,6 +284,9 @@ jobs:
     # Plays generated test files (HEVC 10-bit, AV1, VP9, DTS, TrueHD, E-AC3, FLAC, Opus, ASS,
     # VobSub, WebVTT, mov_text, AVI, WMV, TS, M2TS…) with the exact libmpv build the app ships.
     runs-on: xcode-27
+    env:
+      # The newest Xcode on GitHub's image; its default is older.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

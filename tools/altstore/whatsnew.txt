@@ -1,4 +1,3 @@
-1.1.4
-• Your audio language from Jellyfin is now followed in every episode, also after you go to the next one.
-• When a movie or show doesn't have your language, it plays in English. Only without English does the video's own default play.
-• Audio and subtitles you pick by hand are kept for the rest of that show.
+1.1.6
+• Newer video player inside: every part of it is now at its latest version, for text subtitles, AV1 and Dolby Vision among others.
+• AV1 videos need less battery on iPhones without an AV1 chip.

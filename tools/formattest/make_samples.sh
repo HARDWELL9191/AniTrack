@@ -24,6 +24,20 @@ make mpeg2_ac3.ts $V $A6 -c:v mpeg2video -c:a ac3
 make vp8_vorbis.webm $V $A -c:v libvpx -deadline realtime -c:a libvorbis
 make h264_alac.mov $V $A -c:v libx264 -preset ultrafast -c:a alac
 make hevc_dts_m2ts.m2ts $V $A6 -c:v libx265 -preset ultrafast -x265-params log-level=error -c:a dca -strict -2 -f mpegts
+# Dolby Vision 8.1 (as on 4K discs and web releases): HDR10 video with Dolby's per-frame data added.
+dovi=2.3.5
+if curl -fsSL --retry 3 -o dovi.tgz "https://github.com/quietvoid/dovi_tool/releases/download/$dovi/dovi_tool-$dovi-x86_64-unknown-linux-musl.tar.gz" \
+    && echo "4b4aec111b84c2784a39468d5c23261a54c3acd33dd6a46bcc1572bc46318f87  dovi.tgz" | sha256sum -c - && tar xzf dovi.tgz; then
+  echo '{"cm_version":"V40","profile":"8.1","length":144,"level6":{"max_display_mastering_luminance":1000,"min_display_mastering_luminance":1,"max_content_light_level":1000,"max_frame_average_light_level":400}}' > dovi.json
+  ./dovi_tool generate -j dovi.json -o rpu.bin
+  ffmpeg -nostdin -loglevel error -y $V -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400:aud=1" -f hevc hdr.hevc
+  ./dovi_tool inject-rpu -i hdr.hevc --rpu-in rpu.bin -o dv.hevc
+  ffmpeg -nostdin -loglevel error -y $A6 -c:a eac3 dv.eac3
+  mkvmerge -q --default-duration 0:24p -o hevc_dolbyvision81_eac3.mkv dv.hevc dv.eac3 && echo "made hevc_dolbyvision81_eac3.mkv"
+fi
+rm -f dovi.tgz dovi_tool dovi.json rpu.bin hdr.hevc dv.hevc dv.eac3
+# What the app's own player goes through in the simulator (EveryFormatUITests).
+ls *.mkv *.mp4 *.avi *.wmv *.ts *.webm *.mov *.m2ts > list.txt
 ls -la
 
 # Subtitle rendering samples (black 1280x720 picture, so any bright pixel is subtitle).

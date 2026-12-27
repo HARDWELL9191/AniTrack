@@ -49,6 +49,8 @@ struct UITestHost: View {
                 OwnCertificateHost(settings: model.settings)
             } else if mode == "videoend" {
                 VideoEndHost(settings: model.settings)
+            } else if mode == "formats" {
+                FormatsHost(settings: model.settings)
             } else if ready, mode == "tracks" {
                 TracksHost(model: model)
             } else if mode == "fonttest" {
@@ -134,6 +136,63 @@ private struct OwnCertificateHost: View {
         }
         let video = p.duration > .zero ? "ok" : log.lines.contains { $0.contains("TLS verification") } ? "refused" : "failed(\(log.lines.suffix(3).joined(separator: " | ")))"
         status = "READY requests=\(requests) pictures=\(pictures) player=\(video) \(why)"
+    }
+}
+
+/// Plays every test file with the player as the app ships it: does the picture move, with each sound track and subtitle?
+private struct FormatsHost: View {
+    let settings: AppSettings
+    @State private var player: MPVPlayer?
+    @State private var status = "starting"
+
+    var body: some View {
+        ZStack {
+            if let player { MPVVideoPlayer(player: player).ignoresSafeArea() }
+            Text(status).font(.footnote).padding().accessibilityIdentifier("formats-state")
+        }
+        .task { await run() }
+    }
+
+    private func seconds(_ p: MPVPlayer) -> Double {
+        Double(p.position.components.seconds) + Double(p.position.components.attoseconds) / 1e18
+    }
+
+    /// Waits until playback gets `by` seconds further (true), or 12 s.
+    private func moves(_ p: MPVPlayer, by: Double) async -> Bool {
+        let from = seconds(p)
+        for _ in 0..<120 {
+            if case .failed = p.state { return false }
+            if seconds(p) >= from + by, p.hasPlaybackFrame { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
+    private func run() async {
+        let env = ProcessInfo.processInfo.environment
+        guard let s = env["JELLYRECO_SAMPLE"], let base = URL(string: s),
+              let data = (try? await URLSession.shared.data(from: base.appendingPathComponent("list.txt")))?.0,
+              let list = String(data: data, encoding: .utf8) else { status = "FAIL no list"; return }
+        let p = MPVPlayer(configuration: PlaybackController.configuration(settings: settings, output: env["JELLYRECO_OUTPUT"] == "metal" ? .metal : .sampleBuffer))
+        player = p
+        let log = LogBox()
+        p.logHandler = { msg in
+            if msg.level == .error || msg.level == .fatal { log.lines.append("[\(msg.prefix)] \(msg.message.trimmingCharacters(in: .whitespacesAndNewlines))") }
+        }
+        var good = 0, bad: [String] = [], seen: [String] = []
+        for name in list.split(separator: "\n").map(String.init) {
+            log.lines = []
+            p.load(base.appendingPathComponent(name), playAutomatically: true, startTime: nil)
+            var ok = await moves(p, by: 0.7)
+            let audio = p.audioTracks, subtitles = p.subtitleTracks
+            for t in audio.dropFirst() where ok { p.selectTrack(t.id); ok = await moves(p, by: 0.4) && p.audioTracks.contains { $0.id == t.id && $0.isSelected } }
+            for t in subtitles where ok { p.selectSubtitle(t.id); ok = await moves(p, by: 0.4) && p.selectedSubtitle()?.id == t.id }
+            let what = "\(name)[\(p.mediaInformation.videoCodec ?? "?") \(audio.map { $0.codec ?? "?" }.joined(separator: "+")) subs \(subtitles.count)]"
+            if ok { good += 1; seen.append(what) } else { bad.append("\(what) state=\(p.state) at=\(seconds(p)) \(log.lines.suffix(3).joined(separator: " | "))") }
+            status = "playing \(good + bad.count)"
+        }
+        p.stop()
+        status = "READY ok=\(good) failed=\(bad.count) \(bad.joined(separator: "; ")) played: \(seen.joined(separator: ", "))"
     }
 }
 
