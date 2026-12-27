@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Linux x86_64 build dependencies for JellyReco (run on Ubuntu 24.04, as in CI):
 #  - FFmpeg 9 (BtbN's GPL shared build: every codec, plus VA-API, NVDEC/CUDA, Vulkan and QSV
-#    decoders), libass and libplacebo (Ubuntu's are older), and libmpv built against them, installed
+#    decoders), libass, libplacebo and the smaller libraries around them at their newest versions
+#    (Ubuntu's are up to three years older), and libmpv built against them, installed
 #    to $PREFIX and registered with ldconfig, so the app links libmpv and the AppImage bundler copies
 #    it with everything it needs.
 #  - The on-device AI: ONNX Runtime (CPU, uses AVX2/AVX-512 where the CPU has them) plus its WebGPU
@@ -20,6 +21,15 @@ WORK="${WORK:-${RUNNER_TEMP:-/tmp}/jellyreco-deps}"
 MPV_COMMIT="b0841e8c4d156b8403dc1876c4cbd9011eb583f3"
 PLACEBO_COMMIT="275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
 LIBASS_COMMIT="64ebcac709d949e6059bdacf5356c3af7848e8e5"
+# 8.0.1, 2.20, 2026.5, 3.0.6, 4.0.0, 3.8.12, 1.4.1. (HarfBuzz, FreeType, FriBidi and Fontconfig aren't in the
+# AppImage: the desktop's own are used, as AppImages have to.)
+UNIBREAK_COMMIT="ff24f284a567a006c183b3507b6c650d6ec68b94"
+LCMS_COMMIT="7717fce0d85447ef3b2df0cca2e99207c15eeecd"
+SHADERC_COMMIT="a990be083b48bd2357fe0c2db553ca92ac125494"
+ZIMG_COMMIT="f819b14e8f39d1282400b0d9543e8ef73c1b2bbd"
+RUBBERBAND_COMMIT="1d95888bec3ae0a17c0c4af791810d5a63f6bc35"
+LIBARCHIVE_COMMIT="68acf70c1fb6e490e45bbd0c29590945c29a069d"
+BLURAY_TAG="1.4.1"
 FFMPEG_SERIES="${FFMPEG_SERIES:-9}"
 ORT_VERSION="1.32.0"
 WEBGPU_EP_VERSION="0.6.0"
@@ -32,11 +42,11 @@ $SUDO apt-get update -qq
 $SUDO apt-get install -y --no-install-recommends \
   build-essential meson ninja-build pkg-config nasm git curl xz-utils python3-pip python3-venv patchelf file \
   libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libsoup-3.0-dev \
-  libunibreak-dev glslang-dev libshaderc-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
+  autoconf automake libtool cmake libsamplerate0-dev libxml2-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
   libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxss-dev libxpresent-dev libxkbcommon-dev \
   libwayland-dev wayland-protocols libegl-dev libgl-dev libgbm-dev libdrm-dev libva-dev libvdpau-dev libvulkan-dev \
-  libpulse-dev libasound2-dev libpipewire-0.3-dev libjpeg-dev zlib1g-dev libuchardet-dev liblcms2-dev libzimg-dev \
-  libbluray-dev libarchive-dev libdvdnav-dev librubberband-dev libsecret-1-dev \
+  libpulse-dev libasound2-dev libpipewire-0.3-dev libjpeg-dev zlib1g-dev libuchardet-dev \
+  libacl1-dev liblzma-dev libzstd-dev liblz4-dev libbz2-dev nettle-dev libsecret-1-dev \
   libfuse2t64 xvfb xauth x11-utils imagemagick \
   ocl-icd-libopencl1
 echo "::endgroup::"
@@ -87,6 +97,31 @@ source_at() {
 }
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
+echo "::group::Newest libunibreak, lcms2, shaderc, zimg, Rubber Band, libarchive and libbluray"
+source_at unibreak https://github.com/adah1972/libunibreak "$UNIBREAK_COMMIT"
+(cd "$WORK/unibreak" && { [ -x configure ] || autoreconf -fi; } && ./configure --prefix="$PREFIX" --disable-static --enable-shared && make -j"$(nproc)" && $SUDO make install) > "$WORK/unibreak.log" 2>&1 || { tail -40 "$WORK/unibreak.log"; exit 1; }
+source_at lcms2 https://github.com/mm2/Little-CMS "$LCMS_COMMIT"
+(cd "$WORK/lcms2" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Dtests=disabled -Djpeg=disabled -Dtiff=disabled \
+  && meson compile -C build && $SUDO meson install -C build --quiet)
+source_at shaderc https://github.com/google/shaderc "$SHADERC_COMMIT"
+(cd "$WORK/shaderc" && python3 utils/git-sync-deps > /dev/null 2>&1 && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+  -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DSPIRV_SKIP_EXECUTABLES=ON -DENABLE_GLSLANG_BINARIES=OFF > /dev/null \
+  && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
+source_at zimg https://github.com/sekrit-twc/zimg "$ZIMG_COMMIT"
+(cd "$WORK/zimg" && autoreconf -fi && ./configure --prefix="$PREFIX" --disable-static --enable-shared && make -j"$(nproc)" && $SUDO make install) > "$WORK/zimg.log" 2>&1 || { tail -40 "$WORK/zimg.log"; exit 1; }
+source_at rubberband https://github.com/breakfastquay/rubberband "$RUBBERBAND_COMMIT"
+(cd "$WORK/rubberband" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Dfft=builtin -Dresampler=builtin \
+  -Djni=disabled -Dladspa=disabled -Dlv2=disabled -Dvamp=disabled -Dcmdline=disabled -Dtests=disabled && meson compile -C build && $SUDO meson install -C build --quiet)
+source_at libarchive https://github.com/libarchive/libarchive "$LIBARCHIVE_COMMIT"
+(cd "$WORK/libarchive" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_TEST=OFF -DENABLE_TAR=OFF \
+  -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_OPENSSL=OFF -DENABLE_NETTLE=ON > /dev/null && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
+source_at bluray https://code.videolan.org/videolan/libbluray.git "refs/tags/$BLURAY_TAG"
+(cd "$WORK/bluray" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Denable_docs=false -Denable_tools=false -Denable_devtools=false \
+  -Denable_examples=false -Dbdj_jar=disabled -Djava9=false -Dembed_udfread=true && meson compile -C build && $SUDO meson install -C build --quiet)
+$SUDO ldconfig
+for pc in libunibreak lcms2 shaderc zimg rubberband libarchive libbluray; do echo "$pc $(pkg-config --modversion "$pc") from $(pkg-config --variable=prefix "$pc")"; [ "$(pkg-config --variable=prefix "$pc")" = "$PREFIX" ]; done
+echo "::endgroup::"
+
 echo "::group::libass and libplacebo"
 source_at libass https://github.com/libass/libass "$LIBASS_COMMIT"
 (
@@ -113,6 +148,8 @@ cat "$WORK/mpv/MPV_VERSION"
 # The app draws mpv's frames in its own window (the render API), so mpv's Wayland windows, which want
 # a newer Wayland than Ubuntu 24.04 has, are left out. VA-API's Wayland side is kept: with it,
 # hardware-decoded frames go to the screen without a copy.
+# DVD menus (dvd:// addresses) are left out: the app never opens a disc, and libdvdnav has open
+# security holes (CVE-2026-112058).
 # mpv's own Vulkan output is left out for the same reason (the app draws with OpenGL).
 grep -q "libva.found() and features\['wayland'\]" "$WORK/mpv/meson.build"
 sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/meson.build"
@@ -123,7 +160,7 @@ sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/mes
     -Dlua=disabled -Djavascript=disabled -Dcdda=disabled -Dlibcurl=disabled \
     -Dgl=enabled -Degl=enabled -Dwayland=disabled -Dx11=enabled -Dvaapi=enabled -Dvaapi-wayland=enabled -Dvulkan=disabled \
     -Dpulse=enabled -Dalsa=enabled -Dpipewire=enabled -Duchardet=enabled -Dlcms2=enabled -Dzimg=enabled -Drubberband=enabled \
-    -Dlibbluray=enabled -Dlibarchive=enabled -Ddvdnav=enabled
+    -Dlibbluray=enabled -Dlibarchive=enabled -Ddvdnav=disabled
   meson compile -C build
   $SUDO meson install -C build --quiet
 )
