@@ -326,8 +326,9 @@ final class PlaybackController {
             if !Self.nativeSubtitleLayer, !fallback, dolbyVision, startsWithSubtitle {
                 if usesNativeOutput { rebuildPlayer(output: .metal) }
                 metalForSubtitles = true
-            } else if metalForSubtitles, !usesNativeOutput, !triedMetal {
-                // The previous file only needed Metal for its subtitles: back to the native layer.
+            } else if !usesNativeOutput, !triedMetal {
+                // Only the previous file needed Metal (it failed on the native layer, or for its
+                // subtitles): every new file and every retry starts on the native layer again.
                 rebuildPlayer(output: .sampleBuffer)
                 metalForSubtitles = false
             }

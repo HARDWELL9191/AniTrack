@@ -1,3 +1,4 @@
 1.1.6
 • Newer video player inside: every part of it is now at its latest version, for text subtitles, AV1 and Dolby Vision among others.
 • Cancelling the next episode pop-up only hides it: the next episode still starts when this one ends.
+• If one episode doesn't play the normal way, the next one goes back to it: Picture in Picture keeps working and it uses less battery.
