@@ -2,3 +2,9 @@
 • Newer video player inside: every part of it is now at its latest version, for text subtitles, AV1 and Dolby Vision among others.
 • Cancelling the next episode pop-up only hides it: the next episode still starts when this one ends.
 • If one episode doesn't play the normal way, the next one goes back to it: Picture in Picture keeps working and it uses less battery.
+• Not for me now sticks for anime you had planned, and anime you watched and didn't like stay on both lists.
+• With autoplay off, credits that are skipped by themselves don't start the next episode.
+• Videos without sound get their subtitles too.
+• The dashboard shows when a plugin on your server has an update, and installs it.
+• Number boxes in the dashboard no longer change what you type.
+• When your server doesn't answer, pages say so instead of looking empty.
