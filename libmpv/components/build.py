@@ -25,11 +25,13 @@ def download(src):
 
 
 failed, stamps = [], {}
+xcode = subprocess.run(["xcodebuild", "-version"], capture_output=True, text=True).stdout
+print(xcode, flush=True)
 for name in want["groups"][group]:
     c = want["scripts"][name]
     folder = work / c["repo"]
     # Kept from an earlier run (the workflow's cache) while neither it nor what it's built with changed.
-    stamps[name] = hashlib.sha256(json.dumps([c, want["buildShared"], [stamps.get(n) for n in stamps]]).encode()).hexdigest()
+    stamps[name] = hashlib.sha256(json.dumps([c, want["buildShared"], xcode, [stamps.get(n) for n in stamps]]).encode()).hexdigest()
     stamp = out / f"{name}.built"
     if stamp.exists() and stamp.read_text() == stamps[name] and all((out / f"{lib}-all.zip").exists() for lib in c["makes"]):
         print(f"{name}: kept from an earlier build", flush=True)

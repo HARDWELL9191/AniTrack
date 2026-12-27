@@ -12,39 +12,39 @@
   "toolchain": {
     "sdks": {
       "appletvos": {
-        "build": "24J360",
-        "version": "27.0"
+        "build": "24K308",
+        "version": "27.3"
       },
       "appletvsimulator": {
-        "build": "24J360",
-        "version": "27.0"
+        "build": "24K308",
+        "version": "27.3"
       },
       "iphoneos": {
-        "build": "24A94232",
-        "version": "27.1"
+        "build": "24C60",
+        "version": "27.3"
       },
       "iphonesimulator": {
-        "build": "24A94232",
-        "version": "27.1"
+        "build": "24C60",
+        "version": "27.3"
       },
       "macosx": {
-        "build": "26A425",
-        "version": "27.0"
+        "build": "26C57",
+        "version": "27.3"
       },
       "xros": {
-        "build": "24M361",
-        "version": "27.0"
+        "build": "24N308",
+        "version": "27.3"
       },
       "xrsimulator": {
-        "build": "24M361",
-        "version": "27.0"
+        "build": "24N308",
+        "version": "27.3"
       }
     },
     "xcode": {
-      "build": "27A9275",
-      "clang": "Apple clang version 21.0.0 (clang-2100.3.34.2)",
-      "swift": "swift-driver version: 1.168.6 Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)",
-      "version": "27.1"
+      "build": "27C47",
+      "clang": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+      "swift": "swift-driver version: 1.168.6 Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)",
+      "version": "27.3"
     },
     "tools": {
       "gitMinimum": "2.39.0",

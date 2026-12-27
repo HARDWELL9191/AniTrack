@@ -22,6 +22,8 @@ permissions:
   contents: write
 
 env:
+  # The newest Xcode on GitHub's image (its default is older). Its exact build is in libmpv/sources.json.
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
   MPVUI_REF: "0.13.0"
   MPVUI_COMMIT: "9b2073c"
   # Slices the app needs: iOS device + iOS simulator (arm64 and x86_64, like the published artifact).
@@ -81,7 +83,7 @@ jobs:
 
   libmpv:
     needs: components
-    # Same image as the app workflow: macOS 27, Apple silicon, Xcode 27.1 (27A9275), set in libmpv/sources.json.
+    # Same image as the app workflow: macOS 27, Apple silicon, Xcode 27.3, its build set in libmpv/sources.json.
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
