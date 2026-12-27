@@ -30,6 +30,7 @@ ZIMG_COMMIT="f819b14e8f39d1282400b0d9543e8ef73c1b2bbd"
 RUBBERBAND_COMMIT="1d95888bec3ae0a17c0c4af791810d5a63f6bc35"
 LIBARCHIVE_COMMIT="68acf70c1fb6e490e45bbd0c29590945c29a069d"
 BLURAY_TAG="1.4.1"
+JPEG_COMMIT="1c00544ba99ec151c3f4aa3c93c099f9079950cc"   # libjpeg-turbo 3.2.2
 FFMPEG_SERIES="${FFMPEG_SERIES:-9}"
 ORT_VERSION="1.32.0"
 WEBGPU_EP_VERSION="0.6.0"
@@ -45,7 +46,7 @@ $SUDO apt-get install -y --no-install-recommends \
   autoconf automake libtool cmake libsamplerate0-dev libxml2-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
   libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxss-dev libxpresent-dev libxkbcommon-dev \
   libwayland-dev wayland-protocols libegl-dev libgl-dev libgbm-dev libdrm-dev libva-dev libvdpau-dev libvulkan-dev \
-  libpulse-dev libasound2-dev libpipewire-0.3-dev libjpeg-dev zlib1g-dev libuchardet-dev \
+  libpulse-dev libasound2-dev libpipewire-0.3-dev zlib1g-dev libuchardet-dev \
   libacl1-dev liblzma-dev libzstd-dev liblz4-dev libbz2-dev nettle-dev libsecret-1-dev \
   libfuse2t64 xvfb xauth x11-utils imagemagick \
   ocl-icd-libopencl1
@@ -115,11 +116,15 @@ source_at rubberband https://github.com/breakfastquay/rubberband "$RUBBERBAND_CO
 source_at libarchive https://github.com/libarchive/libarchive "$LIBARCHIVE_COMMIT"
 (cd "$WORK/libarchive" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_TEST=OFF -DENABLE_TAR=OFF \
   -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_OPENSSL=OFF -DENABLE_NETTLE=ON > /dev/null && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
+# (With libjpeg 8's interface, as Ubuntu's: GTK and WebKit in the AppImage use the same file.)
+source_at jpeg https://github.com/libjpeg-turbo/libjpeg-turbo "$JPEG_COMMIT"
+(cd "$WORK/jpeg" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DWITH_JPEG8=ON -DENABLE_STATIC=OFF \
+  -DWITH_TOOLS=OFF -DWITH_TESTS=OFF > /dev/null && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
 source_at bluray https://code.videolan.org/videolan/libbluray.git "refs/tags/$BLURAY_TAG"
 (cd "$WORK/bluray" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Denable_docs=false -Denable_tools=false -Denable_devtools=false \
   -Denable_examples=false -Dbdj_jar=disabled -Djava9=false -Dembed_udfread=true && meson compile -C build && $SUDO meson install -C build --quiet)
 $SUDO ldconfig
-for pc in libunibreak lcms2 shaderc zimg rubberband libarchive libbluray; do echo "$pc $(pkg-config --modversion "$pc") from $(pkg-config --variable=prefix "$pc")"; [ "$(pkg-config --variable=prefix "$pc")" = "$PREFIX" ]; done
+for pc in libunibreak lcms2 shaderc zimg rubberband libarchive libbluray libjpeg; do echo "$pc $(pkg-config --modversion "$pc") from $(pkg-config --variable=prefix "$pc")"; [ "$(pkg-config --variable=prefix "$pc")" = "$PREFIX" ]; done
 echo "::endgroup::"
 
 echo "::group::libass and libplacebo"
