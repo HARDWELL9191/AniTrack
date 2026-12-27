@@ -5,14 +5,25 @@ import Foundation
 
 // The parts of the app's models the rules use.
 struct MediaStream {
-    var type: String?, index: Int, language: String?, title: String?
-    var isDefault: Bool?, isForced: Bool?, isExternal: Bool?, isTextSubtitleStream: Bool?, supportsExternalStream: Bool?
+    var type: String?
+    var index: Int
+    var language: String?
+    var title: String?
+    var isDefault: Bool?
+    var isForced: Bool?
+    var isExternal: Bool?
+    var isTextSubtitleStream: Bool? = nil
+    var supportsExternalStream: Bool? = nil
     var isAudio: Bool { type == "Audio" }
     var isSubtitle: Bool { type == "Subtitle" }
 }
 struct UserConfiguration {
-    var audioLanguagePreference: String?, playDefaultAudioTrack: Bool?, subtitleLanguagePreference: String?, subtitleMode: String?
-    var rememberAudioSelections: Bool?, rememberSubtitleSelections: Bool?
+    var audioLanguagePreference: String?
+    var playDefaultAudioTrack: Bool?
+    var subtitleLanguagePreference: String? = nil
+    var subtitleMode: String? = nil
+    var rememberAudioSelections: Bool? = nil
+    var rememberSubtitleSelections: Bool? = nil
 }
 
 typealias Json = [String: Any]
