@@ -25,7 +25,8 @@
         "\"libunibreak_6_1\"": "\"libunibreak_8_0_1\"",
         "\"VER-2-14-3\"": "\"VER-2-15-0\"",
         "\"v1.0.16\"": "\"v1.0.18\"",
-        "\"14.2.0\"": "\"15.2.0\""
+        "\"14.2.0\"": "\"15.2.0\"",
+        "\"-Dbrotli=disabled\",": "\"-Dbrotli=disabled\",\n            \"-Dhvf=disabled\",   // Apple's HVF fonts: not used before either, and they need another system library"
       },
       "makes": {
         "libunibreak": "8.0.1",
@@ -40,13 +41,14 @@
       "commit": "dbf805927cc98558952e4f6e892300236f61be47",
       "set": {
         "    try BuildOpenSSL(options: options).buildALL()\n": "",
-        "\"0.17.4\"": "\"local\""
+        "\"0.17.4\"": "\"local\"",
+        "return \"1.4.1\"": "return \"1.5.0\""
       },
       "needs": {
         "libfreetype": "libfreetype-local"
       },
       "makes": {
-        "libbluray": "1.4.1"
+        "libbluray": "1.5.0"
       }
     },
     "lcms2": {
