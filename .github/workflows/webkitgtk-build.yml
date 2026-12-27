@@ -1,9 +1,9 @@
 name: WebKitGTK build
 
-# The web view JellyReco for Linux draws its pages with, at the newest stable release: Ubuntu 24.04, which the
-# AppImage is built on (so it runs on distributions from 2024 on), has an older one. Built with Ubuntu's own
-# options, for the same folders, and kept on the webkitgtk-binaries branch, which jellyreco/tools/prepare_deps_linux.sh
-# installs over Ubuntu's. A run that hits GitHub's 6 hours keeps what's compiled: start it again.
+# The web view JellyReco for Linux draws its pages with, at the newest stable release, on the newest GTK, GLib and the
+# rest (base/linux_base.lock, the same file as jellyreco/tools/linux_base.lock). Kept on the webkitgtk-binaries branch,
+# where jellyreco/tools/prepare_deps_linux.sh takes it from. A run that hits GitHub's 6 hours keeps what's compiled:
+# start it again.
 on:
   push:
     branches: [webkitgtk-build]
@@ -24,13 +24,17 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift || true
           df -h / | tail -1; nproc; free -g | sed -n 2p
+      - uses: actions/checkout@v6
+        with: { path: repo }
       - name: What it needs
         run: |
-          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
           sudo apt-get update -qq
-          sudo apt-get build-dep -y -qq webkit2gtk > /dev/null
-          sudo apt-get install -y -qq clang lld ccache ninja-build zstd > /dev/null
-          clang --version | head -1
+          sudo apt-get install -y -qq clang lld ccache ninja-build zstd gperf unifdef ruby libgbm-dev > /dev/null
+          clang --version | head -1; cmake --version | head -1
+          mkdir -p mm && curl -fsSL --retry 5 https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-1.tar.bz2 -o mm.tar.bz2 && echo "ac4e93e4e20c41525042e7c789efc6a3a615a954dfed52afebe83ddafe4199ad  mm.tar.bz2" | sha256sum -c - && tar xjf mm.tar.bz2 -C mm bin/micromamba
+          sudo mkdir -p /opt/jr && sudo chown "$USER" /opt/jr
+          MICROMAMBA="$PWD/mm/bin/micromamba" python3 repo/base/linux_base.py install /opt/jr | tail -3
+          mkdir gbm && cp /usr/include/gbm.h gbm/
       - name: Source (checked against the release's own checksum)
         run: |
           for f in "webkitgtk-$VERSION.tar.xz" "webkitgtk-$VERSION.tar.xz.sums"; do curl -fsSL --retry 5 -O "https://webkitgtk.org/releases/$f"; done
@@ -45,11 +49,20 @@ jobs:
       - name: Configure
         run: |
           ccache --max-size=6G > /dev/null
+          P=/opt/jr
+          export PKG_CONFIG_LIBDIR=$P/lib/pkgconfig:$P/share/pkgconfig CMAKE_PREFIX_PATH=$P
+          F="-isystem $P/include -Wno-unused-command-line-argument"
+          L="-fuse-ld=lld -L$P/lib -Wl,-rpath,$P/lib -Wl,-rpath-link,$P/lib"
           cmake -S "webkitgtk-$VERSION" -B build -G Ninja -DPORT=GTK -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_FIND_ROOT_PATH=$P -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=BOTH \
+            -DCMAKE_C_FLAGS="$F" -DCMAKE_CXX_FLAGS="$F" -DCMAKE_EXE_LINKER_FLAGS="$L" -DCMAKE_SHARED_LINKER_FLAGS="$L" -DCMAKE_MODULE_LINKER_FLAGS="$L" \
+            -DGBM_LIBRARY=/usr/lib/x86_64-linux-gnu/libgbm.so -DGBM_INCLUDE_DIR="$PWD/gbm" \
+            -DBWRAP_EXECUTABLE=/usr/bin/bwrap -DDBUS_PROXY_EXECUTABLE=/usr/bin/xdg-dbus-proxy \
             -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu -DCMAKE_INSTALL_LIBEXECDIR=lib/x86_64-linux-gnu \
             -DUSE_GTK4=OFF -DENABLE_DOCUMENTATION=OFF -DENABLE_INTROSPECTION=OFF -DENABLE_MINIBROWSER=OFF -DENABLE_WEBDRIVER=OFF \
-            -DUSE_LIBBACKTRACE=OFF -DENABLE_SPEECH_SYNTHESIS=OFF 2>&1 | tee configure.log | tail -70
+            -DUSE_LIBBACKTRACE=OFF -DUSE_SYSTEM_SYSPROF_CAPTURE=NO -DENABLE_SPEECH_SYNTHESIS=OFF -DENABLE_GAMEPAD=OFF 2>&1 | tee configure.log | tail -70
       - name: Build
         id: build
         run: timeout 310m ninja -C build 2>&1 | grep -vE "^\[[0-9]*[1-9]/" | tail -400
@@ -64,14 +77,14 @@ jobs:
           DESTDIR="$PWD/root" ninja -C build install > /dev/null
           find root -type f \( -name "*.so*" -o -name "WebKit*Process" \) -exec strip --strip-unneeded {} +
           cat root/usr/lib/x86_64-linux-gnu/pkgconfig/webkit2gtk-4.1.pc
-          tar -C root -cf - usr | zstd -19 -T0 -o "webkitgtk-$VERSION-ubuntu24.04-x86_64.tar.zst"
-          split -b 45M "webkitgtk-$VERSION-ubuntu24.04-x86_64.tar.zst" part-
-          sha256sum "webkitgtk-$VERSION-ubuntu24.04-x86_64.tar.zst"; ls -la part-*
+          tar -C root -cf - usr | zstd -19 -T0 -o "webkitgtk-$VERSION-x86_64.tar.zst"
+          split -b 45M "webkitgtk-$VERSION-x86_64.tar.zst" part-
+          sha256sum "webkitgtk-$VERSION-x86_64.tar.zst"; ls -la part-*
       - name: Keep it on the webkitgtk-binaries branch
         run: |
-          mkdir store && cp part-* configure.log store/ && cd store
+          mkdir store && cp part-* configure.log repo/base/linux_base.lock store/ && cd store
           sha256sum part-* > parts.sha256
-          sha256sum "../webkitgtk-$VERSION-ubuntu24.04-x86_64.tar.zst" | cut -d' ' -f1 > sha256
+          sha256sum "../webkitgtk-$VERSION-x86_64.tar.zst" | cut -d' ' -f1 > sha256
           echo "$VERSION" > VERSION
           git init -q && git checkout -q -b webkitgtk-binaries && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm "WebKitGTK $VERSION for JellyReco's AppImage (run $GITHUB_RUN_ID)"
