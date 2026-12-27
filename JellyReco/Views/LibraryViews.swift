@@ -700,7 +700,7 @@ struct FavoritesView: View {
 }
 
 /// The server didn't answer: said as it is, not as "nothing here".
-private struct CouldNotLoad: View {
+struct CouldNotLoad: View {
     let title: String
     init(_ title: String) { self.title = title }
     var body: some View {

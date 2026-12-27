@@ -110,9 +110,11 @@ struct HomeView: View {
         }
         var lat: [LatestShelf] = []
         if order.contains(.latestMedia) {
+            // A library that doesn't answer keeps what its shelf shows.
+            let before = Dictionary(latest.map { ($0.id, $0.items) }, uniquingKeysWith: { a, _ in a })
             await withTaskGroup(of: (Int, BaseItem, [BaseItem]).self) { group in
                 for (i, lib) in shelves.enumerated() {
-                    group.addTask { (i, lib, (try? await client.latest(parentId: lib.id, limit: 16)) ?? []) }
+                    group.addTask { (i, lib, (try? await client.latest(parentId: lib.id, limit: 16)) ?? before[lib.id] ?? []) }
                 }
                 var tmp: [(Int, BaseItem, [BaseItem])] = []
                 for await x in group { tmp.append(x) }

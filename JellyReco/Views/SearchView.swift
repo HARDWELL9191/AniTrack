@@ -168,6 +168,7 @@ struct LiveTVView: View {
     @State private var channels: [BaseItem] = []
     @State private var programs: [String: [BaseItem]] = [:]
     @State private var loaded = false
+    @State private var failed = false
 
     var body: some View {
         List {
@@ -197,7 +198,8 @@ struct LiveTVView: View {
             }
         }
         .overlay {
-            if loaded && channels.isEmpty { ContentUnavailableView("No channels", systemImage: "tv") }
+            if failed && channels.isEmpty { CouldNotLoad("Couldn't load the channels") }
+            else if loaded && channels.isEmpty { ContentUnavailableView("No channels", systemImage: "tv") }
             else if !loaded { ProgressView() }
         }
         .navigationTitle("Live TV")
@@ -207,7 +209,12 @@ struct LiveTVView: View {
 
     private func load() async {
         guard let client = model.client else { return }
-        channels = (try? await client.liveChannels()) ?? []
+        do { channels = try await client.liveChannels() } catch {
+            // No answer isn't "no channels"; what's shown stays.
+            if !AppModel.isCancellation(error) { failed = true }
+            return
+        }
+        failed = false
         let list = (try? await client.programs(channelIds: channels.prefix(80).map(\.id), hours: 6)) ?? []
         programs = Dictionary(grouping: list, by: { $0.channelId ?? "" })
         loaded = true
