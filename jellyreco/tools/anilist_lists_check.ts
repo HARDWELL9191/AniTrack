@@ -89,9 +89,10 @@ check(status() === "10:NOT 1:COMPLETED/30+Mine" && s.entry(1)?.status === "COMPL
 await s.markCompleted(m(10), false); await pause(300);
 check(status() === "10:COMPLETED+NOT 1:COMPLETED/30+Mine" && s.notForMeTitles.some((x) => x.id === 10), `Not for me, then Completed: on both (${status()})`);
 await s.removeFromList(10); await pause(300);
-check(status() === "10:NOT 1:COMPLETED/30+Mine" && !s.entry(10), `removed from Completed: only on Not for me (${status()})`);
+check(status() === "1:COMPLETED/30+Mine" && !s.entry(10) && !s.notForMeTitles.length, `removed: off every list, no leftovers (${status()})`);
+s.turnDown(m(10)); await pause(200);
 await s.planToWatch(m(10)); await pause(200);
-check(status() === "10:PLANNING 1:COMPLETED/30+Mine" && !s.notForMeTitles.length, `planned again: it moves to Planning (${status()})`);
+check(status() === "10:PLANNING 1:COMPLETED/30+Mine" && !s.notForMeTitles.length, `planned: it moves to Planning (${status()})`);
 await s.markCompleted(m(10), false); await pause(200);
 check(status() === "10:COMPLETED 1:COMPLETED/30+Mine", `planned, then Completed: it moves to Completed (${status()})`);
 

@@ -721,7 +721,7 @@ export class AniListService {
     this.changed();
     try {
       await this.client.run(Queries.deleteEntry, { id: entry.id });
-      this.stillNotForMe([mediaId]);
+      this.gone([mediaId]);
       this.updateOtherSeasons(entry.media, { kind: "removed", whole: true });
       return true;
     } catch (e) {
@@ -732,13 +732,11 @@ export class AniListService {
     }
   }
 
-  /** Taken off your list, but also Not for me: that stays (AniList deleted the entry both were in). */
-  private stillNotForMe(ids: number[]) {
-    const out = ids.filter((id) => this.dismissed.has(id));
-    if (!out.length) return;
-    for (const id of out) { this.notForMeEntries.delete(id); this.pendingNotForMe.add(id); }
+  /** Taken off your list: off Not for me too, no leftovers (on AniList it was one entry). */
+  private gone(ids: number[]) {
+    if (!ids.some((id) => this.dismissed.has(id))) return;
+    for (const id of ids) { this.dismissed.delete(id); this.notForMeEntries.delete(id); this.pendingNotForMe.delete(id); }
     this.saveNotForMe();
-    void this.syncNotForMe();
   }
 
   /** The score from "How did you like it?" (1–10), for this show and its unscored seasons. */
@@ -793,7 +791,7 @@ export class AniListService {
         const list = [...this.entries];
         for (const [saved, s, status] of written) this.apply(saved, s, status, list);
         this.setEntries(list.filter((e) => !removed.has(e.id)));
-        this.stillNotForMe([...removedEntries].filter(([, e]) => removed.has(e.id)).map(([id]) => id));
+        this.gone([...removedEntries].filter(([, e]) => removed.has(e.id)).map(([id]) => id));
         this.removeKnownFromFeeds();
         this.changed();
       }
