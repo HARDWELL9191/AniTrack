@@ -86,7 +86,8 @@
         "\"2.17.0\"": "\"local\"",
         "\"3.3.2\"": "\"local\"",
         "\"2025.5.0\"": "\"local\"",
-        "\"1.4.1\"": "\"1.4.2\""
+        "\"1.4.1\"": "\"1.4.2\"",
+        "    var targets: [PackageTarget] {\n        switch self {": "    var targets: [PackageTarget] {\n        if self != .libplacebo { return [] }   // (not published: no checksum file to fetch)\n        switch self {"
       },
       "needs": {
         "lcms2": "lcms2-local",
