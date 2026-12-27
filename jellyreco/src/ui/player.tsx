@@ -752,7 +752,8 @@ function EpisodesPanel({ st, p, close }: { st: PlayerState; p: PlayerController;
   const play = async (e: Item) => {
     const idx = st.queue.findIndex((q) => q.Id === e.Id);
     close();
-    if (idx >= 0) await p.jumpTo(idx, e.Id !== item.Id); // (the one that's playing starts over)
+    if (e.Id === item.Id) return; // already playing
+    if (idx >= 0) await p.jumpTo(idx);
     else await p.playItem(e, { resume: true });
   };
   return (
@@ -800,7 +801,7 @@ function QueuePanel({ st, p }: { st: PlayerState; p: PlayerController }) {
       </div>
       <div className="episode-drawer">
         {st.queue.map((q, i) => (
-          <button key={`${q.Id}-${i}`} className={`episode ${i === st.index ? "on" : ""}`} onClick={() => void p.jumpTo(i)}>
+          <button key={`${q.Id}-${i}`} className={`episode ${i === st.index ? "on" : ""}`} onClick={() => { if (i !== st.index) void p.jumpTo(i); }}>
             <div className="episode-thumb"><Cover url={cardImage(model.api!, q, "landscape", 200)} width={140} height={79} radius={8} /></div>
             <div className="episode-text"><small>{i + 1}</small><strong>{q.Name}</strong><p>{q.SeriesName ?? q.AlbumArtist ?? ""}</p></div>
           </button>
