@@ -1,0 +1,62 @@
+name: Subtitle check probe
+on:
+  push:
+    branches: [jf-subs-probe]
+permissions:
+  contents: write
+jobs:
+  samples:
+    # Test files are made on Linux (ffmpeg installs in seconds there; Homebrew builds it from source on new macOS).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate test files
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg mkvtoolnix > /dev/null
+          ffmpeg -hide_banner -version | head -1
+          tools/formattest/make_samples.sh samples 2>&1 | tee samples.log
+          cp samples.log samples/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: format-samples
+          path: samples/
+          if-no-files-found: error
+
+  jellyfin-subs:
+    # A real Jellyfin server serves the zlib-compressed PGS track the way the app asks for it.
+    needs: samples
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: format-samples
+          path: samples
+      - name: Start Jellyfin and fetch subtitles like the app
+        run: |
+          mkdir -p media/zlib && cp samples/render/render_pgs_zlib.mkv "media/zlib/Zlib Test (2020).mkv"
+          docker run -d --name jf -p 8096:8096 -v "$PWD/media:/media" jellyfin/jellyfin:latest
+          docker exec jf /jellyfin/jellyfin --version 2>/dev/null || true
+          chmod -R a+rwX media
+          set -o pipefail
+          tools/jellyfintest/fetch_subs.sh "$PWD/media" out 2>&1 | tee out.log || { docker logs jf 2>&1 | tail -60; exit 1; }
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          for f in out/*.pgssub out/*.sup; do
+            [ -s "$f" ] || continue
+            ffprobe -v error -show_entries stream=codec_name -of csv=p=0 -f sup "$f" | sed "s|^|PROBE $f: |" | tee -a out.log
+          done
+          docker logs jf 2>&1 | grep -i -E "subtitle|error|exception" | tail -20 | tee -a out.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: jellyfin-subs
+          path: out/
+      - name: Publish log
+        if: always()
+        run: |
+          mkdir -p /tmp/l && cp out.log /tmp/l/jellyfin.txt && cp out/streams.txt /tmp/l/ 2>/dev/null; cd /tmp/l
+          git init -q && git checkout -q -b ci && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm log
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-jellyfin
+

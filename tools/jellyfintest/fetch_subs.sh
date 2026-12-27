@@ -33,10 +33,12 @@ except Exception: print('')")
 done
 A="Authorization: $H, Token=\"$TOKEN\""
 echo "token ok: ${#TOKEN} chars"
-curl -fs -X POST "$J/Library/VirtualFolders?name=Test&collectionType=movies&paths=/media&refreshLibrary=true" -H "$A" -H "Content-Type: application/json" -d '{"LibraryOptions":{}}'
-UID_=$(curl -fs $J/Users -H "$A" | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['Id'])")
-for i in $(seq 1 90); do
-  ITEMS=$(curl -fs "$J/Items?userId=$UID_&recursive=true&includeItemTypes=Movie&fields=MediaSources,MediaStreams" -H "$A")
+code=$(curl -s -o /tmp/resp -w "%{http_code}" -X POST "$J/Library/VirtualFolders?name=Test&collectionType=movies&paths=/media&refreshLibrary=true" -H "$A" -H "Content-Type: application/json" -d '{"LibraryOptions":{"EnableInternetProviders":false}}')
+echo "library -> $code $(head -c 300 /tmp/resp)"
+ITEMS='{"Items":[]}'
+for i in $(seq 1 60); do
+  code=$(curl -s -o /tmp/resp -w "%{http_code}" "$J/Items?recursive=true&includeItemTypes=Movie&fields=MediaSources,MediaStreams" -H "$A")
+  [ "$code" = 200 ] && ITEMS=$(cat /tmp/resp) || echo "items -> $code $(head -c 300 /tmp/resp)"
   # Wait until the scan has read the file's tracks (the item appears before its streams).
   echo "$ITEMS" | python3 -c "import json,sys
 items=json.load(sys.stdin)['Items']
@@ -58,3 +60,7 @@ grep -i "Subtitle" "$out/streams.txt" | while read name id src idx type codec ex
     echo "FETCH $name sub#$idx as .$fmt -> HTTP $code, $size bytes, starts with '$magic'"
   done
 done
+if ! ls "$out"/*.pgssub > /dev/null 2>&1 || [ -z "$(find "$out" -name '*.pgssub' -size +0)" ]; then
+  echo "::error::Jellyfin didn't serve the subtitle: $(head -c 600 "$out/items.json")"
+  exit 1
+fi
