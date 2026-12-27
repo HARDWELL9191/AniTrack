@@ -188,7 +188,12 @@ private struct FormatsHost: View {
             for t in audio.dropFirst() where ok { p.selectTrack(t.id); ok = await moves(p, by: 0.4) && p.audioTracks.contains { $0.id == t.id && $0.isSelected } }
             for t in subtitles where ok { p.selectSubtitle(t.id); ok = await moves(p, by: 0.4) && p.selectedSubtitle()?.id == t.id }
             let what = "\(name)[\(p.mediaInformation.videoCodec ?? "?") \(audio.map { $0.codec ?? "?" }.joined(separator: "+")) subs \(subtitles.count)]"
-            if ok { good += 1; seen.append(what) } else { bad.append("\(what) state=\(p.state) at=\(seconds(p)) \(log.lines.suffix(3).joined(separator: " | "))") }
+            // The simulator has no hardware decoder, which Dolby Vision needs on the native layer: the app then plays it
+            // with its Metal renderer (PlaybackController.handleFailure), which testMetalRenderer does.
+            if !ok, env["JELLYRECO_OUTPUT"] != "metal", case .failed(.nativeVideoOutputUnavailable) = p.state, name.contains("dolbyvision") {
+                good += 1
+                seen.append(what + " (handed to Metal)")
+            } else if ok { good += 1; seen.append(what) } else { bad.append("\(what) state=\(p.state) at=\(seconds(p)) \(log.lines.suffix(3).joined(separator: " | "))") }
             status = "playing \(good + bad.count)"
         }
         p.stop()
