@@ -17,7 +17,8 @@ import Observation
 /// to eight channels. Visible subtitles and mpv-specific input or timing options require
 /// rendering through mpv, which produces H.264 video and stereo AAC audio.
 ///
-/// Packaging requires native HLS support, a local network, `NSLocalNetworkUsageDescription`,
+/// Packaging requires explicit permission through ``allowsUnencryptedLocalStreaming``,
+/// native HLS support, a local network, `NSLocalNetworkUsageDescription`,
 /// and an App Transport Security allowance for local networking. Background playback requires
 /// the host app's audio background mode. HDR-to-SDR conversion uses the GPU and pauses while
 /// iOS is inactive. Copying HDR tracks can continue in the background.
@@ -32,6 +33,40 @@ import Observation
 @Observable
 public final class MPVExternalPlaybackController {
 
+    private struct SeekTarget {
+
+        let time: Duration
+        var toleranceBefore: CMTime = .zero
+        var toleranceAfter: CMTime = .zero
+    }
+
+    private struct SeekRequest: Sendable {
+
+        let id: UUID
+        let generation: UInt64
+        let target: Duration
+        let continuation: CheckedContinuation<MPVSeekResult, any Error>
+        var timeout: Task<Void, Never>?
+    }
+
+    /// The error returned when playback requires permission to serve HLS over local HTTP.
+    public static let localStreamingPermissionRequired = MPVPlayerError.externalPlaybackFailed(
+        "This media requires unencrypted streaming on your local network. Only allow it on a network you trust."
+    )
+
+    /// Allows the next external playback session to serve converted media over unencrypted HTTP.
+    ///
+    /// Off by default. Anyone who can observe the local network traffic could read the media.
+    /// Set this only on a trusted network. Permission expires when the session ends.
+    /// Setting it to false stops an active local stream. Direct playback needs no permission.
+    public var allowsUnencryptedLocalStreaming = false {
+        didSet {
+            if !allowsUnencryptedLocalStreaming, stream != nil {
+                stop()
+            }
+        }
+    }
+
     /// Whether media is being prepared for system playback.
     public private(set) var isPreparing = false
     /// Whether the system player is ready to play, even if no AirPlay destination is selected.
@@ -44,7 +79,8 @@ public final class MPVExternalPlaybackController {
     public private(set) var lastError: MPVPlayerError?
 
     @ObservationIgnored
-    let systemPlayer = AVPlayer()
+    @MPVMainActorResource
+    private(set) var systemPlayer: AVPlayer
     @ObservationIgnored
     private weak var player: MPVPlayer?
     @ObservationIgnored
@@ -53,6 +89,8 @@ public final class MPVExternalPlaybackController {
     private var preparation: Task<Void, Error>?
     @ObservationIgnored
     private var monitoring: Task<Void, Never>?
+    @ObservationIgnored
+    private var videoActivityObservation: NSKeyValueObservation?
     @ObservationIgnored
     private var requestID = UUID()
     @ObservationIgnored
@@ -68,16 +106,18 @@ public final class MPVExternalPlaybackController {
     @ObservationIgnored
     private var securityScopedURL: URL?
     @ObservationIgnored
-    private var isSeeking = false
+    private var requestedPosition: Duration?
     @ObservationIgnored
-    private var seekID = UUID()
+    private var systemSeeks = MPVReceiverSeeks()
+    @ObservationIgnored
+    private var pendingSeek: SeekRequest?
+
     @ObservationIgnored
     private var routePreparation: Task<Void, Never>?
     @ObservationIgnored
-    private var routeRequestID = UUID()
-    @ObservationIgnored
     private var airPlayRouteSelected = false
     @ObservationIgnored
+    @MPVMainActorResource
     private var routeObserver: NSObjectProtocol?
 
     /// Whether the resolved preparation plan encodes tracks on this device.
@@ -90,19 +130,63 @@ public final class MPVExternalPlaybackController {
         isPreparing || isPrepared
     }
 
-    init(player: MPVPlayer) {
+    // An album cover can be the selected video track in a music session.
+    var isAudioOnly: Bool {
+        guard let tracks = player?.mediaInformation.tracks else { return false }
+
+        return tracks.contains { $0.type == .audio && $0.isSelected }
+            && !tracks.contains { $0.type == .video && $0.isSelected && !$0.isStillImage }
+    }
+
+    private var currentSourcePosition: Duration? {
+        let seconds = systemPlayer.currentTime().seconds - timelineOrigin + (stream?.startTime.seconds ?? 0)
+        return Duration(mpvSeconds: seconds)?.clampPositiveOrZero
+    }
+
+    init(player: MPVPlayer, systemPlayer: AVPlayer) {
         self.player = player
+        _systemPlayer = MPVMainActorResource(wrappedValue: systemPlayer)
         systemPlayer.allowsExternalPlayback = true
         systemPlayer.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
     }
 
-    isolated deinit {
-        if let routeObserver {
-            NotificationCenter.default.removeObserver(routeObserver)
-        }
-
+    nonisolated deinit {
         routePreparation?.cancel()
-        invalidate(restore: false)
+        preparation?.cancel()
+        monitoring?.cancel()
+        pendingSeek?.timeout?.cancel()
+        pendingSeek?.continuation.resume(throwing: CancellationError())
+        performMainActorCleanup { [_routeObserver, _systemPlayer, stream, securityScopedURL] in
+            if let observer = _routeObserver.wrappedValue {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            _systemPlayer.wrappedValue.pause()
+            _systemPlayer.wrappedValue.replaceCurrentItem(with: nil)
+            _routeObserver.release()
+            _systemPlayer.release()
+            if let stream {
+                Task { await stream.stop() }
+            }
+            securityScopedURL?.stopAccessingSecurityScopedResource()
+        }
+    }
+
+    // A direct item lets AVKit choose the streams again. Package the original
+    // when that could restore a disabled track or change the audio language.
+    static func requiresTrackPackaging(_ tracks: [MPVMediaTrack], options: MPVMediaPackagingOptions) -> Bool {
+        var hasAudio = false
+        for track in tracks where !track.isExternal {
+            if track.type == .video, !track.isStillImage, options.videoIndex == -2 {
+                return true
+            }
+            if track.type == .audio {
+                if options.audioIndex == -2 || hasAudio {
+                    return true
+                }
+                hasAudio = true
+            }
+        }
+        return false
     }
 
     /// Clears the most recent media preparation or external playback error.
@@ -121,9 +205,9 @@ public final class MPVExternalPlaybackController {
     public func makePreparationPlan(using url: URL? = nil) async throws -> MPVExternalPlaybackPlan {
         try Task.checkCancellation()
 
-        let player = try loadedPlayer()
+        let (player, source) = try loadedMedia(using: url)
         let generation = player.mediaGeneration
-        guard let source = url ?? player.mediaInformation.sourceURL else { throw CancellationError() }
+        try validateSource(source)
 
         let position = player.state == .ended || player.state == .stopped ? .zero : player.position
         let options = await player.externalPlaybackOptions()
@@ -178,13 +262,24 @@ public final class MPVExternalPlaybackController {
     /// For authenticated media, provide a URL the receiver can access directly.
     /// Cancellation or failure restores local playback. The user selects the playback destination.
     public func start(using url: URL? = nil) async throws {
-        let player = try loadedPlayer()
+        try Task.checkCancellation()
+        let (player, source) = try loadedMedia(using: url)
 
         if isPrepared, url == overrideURL {
             return
         }
 
+        // A session-local reader cannot be handed off. Reject it before taking control of mpv.
+        do {
+            try validateSource(source)
+        } catch {
+            lastError = error
+            throw error
+        }
+
+        let allowLocalStreaming = allowsUnencryptedLocalStreaming
         invalidate(restore: true)
+        allowsUnencryptedLocalStreaming = allowLocalStreaming
         overrideURL = url
         sourceDuration = player.duration
         sourceIsSeekable = player.isSeekable
@@ -194,7 +289,8 @@ public final class MPVExternalPlaybackController {
 
         let id = requestID
         let position = player.state == .ended || player.state == .stopped ? .zero : player.position
-        let task = Task { try await self.prepare(at: position, request: id) }
+        requestedPosition = position
+        let task = Task { try await self.prepare(at: .init(time: position), request: id) }
         preparation = task
 
         do {
@@ -210,7 +306,7 @@ public final class MPVExternalPlaybackController {
         } catch {
             guard requestID == id else { throw CancellationError() }
 
-            let description = (error as? MPVHTTPMediaServer.ServerError)?.message ?? error.localizedDescription
+            let description = (error as? MPVHTTPMediaServer.ServerError)?.message ?? MPVDiagnosticPrivacy.redact(error.localizedDescription)
             let failure = (error as? MPVPlayerError) ?? .externalPlaybackFailed(description)
 
             if !(error is CancellationError) {
@@ -229,11 +325,8 @@ public final class MPVExternalPlaybackController {
 
     /// Returns playback to mpv at the current position, preserving whether playback is paused.
     public func stop() {
-        routeRequestID = UUID()
-        routePreparation?.cancel()
-        routePreparation = nil
         refresh()
-        invalidate(restore: true)
+        returnToLocalPlayback()
     }
 
     #if os(iOS)
@@ -257,14 +350,11 @@ public final class MPVExternalPlaybackController {
 
     func prepareForRouteSelection() {
         observeAirPlayRoutes()
-        guard player?.configuration.audio.audioSession == .automatic else { return }
 
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
-            try session.setActive(true)
+            try configureAudioSession()
         } catch {
-            lastError = .externalPlaybackFailed(error.localizedDescription)
+            lastError = .externalPlaybackFailed(MPVDiagnosticPrivacy.redact(error.localizedDescription))
         }
     }
     #endif
@@ -278,69 +368,83 @@ public final class MPVExternalPlaybackController {
 
         guard isSelected else {
             if changed {
-                stop()
+                // Once the destination is gone, AVPlayer's clock can already
+                // describe the local item's origin rather than the receiver.
+                returnToLocalPlayback()
             }
 
             return
         }
-        guard changed || retry, !controlsPlayback, routePreparation == nil,
-              let source = player?.mediaInformation.sourceURL, player?.mediaInformation.tracks.isEmpty == false else { return }
-
-        let id = UUID()
-        routeRequestID = id
+        guard changed || retry,
+              !controlsPlayback,
+              routePreparation == nil,
+              let player, player.mediaInformation.sourceURL != nil,
+              !player.mediaInformation.tracks.isEmpty
+        else {
+            return
+        }
 
         routePreparation = Task { [weak self] in
-            guard let self else { return }
+            guard !Task.isCancelled, let self else { return }
 
-            defer {
-                if self.routeRequestID == id {
-                    self.routePreparation = nil
-                }
-            }
-
-            guard !Task.isCancelled, self.routeRequestID == id,
-                  self.player?.mediaInformation.sourceURL == source else { return }
-
-            do { try await self.start() } catch {
+            // Once started, the regular preparation task owns cancellation.
+            self.routePreparation = nil
+            do {
+                try await self.start()
+            } catch {
                 // start() already records the error and restores local playback.
             }
         }
     }
 
-    func invalidate(restore: Bool) {
-        let wasControlling = controlsPlayback
+    func invalidate(restore: Bool, preservingSeek: Bool = false) {
+        let handbackPosition = restore && controlsPlayback ? player?.position : nil
+        let handbackPaused = desiredPaused
 
+        if !preservingSeek {
+            finishSeek(throwing: CancellationError())
+        }
+
+        routePreparation?.cancel()
+        routePreparation = nil
         requestID = UUID()
-        seekID = UUID()
+        systemSeeks = MPVReceiverSeeks()
         preparation?.cancel()
         preparation = nil
         monitoring?.cancel()
         monitoring = nil
+        videoActivityObservation?.invalidate()
+        videoActivityObservation = nil
+        isPreparing = false
+        isPrepared = false
+        isActive = false
         systemPlayer.pause()
         systemPlayer.replaceCurrentItem(with: nil)
 
         if let stream {
-            Task { await stream.stop() }
+            Task {
+                await stream.stop()
+            }
         }
 
         stream = nil
+        if !preservingSeek {
+            allowsUnencryptedLocalStreaming = false
+        }
         securityScopedURL?.stopAccessingSecurityScopedResource()
         securityScopedURL = nil
-        isPreparing = false
-        isPrepared = false
-        isActive = false
         preparationPlan = nil
-        isSeeking = false
+        requestedPosition = nil
 
-        if wasControlling, restore {
-            player?.resumeAfterExternalPlayback(paused: desiredPaused)
+        if let handbackPosition {
+            player?.resumeAfterExternalPlayback(at: handbackPosition, paused: handbackPaused)
         }
     }
 
     func setPlaying(_ playing: Bool) {
         desiredPaused = !playing
 
-        if let player, isPreparing {
+        if let player, requestedPosition != nil {
             player.updateExternalPlayback(
                 position: player.position,
                 duration: sourceDuration,
@@ -350,7 +454,7 @@ public final class MPVExternalPlaybackController {
             )
         }
 
-        guard isPrepared, !isSeeking else { return }
+        guard isPrepared, requestedPosition == nil else { return }
 
         if playing {
             systemPlayer.playImmediately(atRate: Float(player?.playbackRate ?? 1))
@@ -367,70 +471,257 @@ public final class MPVExternalPlaybackController {
         systemPlayer.volume = Float(player.volume / 100)
         systemPlayer.isMuted = player.isMuted
 
-        if isPrepared, !desiredPaused, !isSeeking {
+        if isPrepared, !desiredPaused, requestedPosition == nil {
             systemPlayer.rate = Float(player.playbackRate)
         }
     }
 
-    func seek(to position: Duration) {
-        guard let player, sourceIsSeekable else { return }
+    func seekAndWait(_ position: MPVSeekPosition, precision: MPVSeekPrecision, timeout: Duration) async throws -> MPVSeekResult {
+        try Task.checkCancellation()
+        guard let player, controlsPlayback, sourceIsSeekable else {
+            throw MPVPlayerError.seekUnavailable
+        }
+        guard timeout > .zero else {
+            throw MPVPlayerError.seekTimedOut
+        }
 
-        let target = sourceDuration > .zero ? clamped(position, to: .zero ... sourceDuration) : position.clampPositiveOrZero
-        let seconds = target.seconds - (stream?.startTime.seconds ?? 0) + timelineOrigin
+        finishSeek(throwing: CancellationError())
+        let id = UUID()
+        let generation = player.mediaGeneration
+        let target = resolve(position, precision: precision, player: player)
+        let result = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pendingSeek = SeekRequest(id: id, generation: generation, target: target.time, continuation: continuation)
+                pendingSeek?.timeout = Task { [weak self] in
+                    do {
+                        try await Task.sleep(for: timeout)
+                    } catch {
+                        return
+                    }
+                    guard self?.pendingSeek?.id == id else {
+                        return
+                    }
 
-        let inWindow = systemPlayer.currentItem?.seekableTimeRanges.contains {
-            CMTimeRangeContainsTime($0.timeRangeValue, time: CMTime(seconds: seconds, preferredTimescale: 600))
-        } ?? false
+                    self?.finishSeek(throwing: MPVPlayerError.seekTimedOut)
+                    self?.releaseUnconfirmedSystemSeek()
+                }
+                seek(to: target, player: player)
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                guard self?.pendingSeek?.id == id else {
+                    return
+                }
 
-        if isPreparing || (stream != nil && !inWindow) {
+                self?.finishSeek(throwing: CancellationError())
+                self?.releaseUnconfirmedSystemSeek()
+            }
+        }
+        try Task.checkCancellation()
+        guard player.mediaGeneration == generation else {
+            throw CancellationError()
+        }
+
+        return result
+    }
+
+    func seek(_ position: MPVSeekPosition, precision: MPVSeekPrecision = .exact) {
+        finishSeek(throwing: CancellationError())
+        guard let player, controlsPlayback, sourceIsSeekable else { return }
+
+        seek(to: resolve(position, precision: precision, player: player), player: player)
+    }
+
+    func updateExternalVideoActivity(isActive active: Bool) {
+        guard isPrepared, isActive != active else { return }
+
+        isActive = active
+        if !active {
+            returnToLocalPlayback()
+        }
+    }
+
+    private func returnToLocalPlayback() {
+        guard controlsPlayback || routePreparation != nil else { return }
+
+        invalidate(restore: true)
+    }
+
+    private func resolve(_ position: MPVSeekPosition, precision: MPVSeekPrecision, player: MPVPlayer) -> SeekTarget {
+        let time: Duration = switch position {
+        case let .absolute(timestamp):
+            timestamp
+        case let .relative(offset):
+            (requestedPosition ?? currentSourcePosition ?? player.position) + offset
+        }
+        let target = sourceDuration > .zero ? clamped(time, to: .zero ... sourceDuration) : time.clampPositiveOrZero
+        guard precision == .keyframes else { return .init(time: target) }
+
+        switch position {
+        case let .relative(offset) where offset > .zero:
+            return .init(time: target, toleranceAfter: .positiveInfinity)
+        case let .relative(offset) where offset < .zero:
+            return .init(time: target, toleranceBefore: .positiveInfinity)
+        case .relative:
+            return .init(time: target)
+        case .absolute:
+            return .init(time: target, toleranceBefore: .positiveInfinity, toleranceAfter: .positiveInfinity)
+        }
+    }
+
+    private func isInCurrentWindow(_ seconds: Double) -> Bool {
+        let time = CMTime(seconds: seconds, preferredTimescale: MPVReceiverSeeks.timescale)
+        return systemPlayer.currentItem?.seekableTimeRanges.contains {
+            CMTimeRangeContainsTime($0.timeRangeValue, time: time)
+        } == true
+    }
+
+    private func seek(to target: SeekTarget, player: MPVPlayer) {
+        let seconds = target.time.seconds - (stream?.startTime.seconds ?? 0) + timelineOrigin
+        if isPreparing || (stream != nil && !isInCurrentWindow(seconds)) {
             restart(at: target)
             return
         }
 
-        isSeeking = true
+        guard let item = systemPlayer.currentItem else {
+            finishSeek(throwing: MPVPlayerError.seekUnavailable)
+            return
+        }
 
-        let id = UUID()
-        seekID = id
+        // A pause requested during an outstanding seek can still be waiting for that seek to finish.
+        let pausedReceiver = desiredPaused && systemPlayer.isExternalPlaybackActive && systemPlayer.timeControlStatus == .paused
+        let seek = MPVReceiverSeeks.Request(
+            itemID: ObjectIdentifier(item),
+            target: seconds,
+            pausedOrigin: pausedReceiver ? systemPlayer.currentTime().seconds : nil,
+            toleranceBefore: target.toleranceBefore,
+            toleranceAfter: target.toleranceAfter
+        )
+        systemSeeks.submit(seek)
+        requestedPosition = target.time
 
         player.updateExternalPlayback(
-            position: target,
+            position: target.time,
             duration: sourceDuration,
             seekable: sourceIsSeekable,
             paused: desiredPaused,
             state: .seeking
         )
 
-        systemPlayer
-            .seek(
-                to: CMTime(seconds: seconds, preferredTimescale: 600),
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            ) { [weak self] finished in
-                Task { @MainActor in
-                    guard let self, self.seekID == id, self.isPrepared else { return }
-
-                    self.isSeeking = false
-
-                    if !finished {
-                        self.lastError = .externalPlaybackFailed("The system player could not complete the seek.")
-                    }
-
-                    self.setPlaying(!self.desiredPaused)
-                }
+        submit(seek) { [weak self, id = seek.id] finished in
+            Task { @MainActor in
+                self?.completeSystemSeek(id, finished: finished)
             }
+        }
     }
 
-    private func restart(at position: Duration) {
+    private func submit(_ seek: MPVReceiverSeeks.Request, completion: @escaping @Sendable (Bool) -> Void) {
+        systemPlayer.seek(
+            to: CMTime(seconds: seek.target, preferredTimescale: MPVReceiverSeeks.timescale),
+            toleranceBefore: seek.toleranceBefore,
+            toleranceAfter: seek.toleranceAfter,
+            completionHandler: completion
+        )
+    }
+
+    private func pausedReceiverTime(for item: AVPlayerItem) -> Double? {
+        guard systemPlayer.isExternalPlaybackActive, systemPlayer.timeControlStatus == .paused,
+              item.status == .readyToPlay, item.error == nil else { return nil }
+
+        let clock = systemPlayer.currentTime()
+        let inRange = item.seekableTimeRanges.contains {
+            CMTimeRangeContainsTime($0.timeRangeValue, time: clock) || CMTimeCompare($0.timeRangeValue.end, clock) == 0
+        }
+        return inRange ? clock.seconds : nil
+    }
+
+    private func observeSystemSeek() {
+        guard requestedPosition != nil, let observation = systemSeeks.current, isPrepared, let item = systemPlayer.currentItem,
+              observation.itemID == ObjectIdentifier(item) else { return }
+
+        let time = pausedReceiverTime(for: item)
+        if systemSeeks.observesLanding(at: time) {
+            completeSystemSeek(observation.id, finished: true)
+        } else if pendingSeek == nil, observation.started.duration(to: .now) >= .seconds(8) {
+            releaseUnconfirmedSystemSeek()
+        }
+    }
+
+    private func releaseUnconfirmedSystemSeek() {
+        // Release transport controls, but keep the possible landing ranges until the
+        // receiver acknowledges the seek. A late clock change can overlap the next seek.
+        guard systemSeeks.current != nil else { return }
+
+        requestedPosition = nil
+        setPlaying(!desiredPaused)
+    }
+
+    private func completeSystemSeek(_ id: UUID, finished: Bool) {
+        guard isPrepared, systemSeeks.complete(id, finished: finished), requestedPosition != nil else { return }
+
+        requestedPosition = nil
+        if !finished {
+            lastError = .externalPlaybackFailed("The system player could not complete the seek.")
+        }
+        setPlaying(!desiredPaused)
+        finishSeek(throwing: finished ? nil : lastError)
+    }
+
+    #if os(iOS) || os(tvOS)
+    private func configureAudioSession() throws {
+        guard player?.configuration.audio.audioSession == .automatic else { return }
+
+        let session = AVAudioSession.sharedInstance()
+        // The selected speaker belongs to the active route-sharing policy. Changing
+        // policies here can move a movie's audio back to the iPhone during handoff.
+        // AirPlay Video can also have a system-owned independent route.
+        if session.category == .playback,
+           session.routeSharingPolicy == .independent || session.currentRoute.outputs.contains(where: { $0.portType == .airPlay })
+        {
+            try session.setActive(true)
+            return
+        }
+        if isAudioOnly {
+            try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+        } else {
+            #if os(iOS)
+            try session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
+            #else
+            try session.setCategory(.playback, mode: .moviePlayback)
+            #endif
+        }
+        try session.setActive(true)
+    }
+    #endif
+
+    private func finishSeek(throwing error: (any Error)? = nil) {
+        guard let request = pendingSeek else {
+            return
+        }
+
+        pendingSeek = nil
+        request.timeout?.cancel()
+        if let error {
+            request.continuation.resume(throwing: error)
+        } else if let player, player.mediaGeneration == request.generation {
+            request.continuation.resume(returning: .init(generation: request.generation, target: request.target, position: player.position))
+        } else {
+            request.continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    private func restart(at target: SeekTarget) {
         let paused = desiredPaused
 
-        invalidate(restore: false)
+        invalidate(restore: false, preservingSeek: true)
         desiredPaused = paused
+        requestedPosition = target.time
         isPreparing = true
 
         let id = requestID
 
         player?.updateExternalPlayback(
-            position: position,
+            position: target.time,
             duration: sourceDuration,
             seekable: sourceIsSeekable,
             paused: paused,
@@ -438,39 +729,80 @@ public final class MPVExternalPlaybackController {
         )
 
         preparation = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
 
             do {
-                try await self.prepare(at: position, request: id)
+                try await self.prepare(at: target, request: id)
 
                 if self.requestID == id {
                     self.preparation = nil
                 }
             } catch {
-                guard self.requestID == id else { return }
+                guard self.requestID == id else {
+                    return
+                }
 
-                let description = (error as? MPVHTTPMediaServer.ServerError)?.message ?? error.localizedDescription
+                let description = (error as? MPVHTTPMediaServer.ServerError)?.message ?? MPVDiagnosticPrivacy
+                    .redact(error.localizedDescription)
                 self.lastError = (error as? MPVPlayerError) ?? .externalPlaybackFailed(description)
+                self.finishSeek(throwing: self.lastError)
                 self.invalidate(restore: true)
             }
         }
     }
 
-    private func prepare(at position: Duration, request id: UUID) async throws {
-        guard let player, let originalURL = player.mediaInformation.sourceURL else { throw CancellationError() }
+    // Preparation runs before regular receiver monitoring. Race the acknowledgement
+    // against the same stable clock evidence, even when AVPlayer never calls back.
+    private func seekForPreparation(
+        _ seek: MPVReceiverSeeks.Request,
+        on item: AVPlayerItem,
+        until deadline: ContinuousClock.Instant
+    ) async -> Bool {
+        let (results, completion) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        let monitor = Task {
+            defer { completion.finish() }
+            var observation = MPVReceiverSeeks()
+            observation.submit(seek)
+            while ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(200))
+                guard systemPlayer.currentItem === item, item.status != .failed else { return }
 
+                if observation.observesLanding(at: pausedReceiverTime(for: item)) {
+                    completion.yield(true)
+                    return
+                }
+            }
+        }
+        defer {
+            monitor.cancel()
+            completion.finish()
+        }
+
+        submit(seek) { completion.yield($0) }
+        var iterator = results.makeAsyncIterator()
+        guard let finished = await iterator.next() else {
+            // Cancellation or timeout must also retire the underlying AVPlayer seek.
+            item.cancelPendingSeeks()
+            return false
+        }
+
+        return finished
+    }
+
+    private func prepare(at destination: SeekTarget, request id: UUID) async throws {
+        try validate(id)
+        let position = destination.time
+        guard let player, let originalURL = player.mediaInformation.sourceURL else {
+            throw CancellationError()
+        }
+
+        let candidate = overrideURL ?? originalURL
         await player.pauseForExternalPlayback()
         try validate(id)
         #if os(iOS) || os(tvOS)
-        if player.configuration.audio.audioSession == .automatic {
-            let session = AVAudioSession.sharedInstance()
-            #if os(iOS)
-            try session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
-            #else
-            try session.setCategory(.playback, mode: .moviePlayback)
-            #endif
-            try session.setActive(true)
-        }
+        try configureAudioSession()
         #endif
         player.updateExternalPlayback(
             position: position,
@@ -479,8 +811,6 @@ public final class MPVExternalPlaybackController {
             paused: desiredPaused,
             state: .loading
         )
-
-        let candidate = overrideURL ?? originalURL
 
         if candidate.isFileURL, candidate.startAccessingSecurityScopedResource() {
             securityScopedURL = candidate
@@ -506,6 +836,10 @@ public final class MPVExternalPlaybackController {
             item = AVPlayerItem(asset: asset)
             timelineOrigin = 0
         } else {
+            guard allowsUnencryptedLocalStreaming else {
+                throw Self.localStreamingPermissionRequired
+            }
+
             let stream = try MPVHLSStream(startTime: position)
             self.stream = stream
 
@@ -514,7 +848,9 @@ public final class MPVExternalPlaybackController {
                 packaging: options,
                 toneMapHDR: player.mediaInformation.hdr.isHDRContent || player.dolbyVisionStatus.sourceProfile != nil,
                 onPreparation: { [weak self] plan in
-                    guard let self, self.requestID == id else { return }
+                    guard let self, self.requestID == id else {
+                        return
+                    }
 
                     self.preparationPlan = plan
                 }
@@ -534,7 +870,9 @@ public final class MPVExternalPlaybackController {
             try validate(id)
 
             guard ContinuousClock.now < deadline
-            else { throw MPVPlayerError.externalPlaybackFailed("System playback preparation timed out.") }
+            else {
+                throw MPVPlayerError.externalPlaybackFailed("System playback preparation timed out.")
+            }
 
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -542,71 +880,117 @@ public final class MPVExternalPlaybackController {
         try validate(id)
 
         guard item.status == .readyToPlay else {
-            throw MPVPlayerError.externalPlaybackFailed(item.error?.localizedDescription ?? "The system player cannot open this media.")
+            throw MPVPlayerError
+                .externalPlaybackFailed(item.error
+                    .map { MPVDiagnosticPrivacy.redact($0.localizedDescription) } ?? "The system player cannot open this media.")
         }
 
         if stream != nil {
             // The player can become ready before the HLS timeline is available.
             // Wait for its start time because MPEG-TS timestamps may not begin at zero.
-            while item.seekableTimeRanges.isEmpty {
+            while true {
                 try validate(id)
 
                 guard item.status != .failed, ContinuousClock.now < deadline else {
-                    throw MPVPlayerError.externalPlaybackFailed(item.error?.localizedDescription ?? "The HLS timeline is unavailable.")
+                    throw MPVPlayerError
+                        .externalPlaybackFailed(item.error
+                            .map { MPVDiagnosticPrivacy.redact($0.localizedDescription) } ?? "The HLS timeline is unavailable.")
                 }
 
+                if let origin = item.seekableTimeRanges.first?.timeRangeValue.start.seconds, origin.isFinite {
+                    timelineOrigin = origin
+                    break
+                }
                 try await Task.sleep(for: .milliseconds(50))
             }
-
-            timelineOrigin = item.seekableTimeRanges[0].timeRangeValue.start.seconds
         }
 
         let target = stream.map { timelineOrigin + max(0, position.seconds - $0.startTime.seconds) } ?? position.seconds
 
         if target > 0 || stream != nil {
-            let timeout = Task {
-                do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                item.cancelPendingSeeks()
-            }
-            defer { timeout.cancel() }
+            let seekDeadline = ContinuousClock.now + .seconds(15)
+            var finished = false
+            repeat {
+                try validate(id)
+                // A new HLS window already starts at the requested time. Seek exactly within it.
+                let seek = MPVReceiverSeeks.Request(
+                    itemID: ObjectIdentifier(item),
+                    target: target,
+                    pausedOrigin: systemPlayer.timeControlStatus == .paused ? systemPlayer.currentTime().seconds : nil,
+                    toleranceBefore: stream == nil ? destination.toleranceBefore : .zero,
+                    toleranceAfter: stream == nil ? destination.toleranceAfter : .zero
+                )
+                let completed = await seekForPreparation(seek, on: item, until: seekDeadline)
+                try validate(id)
+                guard completed else { break }
 
-            let finished = await withTaskCancellationHandler {
-                await systemPlayer.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            } onCancel: {
-                item.cancelPendingSeeks()
-            }
+                // A newly opened HLS item can acknowledge its first seek at the live edge.
+                if stream == nil || abs(systemPlayer.currentTime().seconds - target) < 0.1 {
+                    finished = true
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            } while ContinuousClock.now < seekDeadline
 
-            try validate(id)
-            guard finished else { throw MPVPlayerError.externalPlaybackFailed("The system player could not reach the requested position.") }
+            guard finished else {
+                let clock = systemPlayer.currentTime().seconds
+                let range = item.seekableTimeRanges.first?.timeRangeValue
+                throw MPVPlayerError.externalPlaybackFailed(
+                    "The system player reached \(clock)s while seeking to \(target)s (seekable \(range?.start.seconds ?? .nan)s to \(range?.end.seconds ?? .nan)s)."
+                )
+            }
         }
 
         try validate(id)
         isPreparing = false
         isPrepared = true
+        requestedPosition = nil
+        // A receiver may connect and leave between periodic time samples, even
+        // while a paused seek is awaiting completion. Observe only this item.
+        videoActivityObservation = systemPlayer.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, change in
+            guard let active = change.newValue else { return }
+
+            Task { @MainActor [weak self] in
+                guard let self, self.requestID == id else { return }
+
+                if active || !self.systemPlayer.isExternalPlaybackActive {
+                    self.updateExternalVideoActivity(isActive: active)
+                }
+            }
+        }
         setPlaying(!desiredPaused)
+        finishSeek()
 
         monitoring = Task { [weak self] in
             while !Task.isCancelled {
+                self?.observeSystemSeek()
                 self?.refresh()
 
-                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                do {
+                    try await Task.sleep(for: .milliseconds(200))
+                } catch {
+                    return
+                }
             }
         }
     }
 
     private func refresh() {
-        guard isPrepared, !isSeeking, let player, let item = systemPlayer.currentItem else { return }
+        // Detect a receiver disconnect before reading the reset clock or rate.
+        updateExternalVideoActivity(isActive: systemPlayer.isExternalPlaybackActive)
+        guard isPrepared, let player, let item = systemPlayer.currentItem else { return }
 
         if item.status == .failed || stream?.failure != nil {
-            lastError = .externalPlaybackFailed(stream?.failure ?? item.error?.localizedDescription ?? "External playback failed.")
+            lastError = .externalPlaybackFailed(stream?.failure ?? item.error
+                .map { MPVDiagnosticPrivacy.redact($0.localizedDescription) } ?? "External playback failed.")
+            finishSeek(throwing: lastError)
             invalidate(restore: true)
             return
         }
 
-        isActive = systemPlayer.isExternalPlaybackActive
+        guard requestedPosition == nil else { return }
 
-        let rawPosition = systemPlayer.currentTime().seconds - timelineOrigin + (stream?.startTime.seconds ?? 0)
-        let position = Duration(mpvSeconds: max(rawPosition, 0)) ?? player.position
+        let position = currentSourcePosition ?? player.position
         stream?.updatePlaybackPosition(position)
 
         if stream == nil, let value = Duration(mpvSeconds: item.duration.seconds), value > .zero {
@@ -647,12 +1031,18 @@ public final class MPVExternalPlaybackController {
         guard requestID == id else { throw CancellationError() }
     }
 
-    private func loadedPlayer() throws -> MPVPlayer {
-        guard let player, player.mediaInformation.sourceURL != nil, !player.mediaInformation.tracks.isEmpty else {
+    private func loadedMedia(using url: URL?) throws -> (MPVPlayer, URL) {
+        guard let player, let originalURL = player.mediaInformation.sourceURL, !player.mediaInformation.tracks.isEmpty else {
             throw MPVPlayerError.externalPlaybackFailed("Wait for media to load before preparing external playback.")
         }
 
-        return player
+        return (player, url ?? originalURL)
+    }
+
+    private func validateSource(_ url: URL) throws(MPVPlayerError) {
+        if url.scheme == MPVMediaSource.streamScheme {
+            throw MPVPlayerError.externalPlaybackFailed("Provide an AirPlay-compatible URL for media supplied by a reader.")
+        }
     }
 
     private func validateEmbeddedTracks(_ options: MPVMediaPackagingOptions) throws {
@@ -663,11 +1053,16 @@ public final class MPVExternalPlaybackController {
     }
 
     private func canPlayDirectly(_ asset: AVURLAsset, options: MPVMediaPackagingOptions, isAlternate: Bool) async throws -> Bool {
-        if !isAlternate,
-           options.requiresRenderer || options.mpv.keys.contains(where: { MPVMediaPackagingOptions.sourceOptionNames.contains($0) })
-        {
-            try Task.checkCancellation()
-            return false
+        let tracks = player?.mediaInformation.tracks ?? []
+        let hasVideo = tracks.contains { $0.type == .video && !$0.isStillImage }
+        if !isAlternate {
+            if Self.requiresTrackPackaging(tracks, options: options) {
+                return false
+            }
+            if options.requiresRenderer || options.mpv.keys.contains(where: { MPVMediaPackagingOptions.sourceOptionNames.contains($0) }) {
+                try Task.checkCancellation()
+                return false
+            }
         }
 
         let timeout = Task {
@@ -676,15 +1071,29 @@ public final class MPVExternalPlaybackController {
         }
         defer { timeout.cancel() }
 
-        let compatibility = try? await withTaskCancellationHandler {
-            try await asset.load(.isPlayable, .isCompatibleWithAirPlayVideo)
+        let compatible = try? await withTaskCancellationHandler {
+            // The device decodes music routed to a speaker. Only video delivery
+            // to a receiver requires an AirPlay Video compatible asset.
+            if !isAlternate, !hasVideo, isAudioOnly {
+                return try await asset.load(.isPlayable)
+            }
+            let (playable, airPlayVideo) = try await asset.load(.isPlayable, .isCompatibleWithAirPlayVideo)
+            guard playable else { return false }
+
+            if airPlayVideo {
+                return true
+            }
+            guard isAlternate, isAudioOnly else { return false }
+
+            let tracks = try await asset.load(.tracks)
+            return tracks.contains { $0.mediaType == .audio } && !tracks.contains { $0.mediaType == .video }
         } onCancel: {
             asset.cancelLoading()
         }
 
         try Task.checkCancellation()
 
-        let direct = compatibility?.0 == true && compatibility?.1 == true
+        let direct = compatible == true
 
         if isAlternate, !direct {
             throw MPVPlayerError.externalPlaybackFailed("The alternate URL must provide media compatible with AirPlay.")

@@ -6,6 +6,8 @@ public enum MPVSessionCommand: Sendable {
     /// Replaces the source. Omitted options use the session defaults.
     /// Audio-only media starts without a surface. Enabled video waits for one.
     case load(URL, playAutomatically: Bool? = nil, startTime: Duration? = nil)
+    /// Replaces the current item with a reopenable media source.
+    case loadSource(MPVMediaSource, playAutomatically: Bool? = nil, startTime: Duration? = nil)
     /// Starts or resumes playback, including replay after stop.
     case play
     /// Pauses without discarding the user's source.
@@ -38,6 +40,8 @@ public enum MPVSessionCommand: Sendable {
     case disableTrack(MPVTrackType)
     /// Enables or disables text subtitle interception and delivery.
     case setTextSubtitleInterceptionEnabled(Bool)
+    /// Replaces the ordered GPU shader chain during playback. Pass an empty array to clear it.
+    case setVideoShaders([MPVRenderingQuality.ShaderSource])
     /// Enables or disables detailed diagnostics sampling.
     case setDiagnosticsEnabled(Bool)
     /// Sets a caller-owned native property.
@@ -68,11 +72,29 @@ public extension MPVSession {
         queue.sync { latestSnapshot }
     }
 
+    /// Waits until the presentation sink has applied all previously enqueued updates.
+    package func synchronizeUpdates() async {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                if case .observersOnly = updateDelivery {
+                    continuation.resume()
+                } else {
+                    // The session queue submits emissions and this barrier in FIFO order,
+                    // including updates already accepted when the session closed.
+                    DispatchQueue.main.async { continuation.resume() }
+                }
+            }
+        }
+    }
+
     package func closeImmediately() {
         guard !isClosed else { return }
 
         isClosed = true
         latestSnapshot.requestedVideoFeatures = nil
+        // Teardown can publish a pause or subtitle clear before the state
+        // transition. A closed snapshot must already describe stopped playback.
+        latestSnapshot.apply(.state(.stopped))
         eventDrainSource.cancel()
         destroyHandle(preservePlayback: false)
 
@@ -87,7 +109,24 @@ public extension MPVSession {
         }
 
         observers.removeAll()
-        updateContinuation.finish()
+        if case .presentation = updateDelivery {
+            updateDelivery = .finished
+        }
+    }
+
+    package func clearLastError() {
+        queue.async { [weak self] in
+            guard let self, !self.isClosed, self.latestSnapshot.state.error == nil else { return }
+
+            self.latestSnapshot.error = nil
+            self.notifyObservers(.snapshot(self.latestSnapshot))
+        }
+    }
+
+    // Controllers need the initial value synchronously and each later change in
+    // order. Subscribe on the same queue turn to avoid a gap or a second replay.
+    package func observeSnapshots() -> (initial: MPVSessionSnapshot, stream: AsyncStream<MPVSessionSnapshot>) {
+        observe(StreamObserver.snapshots)
     }
 
     /// Submits a command and returns its operation identifier and load generation.
@@ -97,20 +136,28 @@ public extension MPVSession {
     ///
     /// - Throws: ``MPVPlayerError/clientUnavailable`` if the session is closed.
     @discardableResult
-    func send(_ command: MPVSessionCommand) throws -> MPVSessionOperation {
-        try queue.sync {
-            guard !isClosed else { throw MPVPlayerError.clientUnavailable }
-
-            let id = nextOperationID
-
-            nextOperationID &+= 1
-
-            var generation = currentGeneration
-
+    func send(_ command: MPVSessionCommand, sourceArgument: String? = nil) throws -> MPVSessionOperation {
+        try submit { generation in
             switch command {
             case let .load(url, playAutomatically, startTime):
                 generation &+= 1
-                load(url, playAutomatically: playAutomatically, startTime: startTime, generation: generation)
+                load(
+                    url,
+                    playAutomatically: playAutomatically,
+                    startTime: startTime,
+                    generation: generation,
+                    sourceArgument: sourceArgument
+                )
+
+            case let .loadSource(source, playAutomatically, startTime):
+                generation &+= 1
+                load(
+                    source,
+                    playAutomatically: playAutomatically,
+                    startTime: startTime,
+                    generation: generation,
+                    sourceArgument: sourceArgument
+                )
 
             case .play: play()
 
@@ -122,9 +169,9 @@ public extension MPVSession {
                 generation &+= 1
                 stop(generation: generation)
 
-            case let .seek(time): seek(to: time)
+            case let .seek(time): seek(.absolute(time), precision: .exact)
 
-            case let .seekByOffset(time): seek(by: time)
+            case let .seekByOffset(time): seek(.relative(time), precision: .exact)
 
             case .stepForward: frameStep(backward: false)
 
@@ -146,27 +193,32 @@ public extension MPVSession {
 
             case let .setTextSubtitleInterceptionEnabled(value): setTextSubtitleInterceptionEnabled(value)
 
+            case let .setVideoShaders(sources): setVideoShaders(sources)
+
             case let .setDiagnosticsEnabled(value): setDiagnosticsEnabled(value)
 
             case let .setProperty(name, value): performPropertySet(name, value: value)
 
             case let .executeCommand(name, arguments):
-                performCommand(name, arguments: arguments)
+                performCommand(name, arguments: arguments) { session in
+                    generation &+= 1
+                    session.stop(generation: generation)
+                }
 
             case let .loadExternalTrack(url, type, select, role):
                 loadExternalTrack(url, type: type, select: select, subtitleRole: role ?? .primary)
 
             case .clearLastError:
-                queue.async { [weak self] in
-                    guard let self, self.latestSnapshot.state.error == nil else { return }
-
-                    self.latestSnapshot.error = nil
-                    self.record(.state(self.latestSnapshot.state))
-                }
+                clearLastError()
             }
-
-            return MPVSessionOperation(id: id, generation: generation)
         }
+    }
+
+    /// Submits an absolute or relative seek with the requested precision.
+    /// Returns its operation identifier and generation, or throws if the session is closed.
+    @discardableResult
+    func sendSeek(_ position: MPVSeekPosition, precision: MPVSeekPrecision) throws -> MPVSessionOperation {
+        try submit { _ in seek(position, precision: precision) }
     }
 
     /// Accumulates renderer requests for the current source without changing its output.
@@ -176,7 +228,7 @@ public extension MPVSession {
             guard !isClosed else { return latestSnapshot.videoFeatureCapabilities.requestResult(for: features) }
 
             latestSnapshot.requestedVideoFeatures = (latestSnapshot.requestedVideoFeatures ?? []).union(features)
-            record(.state(latestSnapshot.state))
+            notifyObservers(.snapshot(latestSnapshot))
 
             return latestSnapshot.videoFeatureCapabilities.requestResult(for: latestSnapshot.requestedVideoFeatures ?? features)
         }
@@ -188,29 +240,54 @@ public extension MPVSession {
     /// Canceling iteration removes the observer. Closing the session finishes every stream.
     /// A stream created after closing yields the final state and then finishes.
     func makeEventStream() -> AsyncStream<MPVSessionEvent> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream<MPVSessionEvent>.makeStream()
-
-        continuation.onTermination = { [weak self] _ in
-            self?.queue.async { [weak self] in self?.observers.removeValue(forKey: id) }
-        }
-
-        queue.sync {
-            continuation.yield(.snapshot(latestSnapshot))
-
-            if isClosed {
-                continuation.finish()
-            } else {
-                observers[id] = continuation
-            }
-        }
-
-        return stream
+        observe(StreamObserver.events).stream
     }
 
     /// Permanently closes the session after detaching native notification sources.
     /// Repeated calls are harmless, and further commands are rejected.
     func close() {
         shutdownSynchronously()
+    }
+
+    private func observe<Element: Sendable>(
+        _ makeObserver: (AsyncStream<Element>.Continuation) -> StreamObserver
+    ) -> (initial: MPVSessionSnapshot, stream: AsyncStream<Element>) {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<Element>.makeStream()
+
+        continuation.onTermination = { [weak self] _ in
+            self?.queue.async { [weak self] in self?.observers.removeValue(forKey: id) }
+        }
+
+        let observer = makeObserver(continuation)
+        let initial = queue.sync {
+            if case let .events(events) = observer {
+                events.yield(.snapshot(latestSnapshot))
+            }
+
+            if isClosed {
+                continuation.finish()
+            } else {
+                observers[id] = observer
+            }
+            return latestSnapshot
+        }
+
+        return (initial, stream)
+    }
+
+    private func submit(_ accept: (inout UInt64) -> Void) throws -> MPVSessionOperation {
+        try queue.sync {
+            guard !isClosed else { throw MPVPlayerError.clientUnavailable }
+
+            let id = nextOperationID
+            nextOperationID &+= 1
+            // A concurrent submit may already be queued ahead of the load or
+            // stop enqueued below. Reserve its generation before leaving the queue.
+            var generation = max(submittedGeneration, currentGeneration)
+            accept(&generation)
+            submittedGeneration = generation
+            return MPVSessionOperation(id: id, generation: generation)
+        }
     }
 }

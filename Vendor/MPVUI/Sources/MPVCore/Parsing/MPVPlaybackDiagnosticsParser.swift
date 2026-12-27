@@ -1,3 +1,5 @@
+import CMPV
+
 package enum MPVPlaybackDiagnosticsParser {
 
     package enum VideoToolboxSessionResult {
@@ -15,23 +17,13 @@ package enum MPVPlaybackDiagnosticsParser {
         value.flatMap { $0 >= 0 ? $0 : nil }
     }
 
-    package static func renderPasses(_ node: MPVNodeValue?) -> [MPVPlaybackDiagnostics.RenderPass]? {
-        node?.arrayValue?.compactMap { value in
-            guard let pass = value.mapValue, let name = pass["desc"]?.stringValue else { return nil }
-
-            return .init(
-                name: name,
-                lastNanoseconds: nonnegative(pass["last"]?.integerValue),
-                averageNanoseconds: nonnegative(pass["avg"]?.integerValue),
-                peakNanoseconds: nonnegative(pass["peak"]?.integerValue)
-            )
-        }
-    }
-
     package static func nativeStatistics(_ node: MPVNodeValue?) -> MPVPlaybackDiagnostics.NativeOutputStatistics? {
         guard let map = node?.mapValue else { return nil }
 
         return .init(
+            enqueuedSamples: nonnegative(map["enqueue-count"]?.integerValue),
+            inlineOverlaySamples: nonnegative(map["inline-osd-count"]?.integerValue),
+            hdr10PlusDelivery: map["hdr10plus-state"]?.integerValue.flatMap(MPVPlaybackDiagnostics.HDR10PlusDelivery.init(rawValue:)),
             pixelBufferCopies: nonnegative(map["pixel-buffer-copies"]?.integerValue),
             sampleBuildCount: nonnegative(map["sample-build-count"]?.integerValue),
             lastSampleBuildNanoseconds: nonnegative(map["last-sample-build-ns"]?.integerValue),
@@ -96,5 +88,24 @@ package enum MPVPlaybackDiagnosticsParser {
         }
 
         return result
+    }
+
+    static func renderPasses(_ node: mpv_node)
+    -> (fresh: [MPVPlaybackDiagnostics.RenderPass]?, redraw: [MPVPlaybackDiagnostics.RenderPass]?) {
+        // Each pass also carries a history of samples. Keep only the aggregate timings.
+        func read(_ passes: mpv_node?) -> [MPVPlaybackDiagnostics.RenderPass]? {
+            passes?.borrowedArray?.compactMap { pass in
+                guard let name = pass.field("desc")?.borrowedString else { return nil }
+
+                return .init(
+                    name: String(cString: name),
+                    lastNanoseconds: nonnegative(pass.field("last")?.scalar.integerValue),
+                    averageNanoseconds: nonnegative(pass.field("avg")?.scalar.integerValue),
+                    peakNanoseconds: nonnegative(pass.field("peak")?.scalar.integerValue)
+                )
+            }
+        }
+
+        return (read(node.field("fresh")), read(node.field("redraw")))
     }
 }

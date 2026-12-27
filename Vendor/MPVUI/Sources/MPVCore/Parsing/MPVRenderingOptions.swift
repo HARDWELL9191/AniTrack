@@ -6,8 +6,48 @@ package enum MPVRenderingOptions {
 
         var preset: MPVRenderingQuality.Preset
         var options: [String: String]
-        var unsupportedFeatures: [String]
-        var shaderPaths: [String] = []
+        fileprivate var otherUnsupportedFeatures: [String]
+        var shaderChain = ShaderChain()
+
+        var unsupportedFeatures: [String] {
+            shaderChain.issues + otherUnsupportedFeatures
+        }
+
+        var shaderPaths: [String] {
+            shaderChain.paths
+        }
+    }
+
+    struct ShaderChain {
+
+        private(set) var paths: [String] = []
+        private(set) var issues: [String] = []
+
+        init(_ sources: [MPVRenderingQuality.ShaderSource] = []) {
+            for (index, source) in sources.enumerated() {
+                switch source {
+                case let .file(url):
+                    var directory: ObjCBool = false
+                    if url.isFileURL, !url.path.contains("\0"),
+                       FileManager.default.fileExists(atPath: url.path, isDirectory: &directory), !directory.boolValue,
+                       FileManager.default.isReadableFile(atPath: url.path)
+                    {
+                        paths.append(url.path)
+                    } else {
+                        issues.append("Unreadable local shader: \(url.lastPathComponent)")
+                    }
+
+                case let .glsl(text):
+                    // libmpv copies each node string and the renderer reads the source
+                    // asynchronously from its copy of the active shader list.
+                    if text.utf8.contains(0) {
+                        issues.append("GLSL shader \(index + 1) contains a null byte.")
+                    } else {
+                        paths.append("memory://" + text)
+                    }
+                }
+            }
+        }
     }
 
     package static let reserved: Set<String> = [
@@ -39,10 +79,10 @@ package enum MPVRenderingOptions {
         var options = ["hwdec": decoding == .automatic && backend == .metal ? "videotoolbox,auto-safe" : decoding.rawValue]
 
         if backend == .metal, decoding != .disabled {
-            // Retain decode parallelism without four FFmpeg frame-thread
-            // contexts and their extra VideoToolbox surfaces. Hosts can
-            // override this through additionalOptions for heavier workloads.
-            options["hwdec-threads"] = "2"
+            // VideoToolbox schedules hardware decoding. Avoid an extra FFmpeg
+            // frame-thread context and its retained surfaces. Hosts can still
+            // override this through additionalOptions.
+            options["hwdec-threads"] = "1"
         }
 
         return options
@@ -59,7 +99,7 @@ package enum MPVRenderingOptions {
             return Resolution(
                 preset: preset,
                 options: [:],
-                unsupportedFeatures: [
+                otherUnsupportedFeatures: [
                     """
                     Native output uses platform scaling and color conversion; gpu-next presets, dithering, shaders and LUTs are \
                     unavailable.
@@ -112,22 +152,12 @@ package enum MPVRenderingOptions {
         ]
 
         switch quality.dithering ?? .automatic {
-        case .automatic: options["dither"] = backend == .gpu && preset == .battery ? "no" : "fruit"
+        case .automatic: options["dither"] = preset == .battery ? "no" : "fruit"
         case .disabled: options["dither"] = "no"
         case let value: options["dither"] = value.rawValue
         }
 
         var unsupported: [String] = []
-
-        let shaders = quality.shaders.filter { url in
-            let valid = url.isFileURL && FileManager.default.isReadableFile(atPath: url.path)
-
-            if !valid {
-                unsupported.append("Unreadable local shader: \(url.lastPathComponent)")
-            }
-
-            return valid
-        }
 
         if let lut = quality.lut {
             if lut.url.isFileURL, FileManager.default.isReadableFile(atPath: lut.url.path) {
@@ -138,13 +168,18 @@ package enum MPVRenderingOptions {
             }
         }
 
-        return Resolution(preset: preset, options: options, unsupportedFeatures: unsupported, shaderPaths: shaders.map(\.path))
+        return Resolution(
+            preset: preset,
+            options: options,
+            otherUnsupportedFeatures: unsupported,
+            shaderChain: ShaderChain(quality.shaderSources)
+        )
     }
 
     package static func deinterlaceOptions(_ policy: MPVDeinterlacePolicy) -> [String: String] {
         guard policy.mode != .disabled else { return ["deinterlace": "no"] }
 
-        if policy.algorithm == .automatic, !policy.analyzesFieldOrder {
+        if policy.algorithm == .automatic, !policy.analyzesFieldOrder, policy.outputCadence == .field {
             return [
                 "deinterlace": policy.mode == .automatic ? "auto" : "yes",
                 "deinterlace-field-parity": policy.fieldOrder.rawValue,
@@ -155,7 +190,7 @@ package enum MPVRenderingOptions {
         let deint = policy.mode == .automatic ? "interlaced" : "all"
 
         let graph = (policy.analyzesFieldOrder ? "idet," : "")
-            + "\(algorithm)=mode=send_field:parity=\(policy.fieldOrder.rawValue):deint=\(deint)"
+            + "\(algorithm)=mode=\(policy.outputCadence.rawValue):parity=\(policy.fieldOrder.rawValue):deint=\(deint)"
 
         // mpv's lavfi wrapper negotiates software input through its autoconverter.
         return ["deinterlace": "no", "vf": "lavfi=[\(graph)]"]
@@ -177,7 +212,7 @@ package enum MPVRenderingOptions {
             return result
         }
 
-        if policy.algorithm == .automatic, !policy.analyzesFieldOrder {
+        if policy.algorithm == .automatic, !policy.analyzesFieldOrder, policy.outputCadence == .field {
             result.isActive = automaticFilterIsActive
 
             if automaticFilterIsActive == false {

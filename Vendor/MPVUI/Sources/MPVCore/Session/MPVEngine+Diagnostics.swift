@@ -5,6 +5,8 @@ import Foundation
 // Collects lifecycle and playback diagnostics and processes native output logs.
 package extension MPVSession {
 
+    static let audioStartupObservationID = UInt64.max - 2
+
     static func nativeOutputRejectionReason(_ log: MPVLogMessage) -> String? {
         let reason = MPVNativeDiagnosticParser.payload(
             log,
@@ -39,15 +41,13 @@ package extension MPVSession {
         }
     }
 
-    func recordAcceptedCommand(_ arguments: [String], status: Int32) {
+    func recordAcceptedCommand(_ command: MPVOptionOwnership.Command, status: Int32) {
         dispatchPrecondition(condition: .onQueue(queue))
-        guard status >= 0, let name = arguments.first else { return }
+        guard status >= 0 else { return }
 
-        let (command, _) = MPVOptionOwnership.commandComponents(name, arguments: Array(arguments.dropFirst()))
+        recordPersistentCommandMutation(command)
 
-        recordPersistentCommandMutation(arguments)
-
-        switch command {
+        switch command.name {
         case "loadfile":
             lifecycleDiagnostics.loadCommands &+= 1
         case "seek":
@@ -62,18 +62,44 @@ package extension MPVSession {
     }
 
     func handleLogMessage(_ event: mpv_event) {
-        guard let data = event.data else { return }
+        guard let data = event.data else {
+            return
+        }
 
         let message = data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
+        // Check borrowed bytes before allocating Swift strings. Even the two
+        // diagnostic sources emit ordinary messages without a capability marker.
+        let diagnosticSource = message.prefix.map {
+            strcmp($0, "ffmpeg/video") == 0 || (videoOutput == .sampleBuffer && strcmp($0, "vo/avfoundation") == 0)
+        } ?? false
+        let carriesNativeDiagnostics = diagnosticSource && message.text.map { strstr($0, "MPVUI_") != nil } == true
+        guard configuration.logLevel != .none || carriesNativeDiagnostics else {
+            return
+        }
+
+        let level = message.level.flatMap {
+            MPVSessionConfiguration.LogLevel(rawValue: String(cString: $0))
+        } ?? .info
+        let shouldPublish = level.diagnosticPriority > 0 && level.diagnosticPriority <= configuration.logLevel.diagnosticPriority
+        guard shouldPublish || carriesNativeDiagnostics else {
+            return
+        }
 
         // Copy before retiring a rejected native handle invalidates event data.
         let log = MPVLogMessage(
             prefix: message.prefix.map { String(cString: $0) } ?? "mpv",
-            level: message.level.flatMap {
-                MPVSessionConfiguration.LogLevel(rawValue: String(cString: $0))
-            } ?? .info,
+            level: level,
             message: message.text.map { String(cString: $0) } ?? ""
         )
+
+        // Ignored native logs can interleave related reconfiguration events.
+        // Only a log that reaches a consumer needs an ordering boundary.
+        flushPropertySnapshots()
+
+        guard carriesNativeDiagnostics else {
+            publish(.log(log))
+            return
+        }
 
         if isRequestedPlaylistEntryActive, let hardware = MPVPlaybackDiagnosticsParser.videoToolboxSession(log) {
             updateVideoToolboxSession(hardware, hardwareDecoder: getString("hwdec-current"))
@@ -86,7 +112,8 @@ package extension MPVSession {
             refreshMediaInformation()
         }
 
-        if videoOutput == .sampleBuffer, !didRejectNativeOutput,
+        if videoOutput == .sampleBuffer,
+           !didRejectNativeOutput,
            let reason = Self.nativeOutputRejectionReason(log),
            Self.nativeDiagnosticMatchesCurrentEntry(requested: requestedPlaylistEntryID, active: activePlaylistEntryID),
            sourceURL != nil
@@ -102,24 +129,63 @@ package extension MPVSession {
             publishFatalError(.nativeVideoOutputUnavailable(reason))
         }
 
-        let orderedLevels: [MPVSessionConfiguration.LogLevel] = [.none, .fatal, .error, .warning, .info, .status, .verbose, .debug, .trace]
-        let threshold = orderedLevels.firstIndex(of: configuration.logLevel) ?? 0
-        let severity = orderedLevels.firstIndex(of: log.level) ?? 0
-
-        if threshold > 0, severity > 0, severity <= threshold {
+        if shouldPublish {
             publish(.log(log))
         }
     }
 
+    // Observe only until the first advance. Querying PTS on every position
+    // change would add a synchronous libmpv round trip throughout playback.
+    func observeAudioStartup() {
+        guard let handle, let nativeLoadStart, !isPaused, audioStartupLoadTime == nil,
+              playbackDiagnostics.audio.output != nil, playbackDiagnostics.firstAudioClockAdvanceSeconds == nil
+        else { return }
+
+        if mpv_observe_property(handle, Self.audioStartupObservationID, "audio-pts", MPV_FORMAT_DOUBLE) >= 0 {
+            audioStartupLoadTime = nativeLoadStart
+        }
+    }
+
+    func cancelAudioStartupObservation() {
+        guard audioStartupLoadTime != nil else { return }
+
+        audioStartupLoadTime = nil
+        initialAudioPTS = nil
+        if let handle {
+            mpv_unobserve_property(handle, Self.audioStartupObservationID)
+        }
+    }
+
+    func observeAudioClock(_ pts: Double?) {
+        guard let audioStartupLoadTime, let handle, isRequestedPlaylistEntryActive,
+              isFileLoaded, !isSeeking, !isPaused, let pts, pts.isFinite
+        else { return }
+        guard let initialAudioPTS else {
+            self.initialAudioPTS = pts
+            return
+        }
+        guard pts > initialAudioPTS else { return }
+
+        let now = mpv_get_time_ns(handle)
+        cancelAudioStartupObservation()
+        guard now >= audioStartupLoadTime else { return }
+
+        playbackDiagnostics.firstAudioClockAdvanceSeconds = Double(now - audioStartupLoadTime) / 1_000_000_000
+        publish(.diagnostics(playbackDiagnostics))
+    }
+
     func setDiagnosticsEnabled(_ enabled: Bool) {
         queue.async { [weak self] in
-            guard let self, self.isDiagnosticsEnabled != enabled else { return }
+            guard let self, !self.isClosed, self.isDiagnosticsEnabled != enabled else { return }
 
             self.isDiagnosticsEnabled = enabled
             self.publish(.diagnostics(self.playbackDiagnostics))
 
             if enabled {
                 self.refreshPlaybackDiagnostics()
+            } else {
+                self.cancelAudioStartupObservation()
+                self.nativeLoadStart = nil
             }
 
             self.startDiagnosticsTimer()
@@ -135,7 +201,9 @@ package extension MPVSession {
         guard diagnosticsTimer == nil else { return }
 
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: .milliseconds(500), leeway: .milliseconds(100))
+        // Opt-in and playback restart already refresh synchronously. Avoid
+        // immediately repeating the same native queries on timer creation.
+        timer.schedule(deadline: .now() + .milliseconds(500), repeating: .milliseconds(500), leeway: .milliseconds(100))
 
         timer.setEventHandler { [weak self] in
             guard let self, self.isRequestedPlaylistEntryActive, self.isFileLoaded else { return }
@@ -153,6 +221,7 @@ package extension MPVSession {
         lifecycleDiagnostics.engineActivity.diagnosticsSnapshots &+= 1
 
         var result = playbackDiagnostics
+        result.stalls = stallTracker.snapshot()
 
         result.audio = MPVAudioStatusParser.parse(
             output: getString("current-ao"),
@@ -174,12 +243,19 @@ package extension MPVSession {
         result.nominalDisplayFramesPerSecond = MPVPlaybackDiagnosticsParser.finite(getDouble("display-fps"))
         result.estimatedDisplayFramesPerSecond = MPVPlaybackDiagnosticsParser.finite(getDouble("estimated-display-fps"))
 
-        let passes = (videoOutput == .metal || videoOutput == .gpu) ? getNode("vo-passes")?.mapValue : nil
-        result.freshRenderPasses = MPVPlaybackDiagnosticsParser.renderPasses(passes?["fresh"])
-        result.redrawRenderPasses = MPVPlaybackDiagnosticsParser.renderPasses(passes?["redraw"])
+        let passes = (videoOutput == .metal || videoOutput == .gpu)
+            ? withNode("vo-passes", MPVPlaybackDiagnosticsParser.renderPasses) : nil
+        result.freshRenderPasses = passes?.fresh
+        result.redrawRenderPasses = passes?.redraw
 
-        result.nativeOutputStatistics = videoOutput == .sampleBuffer
-            ? MPVPlaybackDiagnosticsParser.nativeStatistics(getNode("avfoundation-video-statistics")) : nil
+        let statistics = videoOutput == .sampleBuffer ? getNode("avfoundation-video-statistics") : nil
+        result.nativeOutputStatistics = MPVPlaybackDiagnosticsParser.nativeStatistics(statistics)
+        if result.firstVideoEnqueueSeconds == nil, let nativeLoadStart,
+           let enqueued = statistics?.mapValue?["first-enqueue-ns"]?.integerValue,
+           enqueued >= nativeLoadStart, isRequestedPlaylistEntryActive, isFileLoaded, hasPlaybackStarted
+        {
+            result.firstVideoEnqueueSeconds = Double(enqueued - nativeLoadStart) / 1_000_000_000
+        }
 
         let hardwareDecoder = getString("hwdec-current")
         result.decoder = decoderDiagnostics(hardwareDecoder: hardwareDecoder)
@@ -193,10 +269,14 @@ package extension MPVSession {
 
         // Filter-output cadence is a decoded cadence estimate only if the filter
         // chain has no configured processing capable of changing timestamps.
-        let filters = getNode("vf")?.arrayValue
-
-        result.estimatedDecodedFramesPerSecond = configuration.deinterlace.mode == .disabled && filters?.isEmpty == true
-            ? result.estimatedFilterFramesPerSecond : nil
+        if let cadence = result.estimatedFilterFramesPerSecond,
+           configuration.deinterlace.mode == .disabled,
+           getNode("vf")?.arrayValue?.isEmpty == true
+        {
+            result.estimatedDecodedFramesPerSecond = cadence
+        } else {
+            result.estimatedDecodedFramesPerSecond = nil
+        }
 
         if renderingOptionsDirty, let resolution = renderingResolution {
             var effective: [String: String] = [:]
@@ -208,11 +288,14 @@ package extension MPVSession {
             }
 
             if !resolution.shaderPaths.isEmpty {
-                effective["glsl-shaders"] = getString("glsl-shaders")
+                effective["glsl-shaders"] = getNode("glsl-shaders")?.arrayValue?
+                    .compactMap(\.stringValue)
+                    .map { $0.hasPrefix("memory://") ? "inline GLSL" : $0 }
+                    .joined(separator: ":")
             }
 
             result.renderingQuality = MPVRenderingQualityStatus(
-                requested: configuration.renderingQuality,
+                requested: requestedRenderingQuality,
                 resolvedPreset: resolution.preset,
                 backend: videoOutput,
                 effectiveOptions: effective,
@@ -247,14 +330,22 @@ package extension MPVSession {
     }
 
     func decoderDiagnostics(hardwareDecoder: String?) -> MPVPlaybackDiagnostics.Decoder {
-        MPVPlaybackDiagnosticsParser.decoder(
-            codec: getString("video-format"),
+        let codec = getString("video-format")
+
+        // Headless audio has no decoder pixel format or renderer interop.
+        // Keep querying while either the decoder or output is transitioning.
+        guard codec != nil || hardwareDecoder != nil || renderTarget != nil || latestSnapshot.nativeVideoOutput != nil else {
+            return .init()
+        }
+
+        return MPVPlaybackDiagnosticsParser.decoder(
+            codec: codec,
             hardwareDecoder: hardwareDecoder,
             interop: getString("hwdec-interop"),
             pixelFormat: getString("video-dec-params/pixelformat"),
             requested: configuration.hardwareDecoding,
             sessionUsesHardware: videoToolboxSessionUsesHardware,
-            codecSupportsHardware: platform.codecSupportsHardware(getString("video-format"))
+            codecSupportsHardware: platform.codecSupportsHardware(codec)
         )
     }
 
@@ -309,5 +400,22 @@ package extension MPVSession {
     private func diagnosticFallbackReasons(_ result: MPVPlaybackDiagnostics) -> [String] {
         [result.decoder.fallbackReason, result.deinterlace.reason, liveConfigurationFailure, androidNativeFallbackReason]
             .compactMap(\.self)
+    }
+}
+
+private extension MPVSessionConfiguration.LogLevel {
+
+    var diagnosticPriority: Int {
+        switch self {
+        case .none: 0
+        case .fatal: 1
+        case .error: 2
+        case .warning: 3
+        case .info: 4
+        case .status: 5
+        case .verbose: 6
+        case .debug: 7
+        case .trace: 8
+        }
     }
 }

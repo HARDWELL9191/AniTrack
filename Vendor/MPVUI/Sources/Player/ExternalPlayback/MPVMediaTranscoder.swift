@@ -39,7 +39,8 @@ final class MPVMediaTranscoder: @unchecked Sendable {
     private let continuation: AsyncStream<Update>.Continuation
 
     init() {
-        (updates, continuation) = AsyncStream.makeStream()
+        // Throttling only needs the latest position. Failure and completion are always the last update.
+        (updates, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
         events = DispatchSource.makeUserDataAddSource(queue: queue)
         events.setEventHandler { [weak self] in self?.drainEvents() }
         events.activate()
@@ -59,6 +60,7 @@ final class MPVMediaTranscoder: @unchecked Sendable {
 
     static func options(for request: Request) -> [String: String] {
         var options = request.options
+        options["tls-verify"] = request.options["tls-verify"] ?? "yes"
         let scale = "w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
 
         let filter = request.toneMapHDR
@@ -147,11 +149,7 @@ final class MPVMediaTranscoder: @unchecked Sendable {
                 mpv_observe_property(client, 1, "time-pos", MPV_FORMAT_DOUBLE)
 
                 let arguments = ["loadfile", MPVSession.mpvPath(for: request.source), "replace"]
-                let strings = arguments.map { strdup($0) }
-                defer { strings.forEach { free($0) } }
-
-                var pointers: [UnsafePointer<CChar>?] = strings.map { $0.map { UnsafePointer($0) } } + [nil]
-                let status = mpv_command(client, &pointers)
+                let status = MPVSession.withCommandArguments(arguments) { mpv_command(client, $0) }
                 guard status >= 0 else { throw ConversionError(message: "Open conversion source: \(Self.message(status))") }
             } catch {
                 fail((error as? ConversionError)?.message ?? error.localizedDescription)
@@ -225,7 +223,7 @@ final class MPVMediaTranscoder: @unchecked Sendable {
     }
 
     private func fail(_ message: String) {
-        continuation.yield(.failed(message))
+        continuation.yield(.failed(MPVDiagnosticPrivacy.redact(message)))
         finish()
     }
 

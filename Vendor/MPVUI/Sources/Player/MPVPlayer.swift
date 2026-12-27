@@ -35,6 +35,10 @@ public final class MPVPlayer {
     /// Whether playback is intended to remain paused, including while seeking or buffering.
     public private(set) var isPaused = true
 
+    /// Whether the source completed its initial playback restart, including audio-only and paused playback.
+    /// Remains true during seeks and buffering. Loading, stop, EOF, and fatal failure clear it.
+    public private(set) var isPlaybackReady = false
+
     /// Current chapter index, or `nil` when no chapter is active.
     public private(set) var currentChapterIndex: Int?
 
@@ -45,10 +49,19 @@ public final class MPVPlayer {
     public private(set) var bufferStatus: MPVBufferStatus = .empty
 
     /// Metadata, tracks, codecs, dimensions, and HDR information.
-    public private(set) var mediaInformation: MPVMediaInformation = .empty
+    public private(set) var mediaInformation: MPVMediaInformation = .empty {
+        didSet {
+            if !tracksByType.isEmpty, oldValue.tracks != mediaInformation.tracks {
+                tracksByType.removeAll(keepingCapacity: true)
+            }
+        }
+    }
 
     /// Decoder and rendering counters reported by the active engine.
     public private(set) var playbackDiagnostics = MPVPlaybackDiagnostics()
+
+    /// The ordered GLSL hooks selected for local Metal playback, including hooks queued before a video opens.
+    public private(set) var videoShaders: [MPVRenderingQuality.ShaderSource]
 
     /// Configured color target and its evidence, separate from screen luminance.
     public private(set) var renderColorStatus: MPVRenderColorStatus = .unknown
@@ -77,6 +90,8 @@ public final class MPVPlayer {
     /// Whether plain text subtitles are intercepted for app presentation.
     public private(set) var isTextSubtitleInterceptionEnabled = false
     private var hasPlaybackFrame = false
+    @ObservationIgnored
+    private var tracksByType: [MPVTrackType: [MPVMediaTrack]] = [:]
 
     @ObservationIgnored
     private var storedExternalPlayback: MPVExternalPlaybackController?
@@ -85,11 +100,7 @@ public final class MPVPlayer {
     private var storedPictureInPicture: MPVPictureInPictureController?
     @ObservationIgnored
     private var storedSampleBufferDisplayLayer: AVSampleBufferDisplayLayer?
-    // JellyReco: the layer above the video that the native output draws subtitles on.
-    @ObservationIgnored
-    private var storedSubtitleDisplayLayer: AVSampleBufferDisplayLayer?
-    @ObservationIgnored
-    private var subtitleLayerSent: (address: Int64, width: Int, height: Int, composite: Bool?) = (0, 0, 0, nil)
+    private var storedSampleBufferOSDLayer: AVSampleBufferDisplayLayer?
     @ObservationIgnored
     private var pictureInPictureSurfaceToken: UUID?
     @ObservationIgnored
@@ -100,6 +111,11 @@ public final class MPVPlayer {
     private weak var activePlatformSurface: MPVPlatformVideoPlayer?
     @ObservationIgnored
     private weak var renderingPlatformSurface: MPVPlatformVideoPlayer?
+    private var displaySwitch: MPVDisplayMatchingCoordinator.ModeSwitch = .idle
+    @ObservationIgnored
+    private var autoplayDisplayTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var autoplayDisplayDeadline: ContinuousClock.Instant?
 
     @ObservationIgnored
     private var requestedVideoFeatures: Set<MPVVideoFeature> = []
@@ -108,10 +124,24 @@ public final class MPVPlayer {
     private var engine: MPVSession?
     @ObservationIgnored
     private var activeRenderSurfaceToken: UUID?
-    @ObservationIgnored
     private var playbackGeneration: UInt64 = 0
 
+    private let prefetchCandidates = MPVPrefetchCandidates()
     private let textSubtitleSnapshots = TextSubtitleSnapshotBroadcaster()
+    @ObservationIgnored
+    private let playbackEvents = MPVPlaybackEventBroadcaster()
+
+    /// Whether the platform currently reports a display mode switch.
+    /// This remains true if playback resumes before the platform reports the end.
+    public var isDisplayModeSwitchInProgress: Bool {
+        displaySwitch != .idle
+    }
+
+    /// Identity of the active playback generation. Loading and stopping invalidate older work,
+    /// even when the same URL is loaded again. Values are local to this player instance.
+    public var generation: UInt64 {
+        playbackGeneration
+    }
 
     /// Whether the current item has produced a video frame.
     public var hasVideoFrame: Bool {
@@ -127,14 +157,7 @@ public final class MPVPlayer {
     ///
     /// - Important: Experimental.
     public var externalPlayback: MPVExternalPlaybackController {
-        if let storedExternalPlayback {
-            return storedExternalPlayback
-        }
-
-        let controller = MPVExternalPlaybackController(player: self)
-        storedExternalPlayback = controller
-
-        return controller
+        externalPlayback(using: AVPlayer.init)
     }
 
     /// System picture-in-picture controls for this playback session.
@@ -169,21 +192,21 @@ public final class MPVPlayer {
     ///
     /// - Complexity: O(n), where n is the number of reported tracks.
     public var videoTracks: [MPVMediaTrack] {
-        mediaInformation.tracks.filter { $0.type == .video }
+        tracks(of: .video)
     }
 
     /// All reported audio tracks.
     ///
     /// - Complexity: O(n), where n is the number of reported tracks.
     public var audioTracks: [MPVMediaTrack] {
-        mediaInformation.tracks.filter { $0.type == .audio }
+        tracks(of: .audio)
     }
 
     /// All reported subtitle tracks.
     ///
     /// - Complexity: O(n), where n is the number of reported tracks.
     public var subtitleTracks: [MPVMediaTrack] {
-        mediaInformation.tracks.filter { $0.type == .subtitle }
+        tracks(of: .subtitle)
     }
 
     var isUsingExternalPlayback: Bool {
@@ -193,9 +216,11 @@ public final class MPVPlayer {
     /// Creates an empty player with the supplied configuration.
     public init(configuration: MPVPlayerConfiguration = .init()) {
         self.configuration = configuration
+        videoShaders = configuration.videoOutput == .metal ? configuration.renderingQuality.shaderSources : []
         dolbyVisionStatus = MPVDolbyVisionStatus(requestedPolicy: configuration.dolbyVisionPolicy)
         volume = configuration.volume
         playbackRate = configuration.playbackRate
+        playbackEvents.reset(makePlaybackSnapshot())
 
         engine = MPVSession(configuration: configuration) { [weak self] emission in
             self?.apply(emission)
@@ -211,26 +236,162 @@ public final class MPVPlayer {
         load(url)
     }
 
-    isolated deinit {
-        storedExternalPlayback?.invalidate(restore: false)
-        storedPictureInPicture?.invalidate()
-        textSubtitleSnapshots.terminate()
-        engine?.shutdownSynchronously()
+    nonisolated deinit {
+        autoplayDisplayTask?.cancel()
+        performMainActorCleanup { [storedExternalPlayback, storedPictureInPicture, textSubtitleSnapshots, playbackEvents, engine] in
+            storedExternalPlayback?.invalidate(restore: false)
+            storedPictureInPicture?.invalidate()
+            textSubtitleSnapshots.terminate()
+            playbackEvents.terminate()
+            engine?.shutdownSynchronously()
+        }
+    }
+
+    /// Ordered lifecycle and operation events from this player's existing session.
+    /// Replays a snapshot on subscription. Buffers without dropping events until consumed
+    /// or canceled, and finishes when the player is released. Position ticks, diagnostics,
+    /// subtitles, and logs use their own APIs. Events are enqueued after observable state updates.
+    public func makeEventStream() -> AsyncStream<MPVPlaybackEvent> {
+        // Player settings and cue clears can precede the corresponding engine update.
+        var snapshot = playbackEvents.snapshot
+        snapshot.volume = volume
+        snapshot.isMuted = isMuted
+        snapshot.playbackRate = playbackRate
+        snapshot.isDiagnosticsEnabled = isDiagnosticsEnabled
+        snapshot.interceptsTextSubtitles = isTextSubtitleInterceptionEnabled
+        snapshot.subtitles = textSubtitleSnapshots.latest
+        snapshot.error = lastError
+        snapshot.videoShaders = videoShaders
+        return playbackEvents.subscribe(replaying: snapshot)
+    }
+
+    /// Replays the current timeline, then buffers only the newest update for each subscriber.
+    /// Slow consumers may skip positions. Lifecycle and terminal events remain in ``makeEventStream()``.
+    public func makeTimingStream() -> AsyncStream<MPVPlaybackTiming> {
+        playbackEvents.subscribeToTiming()
+    }
+
+    /// Returns the current PCM level as linear RMS in `0...1`, before volume and mute.
+    /// Enable ``MPVAudioConfiguration/isLevelMeteringEnabled`` when creating the player.
+    /// Returns `nil` when the player has no measurement, including during pause or passthrough.
+    public func audioLevel() async -> Double? {
+        await readAudioMeter { await $0.audioLevel() }
+    }
+
+    /// Returns five linear RMS levels in `0...1` from bass to treble, before volume and mute.
+    /// The bands cross over near 120, 400, 1,400 and 4,500 Hz.
+    /// Requires ``MPVAudioConfiguration/isLevelMeteringEnabled`` and returns `nil` when unavailable.
+    public func audioBandLevels() async -> [Double]? {
+        await readAudioMeter { await $0.audioBandLevels() }
+    }
+
+    /// Starts preparing a finite HTTP resource without disturbing playback. Keep the handle until selection or cancellation.
+    /// Loading the handle or an unambiguous matching URL takes over its validated ranges and active request.
+    /// A nonzero start uses mpv to locate the container metadata and packets within the same byte budget.
+    public nonisolated func startPrefetch(
+        _ url: URL,
+        startTime: Duration? = nil,
+        maximumBytes: Int64 = 4 * 1024 * 1024,
+        playbackCacheBytes: Int64 = 16 * 1024 * 1024,
+        concurrency: MPVHTTPConcurrency = .adaptive()
+    ) -> MPVPrefetchHandle {
+        let candidate = startPrefetch(
+            URLRequest(url: url),
+            startTime: startTime,
+            maximumBytes: maximumBytes,
+            playbackCacheBytes: playbackCacheBytes,
+            concurrency: concurrency
+        )
+        prefetchCandidates.register(candidate)
+        return candidate
+    }
+
+    /// Starts a finite HTTP GET with byte ranges and a strong ETag. Load the handle explicitly for custom requests.
+    /// Cross-origin redirects drop custom headers. The start defaults to the player configuration.
+    /// Each candidate stores up to `maximumBytes` (at least one). Playback adds a rolling cache
+    /// of `playbackCacheBytes` (at least 64 KiB) per reader for the remaining data.
+    public nonisolated func startPrefetch(
+        _ request: URLRequest,
+        startTime: Duration? = nil,
+        maximumBytes: Int64 = 4 * 1024 * 1024,
+        playbackCacheBytes: Int64 = 16 * 1024 * 1024,
+        concurrency: MPVHTTPConcurrency = .adaptive()
+    ) -> MPVPrefetchHandle {
+        MPVPrefetchHandle(
+            request: request,
+            startTime: startTime?.clampPositiveOrZero ?? configuration.startTime,
+            maximumBytes: maximumBytes,
+            playbackCacheBytes: playbackCacheBytes,
+            concurrency: concurrency,
+            options: configuration.additionalOptions
+        )
+    }
+
+    /// Waits for a finite HTTP resource to be prepared. Use `startPrefetch` to load it before preparation finishes.
+    /// Throws `URLError(.dataLengthExceedsMaximum)` if the metadata and seek require more than the byte budget.
+    public nonisolated func prefetch(
+        _ url: URL,
+        startTime: Duration? = nil,
+        maximumBytes: Int64 = 4 * 1024 * 1024,
+        playbackCacheBytes: Int64 = 16 * 1024 * 1024,
+        concurrency: MPVHTTPConcurrency = .adaptive()
+    ) async throws -> MPVMediaSource {
+        try Task.checkCancellation()
+        return try await startPrefetch(
+            url,
+            startTime: startTime,
+            maximumBytes: maximumBytes,
+            playbackCacheBytes: playbackCacheBytes,
+            concurrency: concurrency
+        ).waitForPreparation()
+    }
+
+    /// Waits for a finite, range-capable HTTP GET to finish preparing. Cancelling the task discards unused ranges.
+    public nonisolated func prefetch(
+        _ request: URLRequest,
+        startTime: Duration? = nil,
+        maximumBytes: Int64 = 4 * 1024 * 1024,
+        playbackCacheBytes: Int64 = 16 * 1024 * 1024,
+        concurrency: MPVHTTPConcurrency = .adaptive()
+    ) async throws -> MPVMediaSource {
+        try Task.checkCancellation()
+        return try await startPrefetch(
+            request,
+            startTime: startTime,
+            maximumBytes: maximumBytes,
+            playbackCacheBytes: playbackCacheBytes,
+            concurrency: concurrency
+        ).waitForPreparation()
+    }
+
+    /// Starts playback from the available bytes and continues the active request at playback priority.
+    /// The handle's prepared position applies unless overridden.
+    public func load(_ candidate: MPVPrefetchHandle, playAutomatically: Bool? = nil, startTime: Duration? = nil) {
+        load(candidate.playbackSource(), playAutomatically: playAutomatically, startTime: startTime)
     }
 
     /// Loads new media. Audio-only media plays without a video view.
     ///
-    /// Omitted options use the configuration. Negative start times become zero.
+    /// Reuses a matching URL prefetch from this player when the choice is unambiguous.
+    /// Omitted options use the prepared position or configuration. Negative start times become zero.
     /// Media containing video waits for a view before starting either stream.
+    /// On tvOS, autoplay also waits for the active display to finish matching the video.
     /// Call ``disableTrack(_:)`` with `.video` after loading to play only its audio.
     public func load(
         _ url: URL,
         playAutomatically: Bool? = nil,
         startTime: Duration? = nil
     ) {
-        storedExternalPlayback?.invalidate(restore: false)
+        load(.init(url: url), playAutomatically: playAutomatically, startTime: startTime)
+    }
 
-        let normalizedStartTime = startTime?.clampPositiveOrZero
+    /// Plays a media source. The start time defaults to the prepared position, then the player configuration.
+    public func load(_ source: MPVMediaSource, playAutomatically: Bool? = nil, startTime: Duration? = nil) {
+        storedExternalPlayback?.invalidate(restore: false)
+        cancelAutoplayDisplayPreparation()
+
+        let source = prefetchCandidates.resolve(source, startTime: startTime?.clampPositiveOrZero ?? configuration.startTime)
+        let normalizedStartTime = startTime?.clampPositiveOrZero ?? source.startTime
 
         isPaused = !(playAutomatically ?? configuration.automaticallyPlays)
 
@@ -250,19 +411,46 @@ public final class MPVPlayer {
         currentChapterIndex = nil
         hasPlaybackFrame = false
         bufferStatus = .empty
-        mediaInformation = MPVMediaInformation(sourceURL: url)
+        mediaInformation = MPVMediaInformation(sourceURL: source.url)
         playbackDiagnostics = MPVPlaybackDiagnostics()
         renderColorStatus = .unknown
         dolbyVisionStatus = MPVDolbyVisionStatus(requestedPolicy: configuration.dolbyVisionPolicy)
         requestedVideoFeatures = []
         videoFeatureRequestResult = nil
+        isPlaybackReady = false
+        playbackEvents.reset(makePlaybackSnapshot())
 
+        #if os(tvOS)
+        let waitForDisplayMatching = configuration.displayMatching != .disabled
+        #else
+        let waitForDisplayMatching = false
+        #endif
         engine?.load(
-            url,
+            source,
             playAutomatically: playAutomatically,
             startTime: normalizedStartTime,
-            generation: playbackGeneration
+            generation: playbackGeneration,
+            waitForDisplayMatching: waitForDisplayMatching
         )
+    }
+
+    /// Prepares tvOS display matching for the current item without starting playback.
+    /// Load with `playAutomatically: false` and attach a video view before calling.
+    /// Await the result before calling ``play()``. A paused first frame may be visible,
+    /// so keep any startup cover in place until preparation finishes.
+    ///
+    /// Criteria must remain unchanged and the platform must report no switch for
+    /// 500 milliseconds. The deadline includes metadata discovery. Cancellation,
+    /// timeout, and unsupported routes leave the user's pause intent unchanged.
+    /// Later metadata or display changes can still trigger another mode switch.
+    public func prepareDisplayMatching(
+        timeout: Duration = .seconds(8)
+    ) async -> MPVDisplayMatchingPreparationResult {
+        guard configuration.displayMatching != .disabled else { return .disabled }
+        guard isPaused else { return .requiresPausedPlayback }
+        guard let surface = renderingPlatformSurface else { return .unavailable }
+
+        return await surface.displayMatchingForPreparation().prepare(timeout: timeout)
     }
 
     /// Enables or disables detailed diagnostics sampling.
@@ -305,9 +493,19 @@ public final class MPVPlayer {
     /// Stops the current item and retires its native playback session.
     /// The source and runtime settings remain available for replay with ``play()``.
     public func stop() {
+        cancelAutoplayDisplayPreparation()
         storedExternalPlayback?.invalidate(restore: false)
         storedPictureInPicture?.stop()
         playbackGeneration &+= 1
+
+        isPlaybackReady = false
+        state = .stopped
+        isPaused = true
+        position = .zero
+        currentChapterIndex = nil
+        hasPlaybackFrame = false
+        bufferStatus = .empty
+        playbackEvents.reset(makePlaybackSnapshot())
 
         if isTextSubtitleInterceptionEnabled {
             textSubtitleSnapshots.clear()
@@ -319,27 +517,66 @@ public final class MPVPlayer {
     /// Seeks to an absolute timeline position, clamped to the known media duration.
     /// Negative positions become zero, including when the duration is unknown.
     public func seek(to time: Duration) {
-        let target =
-            duration > .zero
-                ? clamped(time, to: .zero ... duration)
-                : time.clampPositiveOrZero
+        seek(to: time, precision: .exact)
+    }
 
+    /// Seeks to a source timestamp with the requested precision.
+    public func seek(to time: Duration, precision: MPVSeekPrecision) {
+        // Each backend resolves its own timeline, including live cache windows.
         if isUsingExternalPlayback {
-            storedExternalPlayback?.seek(to: target)
+            storedExternalPlayback?.seek(.absolute(time), precision: precision)
             return
         }
 
-        engine?.seek(to: target)
+        engine?.seek(to: time, precision: precision)
     }
 
     /// Seeks by a relative duration.
     public func seek(by offset: Duration) {
+        seek(by: offset, precision: .exact)
+    }
+
+    /// Seeks forward or backward with the requested precision.
+    public func seek(by offset: Duration, precision: MPVSeekPrecision) {
         if isUsingExternalPlayback {
-            seek(to: position + offset)
+            storedExternalPlayback?.seek(.relative(offset), precision: precision)
             return
         }
 
-        engine?.seek(by: offset)
+        engine?.seek(by: offset, precision: precision)
+    }
+
+    /// Seeks and returns the native destination after playback restarts, preserving play/pause intent.
+    /// Requests during loading wait for readiness. Seeking back from EOF reopens the same source.
+    /// A newer seek, stop, source replacement, or task cancellation cancels the wait.
+    /// Canceling does not undo an already accepted seek. The timeout includes waiting for readiness.
+    ///
+    /// - Throws: `MPVPlayerError` on unavailability, failure, or timeout, or `CancellationError`.
+    public func seekAndWait(to time: Duration, timeout: Duration = .seconds(8)) async throws -> MPVSeekResult {
+        try await seekAndWait(to: time, precision: .exact, timeout: timeout)
+    }
+
+    /// Seeks to a timestamp with the requested precision and returns the native destination.
+    public func seekAndWait(
+        to time: Duration,
+        precision: MPVSeekPrecision,
+        timeout: Duration = .seconds(8)
+    ) async throws -> MPVSeekResult {
+        try await seekAndWait(.absolute(time), precision: precision, timeout: timeout)
+    }
+
+    /// Seeks relative to the current position and waits for the resolved destination.
+    public func seekAndWait(by offset: Duration, timeout: Duration = .seconds(8)) async throws -> MPVSeekResult {
+        try await seekAndWait(by: offset, precision: .exact, timeout: timeout)
+    }
+
+    /// Seeks by a signed offset with the requested precision and returns the native destination.
+    public func seekAndWait(
+        by offset: Duration,
+        precision: MPVSeekPrecision,
+        timeout: Duration = .seconds(8)
+    ) async throws -> MPVSeekResult {
+        try await seekAndWait(.relative(offset), precision: precision, timeout: timeout)
     }
 
     /// Advances one decoded frame and pauses playback.
@@ -361,7 +598,7 @@ public final class MPVPlayer {
     public func setVolume(_ newVolume: Double) {
         guard !newVolume.isNaN else { return }
 
-        let normalized = clamped(newVolume, to: 0 ... 100)
+        let normalized = MPVSessionConfiguration.normalizedVolume(newVolume)
         volume = normalized
         storedExternalPlayback?.updateAudio()
         engine?.setVolume(normalized)
@@ -384,14 +621,19 @@ public final class MPVPlayer {
     public func setPlaybackRate(_ rate: Double) {
         guard rate.isFinite, rate > 0 else { return }
 
-        let normalized = clamped(
-            rate,
-            to: MPVPlayerConfiguration
-                .minimumPlaybackRate ... MPVPlayerConfiguration.maximumPlaybackRate
-        )
+        let normalized = MPVSessionConfiguration.normalizedPlaybackRate(rate)
         playbackRate = normalized
         storedExternalPlayback?.updateAudio()
         engine?.setPlaybackRate(normalized)
+    }
+
+    /// Replaces the shader chain on the current Metal video. Pass an empty array to restore the original picture.
+    /// The selection persists across loads. Observe ``videoShaders`` for accepted list changes,
+    /// ``lastError`` for rejected updates, and ``logHandler`` for shader compiler messages.
+    public func setVideoShaders(_ shaders: [MPVRenderingQuality.ShaderSource]) {
+        guard allowLocalPlaybackOperation("Video shaders") else { return }
+
+        engine?.setVideoShaders(shaders)
     }
 
     /// Selects a video, audio, or subtitle track using its ``MPVMediaTrack/id``.
@@ -428,14 +670,14 @@ public final class MPVPlayer {
 
         if let id {
             guard id.type == .subtitle,
-                  let track = subtitleTracks.first(where: { $0.id == id })
+                  let track = mediaInformation.tracks.first(where: { $0.id == id })
             else {
                 lastError = .invalidSubtitleTrack(id)
                 return
             }
 
             if subtitleUsesNativeComposition(codec: track.codec) {
-                requestVideoFeatures([.nativeSubtitles])
+                requestVideoFeatures([.inlineSubtitles])
             }
         }
 
@@ -446,7 +688,7 @@ public final class MPVPlayer {
     ///
     /// - Complexity: O(n), where n is the number of reported tracks.
     public func selectedSubtitle(for role: MPVSubtitleRole = .primary) -> MPVMediaTrack? {
-        subtitleTracks.first { $0.subtitleRole == role }
+        mediaInformation.tracks.first { $0.type == .subtitle && $0.subtitleRole == role }
     }
 
     /// Loads an external video, audio, or subtitle file.
@@ -458,6 +700,39 @@ public final class MPVPlayer {
         guard allowLocalPlaybackOperation("External tracks") else { return }
 
         engine?.loadExternalTrack(url, type: type, select: select)
+    }
+
+    /// Imports an external resource and returns its tracks after native loading finishes.
+    ///
+    /// Call after loading a source. Requests made before media readiness wait for it.
+    /// Repeated loads of the same source and category reuse the existing tracks.
+    /// A client identity identifies one resource per category within the current media item.
+    /// Canceling the task, stopping, or replacing the source cancels an outstanding request.
+    /// Newer track selections take precedence over the descriptor's selection.
+    ///
+    /// - Throws: `MPVPlayerError` on loading failure, or `CancellationError` on cancellation.
+    public func loadExternalTrack(_ source: MPVExternalTrack) async throws -> MPVExternalTrackLoadResult {
+        guard !isUsingExternalPlayback else {
+            throw MPVPlayerError.externalPlaybackFailed("External tracks can be changed after returning to local playback.")
+        }
+        guard let engine else {
+            throw MPVPlayerError.clientUnavailable
+        }
+
+        let generation = playbackGeneration
+        let result: Result<MPVExternalTrackLoadResult, any Error>
+        do {
+            result = try await .success(engine.loadExternalTrack(source))
+        } catch {
+            result = .failure(error)
+        }
+        await engine.synchronizeUpdates()
+        try Task.checkCancellation()
+        guard generation == playbackGeneration else {
+            throw CancellationError()
+        }
+
+        return try result.get()
     }
 
     /// Loads an external subtitle file and selects its first track in the given
@@ -503,6 +778,9 @@ public final class MPVPlayer {
 
         isTextSubtitleInterceptionEnabled = enabled
         textSubtitleSnapshots.clear()
+        if !enabled {
+            refreshVideoFeatureRequests(checkSubtitles: true)
+        }
         engine?.setTextSubtitleInterceptionEnabled(enabled)
     }
 
@@ -535,22 +813,14 @@ public final class MPVPlayer {
     public func textSubtitleSnapshots(
         for track: MPVMediaTrackIdentifier
     ) async throws -> [TimedTextSubtitleSnapshot] {
-        guard let engine else { throw MPVPlayerError.clientUnavailable }
-
-        let generation = playbackGeneration
-        let snapshots = try await engine.textSubtitleSnapshots(for: track)
-
-        try Task.checkCancellation()
-        guard generation == playbackGeneration else { throw CancellationError() }
-
-        return snapshots
+        try await readTextSubtitles { try await $0.textSubtitleSnapshots(for: track) }
     }
 
     /// Returns all text cues containing a source timestamp (`start <= time < end`).
     ///
-    /// Returns an empty snapshot in a gap. Has the same source requirements and
-    /// scan cost as ``textSubtitleSnapshots(for:)``. For repeated queries, read
-    /// all snapshots once and use ``TimedTextSubtitleSnapshot/contains(_:)``.
+    /// Returns an empty snapshot in a gap. Scans the same source as
+    /// ``textSubtitleSnapshots(for:)`` and builds only the requested presentation.
+    /// For repeated queries, read all snapshots once and use ``TimedTextSubtitleSnapshot/contains(_:)``.
     ///
     /// - Parameters:
     ///   - track: The identifier of a text subtitle track in the current media.
@@ -560,8 +830,7 @@ public final class MPVPlayer {
         for track: MPVMediaTrackIdentifier,
         at timestamp: Duration
     ) async throws -> TextSubtitleSnapshot {
-        let snapshots = try await textSubtitleSnapshots(for: track)
-        return snapshots.first { $0.contains(timestamp) }?.snapshot ?? TextSubtitleSnapshot()
+        try await readTextSubtitles { try await $0.textSubtitleSnapshot(for: track, at: timestamp) }
     }
 
     /// Requests features before selecting native subtitles or configuring zoom and
@@ -572,6 +841,10 @@ public final class MPVPlayer {
     /// Unavailable features never switch the renderer or reload the item.
     @discardableResult
     public func requestVideoFeatures(_ features: Set<MPVVideoFeature>) -> MPVVideoFeatureRequestResult {
+        if let videoFeatureRequestResult, features.isSubset(of: requestedVideoFeatures) {
+            return videoFeatureRequestResult
+        }
+
         requestedVideoFeatures.formUnion(features)
         return resolveRequestedVideoFeatures()
     }
@@ -588,21 +861,28 @@ public final class MPVPlayer {
 
     /// Sets an mpv property not covered by the typed API.
     ///
-    /// Values persist before surface attachment and across native client recreation.
+    /// Settings persist before surface attachment and across native client recreation.
+    /// Timeline writes such as `time-pos` apply only to the current item and supersede pending seeks.
     /// Use typed methods for normalization and immediate state updates. MPVUI rejects
     /// properties it manages for rendering or playback and reports them through ``lastError``.
     /// - Note: Renderer-specific properties have no effect on outputs that do not support them.
     public func setProperty(_ name: String, to value: String) {
-        guard allowLocalPlaybackOperation("mpv properties") else { return }
+        guard allowLocalPlaybackOperation("mpv properties") else {
+            return
+        }
 
         let property = MPVOptionOwnership.normalizedProperty(name)
 
         if ["video-zoom", "video-pan-x", "video-pan-y"].contains(property),
-           let amount = Double(value), amount.isFinite, amount != 0
+           let amount = Double(value),
+           amount.isFinite,
+           amount != 0
         {
             requestVideoFeatures([.zoomAndPan])
         } else if ["video-scale-x", "video-scale-y"].contains(property),
-                  let amount = Double(value), amount.isFinite, amount != 1
+                  let amount = Double(value),
+                  amount.isFinite,
+                  amount != 1
         {
             requestVideoFeatures([.zoomAndPan])
         }
@@ -618,7 +898,7 @@ public final class MPVPlayer {
     public func executeCommand(_ name: String, arguments: [String] = []) {
         guard allowLocalPlaybackOperation("mpv commands") else { return }
 
-        engine?.performCommand(name, arguments: arguments)
+        engine?.performCommand(name, arguments: arguments) { _ in stop() }
     }
 
     /// Clears the last nonfatal command error.
@@ -628,6 +908,82 @@ public final class MPVPlayer {
         }
 
         lastError = nil
+        engine?.clearLastError()
+    }
+
+    func externalPlayback(using makeSystemPlayer: () -> AVPlayer) -> MPVExternalPlaybackController {
+        if let storedExternalPlayback {
+            return storedExternalPlayback
+        }
+
+        let controller = MPVExternalPlaybackController(player: self, systemPlayer: makeSystemPlayer())
+        storedExternalPlayback = controller
+
+        return controller
+    }
+
+    private func tracks(of type: MPVTrackType) -> [MPVMediaTrack] {
+        // Keep SwiftUI subscribed to media changes even on a cache hit.
+        let tracks = mediaInformation.tracks
+        if let cached = tracksByType[type] {
+            return cached
+        }
+
+        let result = tracks.filter { $0.type == type }
+        tracksByType[type] = result
+        return result
+    }
+
+    private func readTextSubtitles<Value: Sendable>(_ read: @Sendable (MPVSession) async throws -> Value) async throws -> Value {
+        guard let engine else { throw MPVPlayerError.clientUnavailable }
+
+        let generation = playbackGeneration
+        let result = try await read(engine)
+
+        try Task.checkCancellation()
+        guard generation == playbackGeneration else { throw CancellationError() }
+
+        return result
+    }
+
+    private func readAudioMeter<Value: Sendable>(_ read: @Sendable (MPVSession) async -> Value?) async -> Value? {
+        guard state == .playing, !isUsingExternalPlayback, let engine else { return nil }
+
+        let generation = playbackGeneration
+        let value = await read(engine)
+        guard generation == playbackGeneration, state == .playing, !isUsingExternalPlayback else { return nil }
+
+        return value
+    }
+
+    private func seekAndWait(
+        _ position: MPVSeekPosition,
+        precision: MPVSeekPrecision,
+        timeout: Duration
+    ) async throws -> MPVSeekResult {
+        if isUsingExternalPlayback, let storedExternalPlayback {
+            let result = try await storedExternalPlayback.seekAndWait(position, precision: precision, timeout: timeout)
+            playbackEvents.publish(.seekCompleted(result))
+            return result
+        }
+        guard let engine else {
+            throw MPVPlayerError.clientUnavailable
+        }
+
+        let generation = playbackGeneration
+        let result: Result<MPVSeekResult, any Error>
+        do {
+            result = try await .success(engine.performSeek(position, precision: precision, timeout: timeout, pausesAfterEnd: false))
+        } catch {
+            result = .failure(error)
+        }
+        await engine.synchronizeUpdates()
+        try Task.checkCancellation()
+        guard generation == playbackGeneration else {
+            throw CancellationError()
+        }
+
+        return try result.get()
     }
 }
 
@@ -663,57 +1019,6 @@ extension MPVPlayer {
         }
     }
 
-    /// JellyReco: subtitles for the native output, drawn by libmpv at this layer's pixel size and
-    /// timed with the video (its patched vo_avfoundation). Sits right above the video layer.
-    var subtitleDisplayLayer: AVSampleBufferDisplayLayer {
-        if let storedSubtitleDisplayLayer {
-            return storedSubtitleDisplayLayer
-        }
-
-        let layer = AVSampleBufferDisplayLayer()
-        layer.videoGravity = .resize
-        layer.isOpaque = false
-        layer.backgroundColor = nil
-        storedSubtitleDisplayLayer = layer
-
-        return layer
-    }
-
-    /// Hands the subtitle layer and its size in pixels to libmpv. Large layers (Fill zoom) are
-    /// drawn at most 1600 pixels tall and scaled up by the layer.
-    func updateSubtitleLayer(pixelSize: CGSize) {
-        guard videoOutput == .sampleBuffer, pixelSize.width >= 1, pixelSize.height >= 1,
-              pixelSize.width.isFinite, pixelSize.height.isFinite else { return }
-
-        let layer = subtitleDisplayLayer
-        let address = Int64(Int(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
-        let shrink = min(1, 1600 / pixelSize.height)
-        let width = max(1, Int((pixelSize.width * shrink).rounded()))
-        let height = max(1, Int((pixelSize.height * shrink).rounded()))
-
-        if subtitleLayerSent.address != address {
-            subtitleLayerSent.address = address
-            engine?.performPropertySet("avfoundation-osd-layer", value: String(address))
-        }
-        if subtitleLayerSent.width != width || subtitleLayerSent.height != height {
-            subtitleLayerSent.width = width
-            subtitleLayerSent.height = height
-            engine?.performPropertySet("avfoundation-osd-layer-w", value: String(width))
-            engine?.performPropertySet("avfoundation-osd-layer-h", value: String(height))
-        }
-        if subtitleLayerSent.composite == nil {
-            setSubtitleCompositing(false)
-        }
-    }
-
-    /// Subtitles drawn into the video frames (Picture in Picture shows only the video layer) or
-    /// on the subtitle layer.
-    func setSubtitleCompositing(_ composite: Bool) {
-        guard videoOutput == .sampleBuffer, subtitleLayerSent.composite != composite else { return }
-        subtitleLayerSent.composite = composite
-        engine?.performPropertySet("avfoundation-composite-osd", value: composite ? "yes" : "no")
-    }
-
     var sampleBufferDisplayLayer: AVSampleBufferDisplayLayer {
         if let storedSampleBufferDisplayLayer {
             return storedSampleBufferDisplayLayer
@@ -726,26 +1031,47 @@ extension MPVPlayer {
         return displayLayer
     }
 
+    var sampleBufferOSDLayer: AVSampleBufferDisplayLayer {
+        if let storedSampleBufferOSDLayer {
+            return storedSampleBufferOSDLayer
+        }
+
+        let layer = AVSampleBufferDisplayLayer()
+        layer.videoGravity = .resizeAspect
+        layer.isOpaque = false
+        layer.backgroundColor = nil
+        storedSampleBufferOSDLayer = layer
+        return layer
+    }
+
     var hasActiveRenderSurface: Bool {
         activeRenderSurfaceToken != nil
     }
 
     func updateDolbyVisionStatus(_ status: MPVDolbyVisionStatus) {
+        guard dolbyVisionStatus != status else { return }
+
         dolbyVisionStatus = status
-
-        if mediaInformation.tracks.contains(where: {
-            $0.type == .subtitle && $0.isSelected && subtitleUsesNativeComposition(codec: $0.codec)
-        }) {
-            requestedVideoFeatures.insert(.nativeSubtitles)
-        }
-
         if !requestedVideoFeatures.isEmpty {
             _ = resolveRequestedVideoFeatures()
         }
     }
 
-    func setDisplaySwitchInProgress(_ switching: Bool) {
-        engine?.setDisplaySwitchInProgress(switching)
+    func setDisplaySwitch(_ mode: MPVDisplayMatchingCoordinator.ModeSwitch, for token: UUID) {
+        // Deferred cleanup from a retiring view must not release the current
+        // surface's mode-switch pause. A final detach can still release it.
+        guard activeRenderSurfaceToken == token || (activeRenderSurfaceToken == nil && mode == .idle) else { return }
+        guard displaySwitch != mode else { return }
+
+        displaySwitch = mode
+        engine?.setDisplaySwitchInProgress(mode == .switching)
+        if mode == .timedOut, ![.none, .fatal, .error].contains(configuration.logLevel) {
+            logHandler?(.init(
+                prefix: "mpvui/display",
+                level: .warning,
+                message: "Display mode switch timed out. Releasing the display pause."
+            ))
+        }
     }
 
     func pauseForExternalPlayback() async {
@@ -759,16 +1085,22 @@ extension MPVPlayer {
         await engine?.externalPlaybackOptions() ?? MPVMediaPackagingOptions()
     }
 
-    func resumeAfterExternalPlayback(paused: Bool) {
+    func resumeAfterExternalPlayback(at position: Duration, paused: Bool) {
+        cancelAutoplayDisplayPreparation()
         playbackGeneration &+= 1
+        self.position = position
         isPaused = paused
         state = paused ? .paused : .loading
+        isPlaybackReady = false
+        playbackEvents.reset(makePlaybackSnapshot())
         engine?.resumeAfterHandoff(at: position, paused: paused, generation: playbackGeneration)
         storedPictureInPicture?.refreshPlaybackState()
     }
 
     func updateExternalPlayback(position: Duration, duration: Duration, seekable: Bool, paused: Bool, state: MPVPlaybackState) {
-        guard isUsingExternalPlayback else { return }
+        guard isUsingExternalPlayback else {
+            return
+        }
 
         self.position = position
         self.duration = duration
@@ -776,18 +1108,19 @@ extension MPVPlayer {
         isPaused = paused
         self.state = state
         bufferStatus = .empty
+        isPlaybackReady = storedExternalPlayback?.isPrepared == true && state != .ended && state.error == nil
+        playbackEvents.update(makePlaybackSnapshot(), features: videoFeatureCapabilities)
     }
 
     func attachSampleBufferOutput() {
         guard videoOutput == .sampleBuffer, !hasAttachedSampleBufferOutput else { return }
-
-        hasAttachedSampleBufferOutput = true
 
         if sampleBufferRenderTarget == nil {
             updateSampleBufferOutput(displayCapabilities: .unknown, configuredDynamicRange: .automatic)
         }
 
         if let sampleBufferRenderTarget {
+            hasAttachedSampleBufferOutput = true
             engine?.attach(to: sampleBufferRenderTarget)
         }
     }
@@ -796,17 +1129,19 @@ extension MPVPlayer {
         displayCapabilities: MPVDisplayCapabilities,
         configuredDynamicRange: MPVPresentationStatus.DynamicRange,
         policyFallbackReason: MPVPresentationStatus.FallbackReason? = nil,
-        colorConfiguration: MPVRenderColorConfiguration? = nil
+        colorConfiguration: MPVRenderColorConfiguration? = nil,
+        drawableSize: CGSize = CGSize(width: 2, height: 2)
     ) {
         guard videoOutput == .sampleBuffer else { return }
 
         let displayLayer = sampleBufferDisplayLayer
+        let osdLayer = sampleBufferOSDLayer
 
         let target = MPVRenderTarget(
             layerAddress: Int64(Int(bitPattern: Unmanaged.passUnretained(displayLayer).toOpaque())),
             layerOwner: displayLayer,
-            drawableWidth: 2,
-            drawableHeight: 2,
+            drawableWidth: max(2, Int(min(16384, drawableSize.width))),
+            drawableHeight: max(2, Int(min(16384, drawableSize.height))),
             usesExtendedDynamicRange: configuredDynamicRange == .hdr
                 || configuredDynamicRange == .constrainedHDR,
             displaySupportsExtendedDynamicRange: displayCapabilities.hdrSupport == .supported,
@@ -814,7 +1149,9 @@ extension MPVPlayer {
             displayCapabilities: displayCapabilities,
             configuredDynamicRange: configuredDynamicRange,
             policyFallbackReason: policyFallbackReason,
-            colorConfiguration: colorConfiguration?.sessionConfiguration
+            colorConfiguration: colorConfiguration?.sessionConfiguration,
+            osdLayerAddress: Int64(Int(bitPattern: Unmanaged.passUnretained(osdLayer).toOpaque())),
+            osdLayerOwner: osdLayer
         )
 
         if let previous = sampleBufferRenderTarget, previous.matches(target) {
@@ -828,8 +1165,17 @@ extension MPVPlayer {
         }
     }
 
+    func setNativePictureInPictureComposition(_ enabled: Bool) async -> Bool {
+        await engine?.setNativePictureInPictureComposition(enabled) ?? false
+    }
+
     func seekForPictureInPicture(to time: Duration) async -> Bool {
-        await engine?.seekForPictureInPicture(to: time) ?? false
+        guard let engine else { return false }
+
+        let generation = playbackGeneration
+        let reached = await engine.seekForPictureInPicture(to: time)
+        await engine.synchronizeUpdates()
+        return reached && generation == playbackGeneration && !Task.isCancelled
     }
 
     func renderedScreenshotForTesting() async -> MPVNodeValue? {
@@ -855,8 +1201,11 @@ extension MPVPlayer {
     func pictureInPictureSurfaceDidAttach(_ surface: MPVPlatformVideoPlayer) {
         activePlatformSurface = surface
 
-        if surface.isActiveRenderingSurface {
+        if surface.isActiveRenderingSurface, renderingPlatformSurface !== surface {
             renderingPlatformSurface = surface
+            if autoplayDisplayTask != nil {
+                prepareDisplayForAutoplay()
+            }
         }
 
         storedPictureInPicture?.attach(to: surface)
@@ -887,8 +1236,11 @@ extension MPVPlayer {
     }
 
     func activateRenderSurface(token: UUID) {
-        guard pictureInPictureSurfaceToken == nil || pictureInPictureSurfaceToken == token else { return }
-        guard activeRenderSurfaceToken != token else { return }
+        guard pictureInPictureSurfaceToken == nil || pictureInPictureSurfaceToken == token,
+              activeRenderSurfaceToken != token
+        else {
+            return
+        }
 
         // Ownership can move to a surface whose geometry is not attachable yet.
         // Retire the previous native target synchronously so neither that new
@@ -1009,6 +1361,7 @@ extension MPVPlayer {
             if let target = sampleBufferRenderTarget {
                 engine?.detach(fromLayerAddress: target.layerAddress)
             }
+            sampleBufferRenderTarget = nil
         }
 
         if let layerAddress, videoOutput == .metal {
@@ -1028,11 +1381,45 @@ extension MPVPlayer {
         engine?.detachSynchronously(fromLayerAddress: layerAddress)
     }
 
-    private func subtitleUsesNativeComposition(codec: String?) -> Bool {
-        guard let codec = codec?.lowercased() else { return false }
+    private func refreshVideoFeatureRequests(checkSubtitles: Bool, videoChanged: Bool = false) {
+        if checkSubtitles, !requestedVideoFeatures.contains(.inlineSubtitles), mediaInformation.tracks.contains(where: {
+            $0.type == .subtitle && $0.isSelected && subtitleUsesNativeComposition(codec: $0.codec)
+        }) {
+            requestVideoFeatures([.inlineSubtitles])
+        } else if videoChanged, !requestedVideoFeatures.isEmpty {
+            _ = resolveRequestedVideoFeatures()
+        }
+    }
 
-        let intercepted = ["subrip", "srt", "webvtt", "webvtt-webm", "ttml", "mov_text", "text"].contains(codec)
-        return !isTextSubtitleInterceptionEnabled || !intercepted
+    private func cancelAutoplayDisplayPreparation() {
+        autoplayDisplayTask?.cancel()
+        autoplayDisplayTask = nil
+        autoplayDisplayDeadline = nil
+    }
+
+    private func prepareDisplayForAutoplay() {
+        // Reattaching a surface transfers the remaining budget for the same load.
+        let deadline = autoplayDisplayDeadline ?? .now + .seconds(8)
+        cancelAutoplayDisplayPreparation()
+        let generation = playbackGeneration
+        guard let coordinator = renderingPlatformSurface?.displayMatchingForPreparation() else {
+            engine?.finishDisplayPreparation(generation: generation)
+            return
+        }
+
+        autoplayDisplayDeadline = deadline
+        autoplayDisplayTask = Task { [weak self] in
+            _ = await coordinator.prepare(timeout: .seconds(8), forAutoplay: true, autoplayDeadline: deadline)
+            guard !Task.isCancelled, let self, generation == playbackGeneration else { return }
+
+            autoplayDisplayTask = nil
+            autoplayDisplayDeadline = nil
+            engine?.finishDisplayPreparation(generation: generation)
+        }
+    }
+
+    private func subtitleUsesNativeComposition(codec: String?) -> Bool {
+        !isTextSubtitleInterceptionEnabled || MPVSubtitleCapabilities(codec: codec).requiresNativeComposition
     }
 
     private func resolveRequestedVideoFeatures() -> MPVVideoFeatureRequestResult {
@@ -1060,17 +1447,34 @@ extension MPVPlayer {
         }
 
         let update = emission.update
-        let snapshot = emission.snapshot
 
-        if isUsingExternalPlayback {
-            if case let .log(log) = update {
-                logHandler?(log)
-            }
-
+        // A log handler can synchronously replace or stop this item.
+        if case let .log(log) = update {
+            logHandler?(log)
             return
         }
 
+        // A shader selection belongs to the player and can arrive after the current item or route changes.
+        if case let .videoShaders(shaders) = update {
+            videoShaders = shaders
+            return
+        }
+
+        guard !isUsingExternalPlayback else { return }
+
+        // A global error can outlive the load that produced it. Only the error belongs to the new item.
+        if emission.generation == nil, emission.snapshot.generation != playbackGeneration {
+            var snapshot = playbackEvents.snapshot
+            snapshot.apply(update)
+            apply(update, snapshot: snapshot)
+        } else {
+            apply(update, snapshot: emission.snapshot)
+        }
+    }
+
+    private func apply(_ update: MPVEngineUpdate, snapshot: MPVSessionSnapshot) {
         var refreshPictureInPicture = false
+        isPlaybackReady = snapshot.isPlaybackReady
 
         switch update {
         case let .paused(paused):
@@ -1083,15 +1487,17 @@ extension MPVPlayer {
             hasPlaybackFrame = snapshot.hasPlaybackFrame
             currentChapterIndex = snapshot.currentChapterIndex
 
-            if let error = snapshot.error {
+            if let error = newState.error {
                 lastError = error
             }
 
         case let .timing(newPosition, newDuration, seekable):
-            refreshPictureInPicture = duration != newDuration || isSeekable != seekable
             position = newPosition
-            duration = newDuration
-            isSeekable = seekable
+            if duration != newDuration || isSeekable != seekable {
+                refreshPictureInPicture = true
+                duration = newDuration
+                isSeekable = seekable
+            }
 
             let reportedDuration = snapshot.mediaInformation.duration
 
@@ -1111,12 +1517,23 @@ extension MPVPlayer {
             refreshPictureInPicture = hasPlaybackFrame != available
             hasPlaybackFrame = available
 
+        case .prepareDisplayForAutoplay:
+            prepareDisplayForAutoplay()
+
+        case .playbackReady, .seekCompleted, .externalTrackLoaded, .videoShaders, .log:
+            break
+
         case let .buffer(status):
             bufferStatus = status
 
         case let .media(information):
             refreshPictureInPicture = mediaInformation != information
-            mediaInformation = information
+            if refreshPictureInPicture {
+                let videoChanged = (mediaInformation.videoCodec == nil) != (information.videoCodec == nil)
+                let tracksChanged = mediaInformation.tracks != information.tracks
+                mediaInformation = information
+                refreshVideoFeatureRequests(checkSubtitles: tracksChanged, videoChanged: videoChanged)
+            }
             duration = snapshot.duration
 
         case let .diagnostics(diagnostics):
@@ -1135,7 +1552,9 @@ extension MPVPlayer {
             playbackRate = rate
 
         case let .textSubtitles(snapshot):
-            guard isTextSubtitleInterceptionEnabled else { return }
+            guard isTextSubtitleInterceptionEnabled else {
+                return
+            }
 
             textSubtitleSnapshots.publish(snapshot)
 
@@ -1148,13 +1567,48 @@ extension MPVPlayer {
                 currentChapterIndex = snapshot.currentChapterIndex
                 refreshPictureInPicture = true
             }
-
-        case let .log(log):
-            logHandler?(log)
         }
 
         if refreshPictureInPicture {
             storedPictureInPicture?.refreshPlaybackState()
         }
+
+        playbackEvents.update(snapshot, after: update, features: videoFeatureCapabilities)
+        switch update {
+        case let .seekCompleted(result):
+            playbackEvents.publish(.seekCompleted(result))
+        case let .externalTrackLoaded(result):
+            playbackEvents.publish(.externalTrackLoaded(result))
+        case let .error(error, fatal):
+            playbackEvents.publish(.error(error, fatal: fatal))
+        default:
+            break
+        }
+    }
+
+    private func makePlaybackSnapshot() -> MPVSessionSnapshot {
+        var snapshot = MPVSessionSnapshot()
+        snapshot.generation = playbackGeneration
+        snapshot.state = state
+        snapshot.position = position
+        snapshot.duration = duration
+        snapshot.isSeekable = isSeekable
+        snapshot.isPaused = isPaused
+        snapshot.isPlaybackReady = isPlaybackReady
+        snapshot.hasPlaybackFrame = hasPlaybackFrame
+        snapshot.currentChapterIndex = currentChapterIndex
+        snapshot.volume = volume
+        snapshot.isMuted = isMuted
+        snapshot.playbackRate = playbackRate
+        snapshot.mediaInformation = mediaInformation
+        snapshot.buffer = bufferStatus
+        snapshot.diagnostics = playbackDiagnostics
+        snapshot.videoShaders = videoShaders
+        snapshot.isDiagnosticsEnabled = isDiagnosticsEnabled
+        snapshot.color = renderColorStatus
+        snapshot.dolbyVision = dolbyVisionStatus
+        snapshot.interceptsTextSubtitles = isTextSubtitleInterceptionEnabled
+        snapshot.error = lastError
+        return snapshot
     }
 }

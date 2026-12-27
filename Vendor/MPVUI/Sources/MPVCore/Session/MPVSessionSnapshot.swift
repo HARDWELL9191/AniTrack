@@ -17,6 +17,9 @@ public struct MPVSessionSnapshot: Equatable, Sendable {
     public package(set) var isPaused = true
     /// Whether playback has produced a frame for this load.
     public package(set) var hasPlaybackFrame = false
+    /// Whether the source has completed its initial playback restart, including audio-only or paused playback.
+    /// Remains true through seeks and buffering. Cleared on loading, stop, EOF, and fatal failure.
+    public package(set) var isPlaybackReady = false
     /// The current chapter index, or `nil` when no chapter is active.
     public package(set) var currentChapterIndex: Int?
     /// The playback volume in mpv's `0...100` range.
@@ -29,6 +32,8 @@ public struct MPVSessionSnapshot: Equatable, Sendable {
     public package(set) var mediaInformation: MPVMediaInformation = .empty
     /// Demuxer cache and buffering state.
     public package(set) var buffer: MPVBufferStatus = .empty
+    /// The ordered shader chain selected for GPU playback, including requests queued before playback.
+    public package(set) var videoShaders: [MPVRenderingQuality.ShaderSource] = []
     /// Copied decoder and renderer diagnostics.
     public package(set) var diagnostics = MPVPlaybackDiagnostics()
     /// Whether detailed diagnostics sampling is enabled.
@@ -108,18 +113,34 @@ public struct MPVSessionSnapshot: Equatable, Sendable {
                 hasPlaybackFrame = false
                 currentChapterIndex = nil
 
-            default: break
+            default:
+                break
+            }
+
+            switch value {
+            case .loading, .stopped, .idle, .ended, .failed:
+                isPlaybackReady = false
+            default:
+                break
             }
 
             if value == .stopped || value == .idle {
                 nativeVideoOutput = nil
             }
 
+            if value == .stopped {
+                isPaused = true
+                position = .zero
+                buffer = .empty
+                subtitles = TextSubtitleSnapshot()
+            }
+
             if let failure = value.error {
                 error = failure
             }
 
-        case let .paused(value): isPaused = value
+        case let .paused(value):
+            isPaused = value
 
         case let .timing(value, total, seekable):
             position = value
@@ -127,13 +148,23 @@ public struct MPVSessionSnapshot: Equatable, Sendable {
             isSeekable = seekable
             mediaInformation.duration = total > .zero ? total : nil
 
-        case let .frameRate(value): mediaInformation.framesPerSecond = value
+        case let .frameRate(value):
+            mediaInformation.framesPerSecond = value
 
-        case let .chapter(value): currentChapterIndex = value
+        case let .chapter(value):
+            currentChapterIndex = value
 
-        case let .videoFrame(value): hasPlaybackFrame = value
+        case let .videoFrame(value):
+            hasPlaybackFrame = value
 
-        case let .buffer(value): buffer = value
+        case let .playbackReady(value):
+            isPlaybackReady = value
+
+        case .prepareDisplayForAutoplay, .seekCompleted, .externalTrackLoaded:
+            break
+
+        case let .buffer(value):
+            buffer = value
 
         case let .media(value):
             mediaInformation = value
@@ -142,18 +173,25 @@ public struct MPVSessionSnapshot: Equatable, Sendable {
                 duration = total
             }
 
-        case let .diagnostics(value): diagnostics = value
+        case let .videoShaders(value):
+            videoShaders = value
 
-        case let .dolbyVision(value): dolbyVision = value
+        case let .diagnostics(value):
+            diagnostics = value
 
-        case let .color(value): color = value
+        case let .dolbyVision(value):
+            dolbyVision = value
+
+        case let .color(value):
+            color = value
 
         case let .audio(value, muted, rate):
             volume = value
             isMuted = muted
             playbackRate = rate
 
-        case let .textSubtitles(value): subtitles = value
+        case let .textSubtitles(value):
+            subtitles = value
 
         case let .error(value, fatal):
             error = value
@@ -161,10 +199,12 @@ public struct MPVSessionSnapshot: Equatable, Sendable {
             if fatal {
                 state = .failed(value)
                 hasPlaybackFrame = false
+                isPlaybackReady = false
                 currentChapterIndex = nil
             }
 
-        case .log: break
+        case .log:
+            break
         }
     }
 }
@@ -180,19 +220,50 @@ public enum MPVSessionEvent: Sendable {
 
 package extension MPVSession {
 
+    enum StreamObserver {
+
+        case events(AsyncStream<MPVSessionEvent>.Continuation)
+        case snapshots(AsyncStream<MPVSessionSnapshot>.Continuation)
+
+        package func yield(_ event: MPVSessionEvent) {
+            switch self {
+            case let .events(continuation):
+                continuation.yield(event)
+            case let .snapshots(continuation):
+                if case let .snapshot(snapshot) = event {
+                    continuation.yield(snapshot)
+                }
+            }
+        }
+
+        func finish() {
+            switch self {
+            case let .events(continuation): continuation.finish()
+            case let .snapshots(continuation): continuation.finish()
+            }
+        }
+    }
+
     func record(_ update: MPVEngineUpdate) {
         latestSnapshot.generation = currentGeneration
         latestSnapshot.isDiagnosticsEnabled = isDiagnosticsEnabled
         latestSnapshot.interceptsTextSubtitles = isTextSubtitleInterceptionEnabled
         latestSnapshot.isClosed = isClosed
         latestSnapshot.apply(update)
-
-        let event: MPVSessionEvent = if case let .log(log) = update {
-            .log(log)
-        } else {
-            .snapshot(latestSnapshot)
+        if case let .paused(value) = update {
+            lastPublishedPaused = value
         }
 
+        guard !observers.isEmpty || !nativeObservers.isEmpty else { return }
+
+        if case let .log(log) = update {
+            notifyObservers(.log(log))
+        } else {
+            notifyObservers(.snapshot(latestSnapshot))
+        }
+    }
+
+    internal func notifyObservers(_ event: MPVSessionEvent) {
         for observer in observers.values {
             observer.yield(event)
         }

@@ -26,16 +26,14 @@ extension MPVSession {
         platform.endSourceAccess = { $0.stopAccessingSecurityScopedResource() }
         platform.codecSupportsHardware = { MPVAppleHardwareProbe.supports($0) }
 
-        self.init(settings: configuration.sessionConfiguration, platform: platform, sink: { emission in
-            await sink(emission)
-        })
+        self.init(settings: configuration.sessionConfiguration, platform: platform, sink: sink)
     }
 
     private static func appleInitialOptions(configuration: MPVSessionConfiguration, target: MPVRenderTarget?, output: MPVVideoOutput) -> [(
         String,
         String
     )] {
-        var options: [(String, String)] = [("ao", "avfoundation,")]
+        var options: [(String, String)] = [("ao", "avfoundation,"), ("tls-verify", "yes")]
         options += configuration.audio.mpvOptions.map { ($0.key, $0.value) }
 
         options += MPVRenderingOptions.hardwareDecodingOptions(configuration.hardwareDecoding, backend: configuration.videoOutput).map { (
@@ -44,10 +42,29 @@ extension MPVSession {
         ) }
 
         if configuration.videoOutput == .sampleBuffer {
+            #if os(tvOS)
+            // Follow mpv's audio-slaved host deadlines without media-clock drift.
+            let presentationMode = "host"
+            #else
+            // Picture in picture uses media timestamps and a pausable timebase.
+            let presentationMode = "media"
+            #endif
+
             options += [
-                ("avfoundation-presentation", "media"),
+                // This output builds and enqueues the sample in flip_page.
+                // Its queue lead already schedules that work before presentation.
+                // A separate mpv pre-draw wait blocks the VO thread during close.
+                ("video-timing-offset", "0"),
+                ("avfoundation-presentation", presentationMode),
                 ("avfoundation-native-dovi-profile7", configuration.dolbyVisionPolicy == .strict ? "no" : "p8.1"),
-                ("avfoundation-pip-composite-osd", "yes")
+                ("avfoundation-pip-composite-osd", "yes"),
+                ("avfoundation-osd-layer", String(target?.osdLayerAddress ?? 0)),
+                ("avfoundation-osd-display-width", String(target?.drawableWidth ?? 0)),
+                ("avfoundation-osd-display-height", String(target?.drawableHeight ?? 0)),
+                // JellyReco: subtitles keep their size on the whole screen, borders included,
+                // drawn at most 1600 pixels tall (libmpv patch 0102).
+                ("avfoundation-osd-window", "yes"),
+                ("avfoundation-osd-max-height", "1600")
             ]
         } else {
             options += [("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("target-colorspace-hint", "no")]

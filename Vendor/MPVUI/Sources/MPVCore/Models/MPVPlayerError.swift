@@ -1,7 +1,9 @@
+import Foundation
+
 /// A playback, external playback, or picture-in-picture failure.
 ///
 /// Native failures retain their error code. ``message`` provides diagnostic context.
-public enum MPVPlayerError: Error, Equatable, Sendable {
+public enum MPVPlayerError: LocalizedError, Equatable, Sendable {
 
     /// The picture-in-picture operation that failed or timed out.
     public enum PictureInPictureOperation: Equatable, Sendable {
@@ -38,7 +40,15 @@ public enum MPVPlayerError: Error, Equatable, Sendable {
     case reservedProperty(name: String)
     /// Subtitle selection requires a subtitle identifier from the current item.
     case invalidSubtitleTrack(MPVMediaTrackIdentifier)
-    /// mpv's event queue overflowed and player state was refreshed.
+    /// An external resource could not be loaded. The descriptor identifies the request.
+    case externalTrackFailed(MPVExternalTrack, code: Int32, message: String)
+    /// The current source cannot accept a seek.
+    case seekUnavailable
+    /// A native seek command failed without ending playback.
+    case seekFailed(code: Int32, message: String)
+    /// Playback did not reach the requested seek destination before its deadline.
+    case seekTimedOut
+    /// mpv lost events. The session refreshes known state or fails if startup cannot be reconstructed.
     case eventQueueOverflow
     /// Picture in picture is unsupported by the platform or video output.
     case pictureInPictureUnsupported
@@ -49,9 +59,14 @@ public enum MPVPlayerError: Error, Equatable, Sendable {
     /// The specified picture-in-picture operation timed out.
     case pictureInPictureTimedOut(operation: PictureInPictureOperation)
 
+    /// The player diagnostic used by Foundation's localized error presentation.
+    public var errorDescription: String? {
+        message
+    }
+
     /// A diagnostic message describing the failure.
     public var message: String {
-        switch self {
+        let diagnostic = switch self {
         case .clientCreationFailed:
             "Unable to create the mpv client."
         case let .nativeVideoOutputUnavailable(reason):
@@ -71,8 +86,16 @@ public enum MPVPlayerError: Error, Equatable, Sendable {
             "The mpv property '\(name)' is managed by MPVUI."
         case .invalidSubtitleTrack:
             "Choose a subtitle track from the currently loaded media."
+        case let .externalTrackFailed(track, _, message):
+            "Load external \(track.type.rawValue): \(message)"
+        case .seekUnavailable:
+            "The current media cannot seek."
+        case let .seekFailed(_, message):
+            "Seek: \(message)"
+        case .seekTimedOut:
+            "Playback did not reach the requested position before the seek timed out."
         case .eventQueueOverflow:
-            "The mpv event queue overflowed. Player state was refreshed."
+            "The mpv event queue overflowed. Reload the media if playback failed."
         case .pictureInPictureUnsupported:
             "Picture in Picture requires native sample-buffer output on a supported iOS device, or the macOS PiP host."
         case .pictureInPictureNotReady:
@@ -88,5 +111,7 @@ public enum MPVPlayerError: Error, Equatable, Sendable {
         case .pictureInPictureTimedOut(operation: .restoreInterface):
             "The playback interface did not finish restoring before Picture in Picture closed."
         }
+
+        return MPVDiagnosticPrivacy.redact(diagnostic)
     }
 }

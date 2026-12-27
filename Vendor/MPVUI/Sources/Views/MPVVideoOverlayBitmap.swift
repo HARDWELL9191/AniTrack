@@ -6,26 +6,40 @@ import MPVCore
 extension MPVVideoOverlayBitmap {
 
     init?(image: CGImage) {
-        self.init(size: CGSize(width: image.width, height: image.height), scale: 1) { context in
+        var storage = Data()
+        self.init(size: CGSize(width: image.width, height: image.height), scale: 1, storage: &storage) { context in
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         }
     }
 
-    init?(size: CGSize, scale: CGFloat, draw: (CGContext) -> Void) {
+    init?(size: CGSize, scale: CGFloat, storage: inout Data, draw: (CGContext) -> Void) {
         let pixelWidth = ceil(size.width * scale)
         let pixelHeight = ceil(size.height * scale)
 
-        guard pixelWidth.isFinite, pixelHeight.isFinite, scale > 0,
-              pixelWidth > 0, pixelHeight > 0,
-              pixelWidth <= 2048, pixelHeight <= 2048,
+        guard pixelWidth.isFinite,
+              pixelHeight.isFinite,
+              scale > 0,
+              pixelWidth > 0,
+              pixelHeight > 0,
+              pixelWidth <= 2048,
+              pixelHeight <= 2048,
               let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
-        else { return nil }
+        else {
+            return nil
+        }
 
         let width = Int(pixelWidth)
         let height = Int(pixelHeight)
-        var data = Data(count: width * height * 4)
+        let byteCount = width * height * 4
+        if storage.count == byteCount {
+            // Unpainted pixels must be transparent. Data detaches on mutation
+            // if a consumer still holds the preceding bitmap.
+            storage.resetBytes(in: storage.startIndex ..< storage.endIndex)
+        } else {
+            storage = Data(count: byteCount)
+        }
 
-        let rendered = data.withUnsafeMutableBytes { buffer -> Bool in
+        let rendered = storage.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(
                 data: buffer.baseAddress,
                 width: width,
@@ -35,7 +49,9 @@ extension MPVVideoOverlayBitmap {
                 space: colorSpace,
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue
-            ) else { return false }
+            ) else {
+                return false
+            }
 
             context.scaleBy(x: scale, y: scale)
             draw(context)
@@ -43,8 +59,10 @@ extension MPVVideoOverlayBitmap {
             return true
         }
 
-        guard rendered else { return nil }
+        guard rendered else {
+            return nil
+        }
 
-        self.init(width: width, height: height, bytes: data)
+        self.init(width: width, height: height, bytes: storage)
     }
 }

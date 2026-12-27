@@ -36,7 +36,8 @@ final class MPVMacPictureInPictureController: NSObject {
     var userInterfaceRestorationHandler: (@MainActor () async -> Bool)?
 
     private weak var player: MPVPlayer?
-    private let systemController: (any MPVMacPiPPresenting)?
+    @MPVMainActorResource
+    private var systemController: (any MPVMacPiPPresenting)?
     private weak var sourceSurface: MPVPlatformVideoPlayer?
     private weak var replacementSurface: MPVPlatformVideoPlayer?
     private var hosting: MPVMacPiPViewHosting?
@@ -61,18 +62,28 @@ final class MPVMacPictureInPictureController: NSObject {
     }
 
     var isPossible: Bool {
-        guard isSupported, !isInvalidated, !isActive, !isTransitioning,
-              let player, let sourceSurface,
+        guard isSupported,
+              !isInvalidated,
+              !isActive,
+              !isTransitioning,
+              let player,
+              let sourceSurface,
               sourceSurface.window != nil,
               sourceSurface.isActiveRenderingSurface,
-              sourceSurface.bounds.width > 0, sourceSurface.bounds.height > 0,
+              sourceSurface.bounds.width > 0,
+              sourceSurface.bounds.height > 0,
               let dimensions = player.mediaInformation.dimensions,
-              !dimensions.isEmpty, player.mediaInformation.sourceURL != nil
-        else { return false }
+              !dimensions.isEmpty,
+              player.mediaInformation.sourceURL != nil
+        else {
+            return false
+        }
 
         switch player.state {
-        case .ready, .playing, .paused, .buffering, .seeking: return true
-        default: return false
+        case .ready, .playing, .paused, .buffering, .seeking:
+            return true
+        default:
+            return false
         }
     }
 
@@ -98,8 +109,30 @@ final class MPVMacPictureInPictureController: NSObject {
         systemController?.delegate = self
     }
 
-    isolated deinit {
-        invalidate()
+    nonisolated deinit {
+        restorationTask?.cancel()
+        transitionTimeout?.cancel()
+        performMainActorCleanup { [_systemController, contentController, hosting, replacementSurface, player] in
+            _systemController.wrappedValue?.delegate = nil
+            contentController?.onAppear = nil
+            contentController?.onLayout = nil
+            if let contentController {
+                try? _systemController.wrappedValue?.dismiss(contentController)
+            }
+            let restored = hosting?.restore() ?? false
+            contentController?.view = NSView()
+            hosting?.surface.releaseRenderingFromPictureInPicture()
+            if let replacementSurface, replacementSurface.window != nil {
+                hosting?.surface.detach()
+                replacementSurface.activateRenderingSurface()
+            } else if restored {
+                hosting?.surface.activateRenderingSurface()
+                hosting?.surface.requestAuthoritativeFinalResize()
+            } else if let player {
+                MPVPlayerSurfaceRegistry.shared.activateMostRecentSurface(for: player)
+            }
+            _systemController.release()
+        }
     }
 
     static func presentationSize(dimensions: MPVVideoDimensions?, rotation: Int) -> CGSize {
@@ -143,11 +176,15 @@ final class MPVMacPictureInPictureController: NSObject {
     }
 
     func start() {
-        guard !isActive, !isTransitioning, !isInvalidated else { return }
+        guard !isActive, !isTransitioning, !isInvalidated else {
+            return
+        }
         guard isPossible, let surface = sourceSurface, let systemController else {
-            reportFailure(isSupported
-                ? .pictureInPictureNotReady
-                : .pictureInPictureUnsupported)
+            reportFailure(
+                isSupported
+                    ? .pictureInPictureNotReady
+                    : .pictureInPictureUnsupported
+            )
 
             return
         }
@@ -166,9 +203,14 @@ final class MPVMacPictureInPictureController: NSObject {
         content.view = hosting.container
 
         content.onAppear = { [weak self] in
-            guard let self, self.presentationGeneration == generation,
-                  self.hosting != nil, !self.isStopping, !self.isInvalidated
-            else { return }
+            guard let self,
+                  self.presentationGeneration == generation,
+                  self.hosting != nil,
+                  !self.isStopping,
+                  !self.isInvalidated
+            else {
+                return
+            }
 
             self.transitionTimeout?.cancel()
             self.transitionTimeout = nil
@@ -194,14 +236,16 @@ final class MPVMacPictureInPictureController: NSObject {
                 armTransitionTimeout(generation: generation, starting: true)
             }
         } catch {
-            let description = (error as? MPVPlayerError)?.message ?? error.localizedDescription
+            let description = (error as? MPVPlayerError)?.message ?? MPVDiagnosticPrivacy.redact(error.localizedDescription)
             reportFailure(.pictureInPictureFailed(operation: .start, message: description))
             finishPresentation()
         }
     }
 
     func stop() {
-        guard hosting != nil, !isStopping, !isInvalidated else { return }
+        guard hosting != nil, !isStopping, !isInvalidated else {
+            return
+        }
 
         isStopping = true
         isTransitioning = true
@@ -219,9 +263,13 @@ final class MPVMacPictureInPictureController: NSObject {
             // controller across it; the watchdog can dismiss and release PiP.
             let restored = await restore?() ?? true
 
-            guard !Task.isCancelled, let self, self.presentationGeneration == generation,
+            guard !Task.isCancelled,
+                  let self,
+                  self.presentationGeneration == generation,
                   let content = self.contentController
-            else { return }
+            else {
+                return
+            }
 
             if restored {
                 self.updateReplacementWindow(bringForward: true)
@@ -236,7 +284,7 @@ final class MPVMacPictureInPictureController: NSObject {
                     self.armTransitionTimeout(generation: generation, starting: false)
                 }
             } catch {
-                let description = (error as? MPVPlayerError)?.message ?? error.localizedDescription
+                let description = (error as? MPVPlayerError)?.message ?? MPVDiagnosticPrivacy.redact(error.localizedDescription)
                 self.reportFailure(.pictureInPictureFailed(operation: .stop, message: description))
                 self.finishPresentation()
             }
@@ -322,14 +370,25 @@ final class MPVMacPictureInPictureController: NSObject {
         let delay: Duration = restoring ? restorationTimeoutDuration : .seconds(5)
 
         transitionTimeout = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: delay) } catch { return }
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
 
-            guard let self, self.presentationGeneration == generation,
-                  self.hosting != nil, self.isTransitioning else { return }
+            guard let self,
+                  self.presentationGeneration == generation,
+                  self.hosting != nil,
+                  self.isTransitioning
+            else {
+                return
+            }
 
-            self.reportFailure(.pictureInPictureTimedOut(
-                operation: restoring ? .restoreInterface : starting ? .start : .stop
-            ))
+            self.reportFailure(
+                .pictureInPictureTimedOut(
+                    operation: restoring ? .restoreInterface : starting ? .start : .stop
+                )
+            )
 
             if let content = self.contentController {
                 try? self.systemController?.dismiss(content)

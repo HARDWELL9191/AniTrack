@@ -10,3 +10,11 @@ package struct MPVEngineEmission: Sendable {
         self.snapshot = snapshot
     }
 }
+
+package enum MPVEngineDelivery: Sendable {
+
+    case observersOnly
+    case presentation(MPVSession.Sink)
+    // Release the sink while retaining the ordering boundary for queued work.
+    case finished
+}

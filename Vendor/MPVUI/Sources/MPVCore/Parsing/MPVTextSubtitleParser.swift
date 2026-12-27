@@ -2,6 +2,79 @@
 /// values and resolves WebVTT cue settings into physical viewport placement.
 package enum MPVTextSubtitleParser {
 
+    // Validate text before filtering by time, but only resolve placement for visible cues.
+    struct Cue {
+
+        private let fields: [String: MPVNodeValue]
+        private let text: String
+
+        var timeRange: Range<Duration>? {
+            Self.timeRange(start: fields["start"]?.doubleValue, end: fields["end"]?.doubleValue)
+        }
+
+        init?(_ value: MPVNodeValue) {
+            guard let fields = value.mapValue, let text = fields["text"]?.stringValue, !text.isEmpty else { return nil }
+
+            self.fields = fields
+            self.text = text
+        }
+
+        // sub-text-cues encodes integer milliseconds as floating-point seconds.
+        // Restore exact boundaries before comparing against Swift durations.
+        static func timeRange(start: Double?, end: Double?) -> Range<Duration>? {
+            guard let start, let end,
+                  let lower = Int64(exactly: (start * 1000).rounded()),
+                  let upper = Int64(exactly: (end * 1000).rounded()),
+                  lower < upper else { return nil }
+
+            return .milliseconds(lower) ..< .milliseconds(upper)
+        }
+
+        func region(resolvingWebVTT resolve: (String, String) -> WebVTTPlacement = webVTTPlacement) -> TextSubtitleRegion {
+            let placement: TextSubtitlePlacement =
+                if fields["format"]?.stringValue == "webvtt" {
+                    .webVTT(resolve(fields["settings"]?.stringValue ?? "", text))
+                } else {
+                    .automatic
+                }
+
+            let trackID = fields["track-id"]?.integerValue.flatMap { value in
+                Int(exactly: value).flatMap { id in
+                    id > 0 ? MPVMediaTrackIdentifier(type: .subtitle, mpvID: id) : nil
+                }
+            }
+
+            return TextSubtitleRegion(
+                text: text,
+                placement: placement,
+                trackID: trackID,
+                role: fields["role"]?.stringValue.flatMap(MPVSubtitleRole.init(rawValue:))
+            )
+        }
+    }
+
+    // A track often repeats the same line and position settings. Keep a bounded
+    // set per query, resolving start/end alignment from each cue's own text.
+    struct TimelineSettings {
+
+        private var parsed: [String: CueSettings] = [:]
+
+        mutating func region(for cue: Cue) -> TextSubtitleRegion {
+            cue.region { raw, text in
+                let settings: CueSettings
+                if let previous = parsed[raw] {
+                    settings = previous
+                } else {
+                    settings = CueSettings(rawValue: raw)
+                    if parsed.count < 32 {
+                        parsed[raw] = settings
+                    }
+                }
+                return webVTTPlacement(settings, cueText: text)
+            }
+        }
+    }
+
     private static let safeAreaInset: Float = 0.04
 
     /// Integer WebVTT line positions are based on the rendered first-line box,
@@ -9,64 +82,28 @@ package enum MPVTextSubtitleParser {
     /// their ordering and edge affinity useful without claiming pixel identity.
     private static let estimatedSnapLineStep: Float = 0.05
 
-    package static func snapshot(from node: MPVNodeValue?) -> TextSubtitleSnapshot {
-        let regions =
-            node?.arrayValue?.compactMap { value -> TextSubtitleRegion? in
-                guard let fields = value.mapValue,
-                      let text = fields["text"]?.stringValue,
-                      !text.isEmpty
-                else { return nil }
-
-                let placement: TextSubtitlePlacement =
-                    if fields["format"]?.stringValue == "webvtt" {
-                        .webVTT(
-                            webVTTPlacement(
-                                from: fields["settings"]?.stringValue ?? "",
-                                cueText: text
-                            )
-                        )
-                    } else {
-                        .automatic
-                    }
-
-                let trackID = fields["track-id"]?.integerValue.flatMap { value in
-                    Int(exactly: value).flatMap { id in
-                        id > 0 ? MPVMediaTrackIdentifier(type: .subtitle, mpvID: id) : nil
-                    }
-                }
-
-                return TextSubtitleRegion(
-                    text: text,
-                    placement: placement,
-                    trackID: trackID,
-                    role: fields["role"]?.stringValue.flatMap(MPVSubtitleRole.init(rawValue:))
-                )
-            } ?? []
-
-        return TextSubtitleSnapshot(regions: regions)
+    package static func snapshot(from node: MPVNodeValue?, reusing previous: TextSubtitleSnapshot = .init()) -> TextSubtitleSnapshot {
+        TextSubtitleSnapshot(regions: node?.arrayValue?.compactMap(reusing: previous.regions) { Cue($0)?.region() } ?? [])
     }
 
     package static func webVTTPlacement(
         from rawSettings: String,
         cueText: String = ""
     ) -> WebVTTPlacement {
-        let settings = CueSettings(rawValue: rawSettings)
-        let writingDirection = writingDirection(for: settings.vertical)
-        let baseDirection = cueBaseDirection(cueText)
-        let alignment = settings.alignment ?? .center
+        webVTTPlacement(CueSettings(rawValue: rawSettings), cueText: cueText)
+    }
 
-        let textAlignment = physicalTextAlignment(
-            for: alignment,
-            baseDirection: baseDirection
-        )
+    private static func webVTTPlacement(_ settings: CueSettings, cueText: String) -> WebVTTPlacement {
+        let writingDirection = settings.writingDirection
+        let textAlignment = physicalTextAlignment(for: settings.alignment, cueText: cueText)
 
         let inlinePosition =
             settings.position?.value
-                ?? defaultInlinePosition(for: alignment)
+                ?? defaultInlinePosition(for: settings.alignment)
 
         let inlineAnchor =
             settings.position?.anchor
-                ?? defaultPositionAnchor(for: alignment, baseDirection: baseDirection)
+                ?? defaultPositionAnchor(for: textAlignment)
 
         let maximumExtent = settings.size.map {
             min($0, availableInlineExtent(at: inlinePosition, anchor: inlineAnchor))
@@ -115,7 +152,7 @@ private extension MPVTextSubtitleParser {
         case left
         case right
 
-        init?(rawValue: String) {
+        init?(rawValue: Substring) {
             switch rawValue {
             case "start": self = .start
             case "center": self = .center
@@ -133,7 +170,7 @@ private extension MPVTextSubtitleParser {
         case center
         case lineRight
 
-        init?(rawValue: String) {
+        init?(rawValue: Substring) {
             switch rawValue {
             case "line-left": self = .lineLeft
             case "center": self = .center
@@ -149,7 +186,7 @@ private extension MPVTextSubtitleParser {
         case center
         case end
 
-        init?(rawValue: String) {
+        init?(rawValue: Substring) {
             switch rawValue {
             case "start": self = .start
             case "center": self = .center
@@ -179,18 +216,21 @@ private extension MPVTextSubtitleParser {
 
     struct CueSettings {
 
-        var vertical: String?
+        var writingDirection: WebVTTPlacement.WritingDirection = .horizontal
         var line: LineSetting?
         var position: PositionSetting?
         var size: Float?
-        var alignment: CueAlignment?
+        var alignment: CueAlignment = .center
 
         init(rawValue: String) {
-            for field in rawValue.split(whereSeparator: { $0.isWhitespace }) {
+            var remaining = rawValue[...]
+            while !remaining.isEmpty {
+                let field = remaining.prefix(while: { !$0.isWhitespace })
+                remaining = remaining[field.endIndex...].drop(while: { $0.isWhitespace })
                 guard let separator = field.firstIndex(of: ":") else { continue }
 
-                let key = String(field[..<separator])
-                let value = String(field[field.index(after: separator)...])
+                let key = field[..<separator]
+                let value = field[field.index(after: separator)...]
                 guard !value.isEmpty else { continue }
 
                 // Invalid values leave the prior value unchanged. A later
@@ -198,8 +238,10 @@ private extension MPVTextSubtitleParser {
                 // sequential cue-settings parser.
                 switch key {
                 case "vertical":
-                    if value == "rl" || value == "lr" {
-                        vertical = value
+                    switch value {
+                    case "rl": writingDirection = .verticalGrowingLeft
+                    case "lr": writingDirection = .verticalGrowingRight
+                    default: break
                     }
 
                 case "line":
@@ -241,20 +283,20 @@ private extension MPVTextSubtitleParser {
         let anchor: WebVTTPlacement.HorizontalAnchor
     }
 
-    static func parsePosition(_ value: String) -> PositionSetting? {
-        let components = value.split(
-            separator: ",",
-            maxSplits: 1,
-            omittingEmptySubsequences: false
-        )
-        .map(String.init)
+    static func splitAnchor(_ value: Substring) -> (Substring, Substring?) {
+        guard let comma = value.firstIndex(of: ",") else { return (value, nil) }
 
-        guard let position = percentage(components[0]) else { return nil }
+        return (value[..<comma], value[value.index(after: comma)...])
+    }
+
+    static func parsePosition(_ value: Substring) -> PositionSetting? {
+        let (number, rawAnchor) = splitAnchor(value)
+        guard let position = percentage(number) else { return nil }
 
         let anchor: PositionAnchor?
 
-        if components.count == 2 {
-            guard let parsedAnchor = PositionAnchor(rawValue: components[1]) else {
+        if let rawAnchor {
+            guard let parsedAnchor = PositionAnchor(rawValue: rawAnchor) else {
                 return nil
             }
 
@@ -266,18 +308,12 @@ private extension MPVTextSubtitleParser {
         return PositionSetting(value: position, anchor: anchor)
     }
 
-    static func parseLine(_ value: String) -> LineSetting? {
-        let components = value.split(
-            separator: ",",
-            maxSplits: 1,
-            omittingEmptySubsequences: false
-        )
-        .map(String.init)
-
+    static func parseLine(_ value: Substring) -> LineSetting? {
+        let (number, rawAnchor) = splitAnchor(value)
         let anchor: LineAnchor
 
-        if components.count == 2 {
-            guard let parsedAnchor = LineAnchor(rawValue: components[1]) else {
+        if let rawAnchor {
+            guard let parsedAnchor = LineAnchor(rawValue: rawAnchor) else {
                 return nil
             }
 
@@ -286,34 +322,33 @@ private extension MPVTextSubtitleParser {
             anchor = .start
         }
 
-        if let position = percentage(components[0]) {
+        if let position = percentage(number) {
             return .percentage(position, anchor: anchor)
         }
 
-        guard let line = Float(components[0]), line.isFinite else { return nil }
+        guard let line = decimal(number, signed: true) else { return nil }
 
         return .snap(line)
     }
 
-    static func percentage(_ value: String?) -> Float? {
-        guard let value,
-              value.hasSuffix("%"),
-              let result = Float(value.dropLast()),
-              result.isFinite,
+    static func percentage(_ value: Substring) -> Float? {
+        guard value.last == "%",
+              let result = decimal(value.dropLast(), signed: false),
               (0 ... 100).contains(result)
         else { return nil }
 
         return result / 100
     }
 
-    static func writingDirection(
-        for value: String?
-    ) -> WebVTTPlacement.WritingDirection {
-        switch value {
-        case "rl": .verticalGrowingLeft
-        case "lr": .verticalGrowingRight
-        default: .horizontal
-        }
+    // Float also accepts hexadecimal and exponent forms, which are not WebVTT numbers.
+    static func decimal(_ value: Substring, signed: Bool) -> Float? {
+        let digits = signed && value.first == "-" ? value.dropFirst() : value
+        guard digits.first != ".", digits.last != ".",
+              digits.utf8.allSatisfy({ (48 ... 57).contains($0) || $0 == UInt8(ascii: ".") }),
+              let result = Float(value), result.isFinite
+        else { return nil }
+
+        return result
     }
 
     static func cueBaseDirection(_ text: String) -> BaseDirection {
@@ -356,16 +391,16 @@ private extension MPVTextSubtitleParser {
 
     static func physicalTextAlignment(
         for alignment: CueAlignment,
-        baseDirection: BaseDirection
+        cueText: String
     ) -> WebVTTPlacement.TextAlignment {
         switch alignment {
         case .left: .left
         case .center: .center
         case .right: .right
         case .start:
-            baseDirection == .leftToRight ? .left : .right
+            cueBaseDirection(cueText) == .leftToRight ? .left : .right
         case .end:
-            baseDirection == .leftToRight ? .right : .left
+            cueBaseDirection(cueText) == .leftToRight ? .right : .left
         }
     }
 
@@ -377,18 +412,11 @@ private extension MPVTextSubtitleParser {
         }
     }
 
-    static func defaultPositionAnchor(
-        for alignment: CueAlignment,
-        baseDirection: BaseDirection
-    ) -> PositionAnchor {
+    static func defaultPositionAnchor(for alignment: WebVTTPlacement.TextAlignment) -> PositionAnchor {
         switch alignment {
         case .left: .lineLeft
         case .center: .center
         case .right: .lineRight
-        case .start:
-            baseDirection == .leftToRight ? .lineLeft : .lineRight
-        case .end:
-            baseDirection == .leftToRight ? .lineRight : .lineLeft
         }
     }
 

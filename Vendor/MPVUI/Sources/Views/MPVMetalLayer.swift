@@ -17,12 +17,10 @@ final class MPVMetalLayer: CAMetalLayer {
         didSet { layoutVideoSublayer() }
     }
 
-    /// JellyReco: subtitle layer laid out (and animated) exactly like the video layer; its new
-    /// size in pixels is reported for libmpv.
-    weak var subtitleSublayer: CALayer? {
+    /// Transparent native subtitles follow the exact same geometry as video.
+    weak var osdSublayer: CALayer? {
         didSet { layoutVideoSublayer() }
     }
-    var subtitleSublayerDidResize: (@MainActor (CGSize) -> Void)?
 
     var geometryAnimationDidStart: (@MainActor () -> Void)?
 
@@ -47,7 +45,7 @@ final class MPVMetalLayer: CAMetalLayer {
 
     var hasGeometryAnimation: Bool {
         (animationKeys() ?? []).contains { key in
-            animation(forKey: key).flatMap(Self.geometryAnimation) != nil
+            animation(forKey: key).map(Self.affectsGeometry) == true
         }
     }
 
@@ -175,18 +173,20 @@ final class MPVMetalLayer: CAMetalLayer {
         }
     }
 
+    private var hasAttachedVideoSublayers: Bool {
+        videoSublayer?.superlayer === self || osdSublayer?.superlayer === self
+    }
+
     override func add(_ animation: CAAnimation, forKey key: String?) {
         super.add(animation, forKey: key)
-        guard let geometry = Self.geometryAnimation(animation) else { return }
+        if hasAttachedVideoSublayers {
+            // Forward only the geometry, preserving the host's spring parameters,
+            // keyframes, timing and interactive interruption.
+            guard let geometry = Self.geometryAnimation(animation) else { return }
 
-        // Copy the actual animation, preserving spring parameters, keyframes,
-        // timing, and interactive interruption. A new default-duration implicit
-        // animation would visibly lag behind the hosting view.
-        if let videoSublayer, videoSublayer.superlayer === self {
-            videoSublayer.add(geometry, forKey: key)
-        }
-        if let subtitleSublayer, subtitleSublayer.superlayer === self {
-            subtitleSublayer.add(geometry, forKey: key)
+            forEachVideoSublayer { $0.add(geometry, forKey: key) }
+        } else if !Self.affectsGeometry(animation) {
+            return
         }
 
         if Thread.isMainThread {
@@ -196,11 +196,8 @@ final class MPVMetalLayer: CAMetalLayer {
     }
 
     override func removeAnimation(forKey key: String) {
-        if videoSublayer?.superlayer === self,
-           animation(forKey: key).flatMap(Self.geometryAnimation) != nil
-        {
-            videoSublayer?.removeAnimation(forKey: key)
-            subtitleSublayer?.removeAnimation(forKey: key)
+        if hasAttachedVideoSublayers, let animation = animation(forKey: key), Self.affectsGeometry(animation) {
+            forEachVideoSublayer { $0.removeAnimation(forKey: key) }
         }
 
         super.removeAnimation(forKey: key)
@@ -223,6 +220,18 @@ final class MPVMetalLayer: CAMetalLayer {
             && size.height <= maximumDrawableDimension
     }
 
+    // Display-link ticks only need to know whether a bounds animation exists.
+    // Build a filtered animation group only when forwarding it to a child.
+    private static func affectsGeometry(_ animation: CAAnimation) -> Bool {
+        if let group = animation as? CAAnimationGroup {
+            return group.animations?.contains(where: affectsGeometry) == true
+        }
+
+        guard let path = (animation as? CAPropertyAnimation)?.keyPath else { return false }
+
+        return path == "bounds" || path.hasPrefix("bounds.")
+    }
+
     private static func geometryAnimation(_ animation: CAAnimation) -> CAAnimation? {
         if let group = animation as? CAAnimationGroup {
             let children = group.animations?.compactMap(geometryAnimation) ?? []
@@ -233,12 +242,7 @@ final class MPVMetalLayer: CAMetalLayer {
             return copy
         }
 
-        guard let property = animation as? CAPropertyAnimation,
-              let path = property.keyPath,
-              path == "bounds" || path.hasPrefix("bounds.")
-        else { return nil }
-
-        return animation
+        return affectsGeometry(animation) ? animation : nil
     }
 
     private static func isMoltenVKRetirementSentinel(_ size: CGSize) -> Bool {
@@ -405,25 +409,26 @@ final class MPVMetalLayer: CAMetalLayer {
     }
     #endif
 
+    private func forEachVideoSublayer(_ body: (CALayer) -> Void) {
+        if let videoSublayer, videoSublayer.superlayer === self {
+            body(videoSublayer)
+        }
+        if let osdSublayer, osdSublayer.superlayer === self {
+            body(osdSublayer)
+        }
+    }
+
     private func layoutVideoSublayer() {
-        let sublayers = [videoSublayer, subtitleSublayer].compactMap { $0 }.filter { $0.superlayer === self }
-        guard !sublayers.isEmpty else { return }
+        guard hasAttachedVideoSublayers else { return }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for sublayer in sublayers {
-            sublayer.anchorPoint = .zero
-            sublayer.position = bounds.origin
-            sublayer.bounds = bounds
+        forEachVideoSublayer { child in
+            child.anchorPoint = .zero
+            child.position = bounds.origin
+            child.bounds = bounds
         }
         CATransaction.commit()
-
-        if let subtitleSublayer, subtitleSublayer.superlayer === self, Thread.isMainThread {
-            let scale = subtitleSublayer.contentsScale
-            let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-            let report = subtitleSublayerDidResize
-            MainActor.assumeIsolated { report?(size) }
-        }
     }
 
     #if canImport(UIKit)

@@ -2,9 +2,9 @@
 
 import PackageDescription
 
-// MPVUI 0.13.0 (LePips/MPVUI, commit 9b2073c, MIT), unchanged Swift sources, with the native
-// library replaced by JellyReco's build: the same MPVUI 0.13.0 recipe built from source on
-// GitHub Actions plus JellyReco's mpv patches (libmpv/patches/mpv on the libmpv-build branch,
+// MPVUI 0.14.0 (LePips/MPVUI, MIT), its Swift sources with four changed lines (search for "JellyReco:"), with
+// the native library replaced by JellyReco's build: the same MPVUI recipe built from source on
+// GitHub Actions with the newest libraries plus JellyReco's mpv patches (libmpv/patches/mpv on the libmpv-build branch,
 // workflow "libmpv build"). Android and test targets are left out.
 //
 // The builds are kept on the repo's libmpv-binaries branch (libmpv-jr-<build number>/), not in its
@@ -28,7 +28,7 @@ let package = Package(
             path: "Sources/CMPV",
             publicHeadersPath: "include"
         ),
-        .target(name: "MPVCore", dependencies: ["CMPV"], path: "Sources/MPVCore"),
+        .target(name: "MPVCore", dependencies: ["CMPV"], path: "Sources/MPVCore", resources: [.process("PrivacyInfo.xcprivacy")]),
         .target(
             name: "MPVUI",
             dependencies: [
@@ -39,6 +39,7 @@ let package = Package(
             path: "Sources",
             exclude: ["MPVCore", "CMPV", "Player/PictureInPicture/_MPVUIPictureInPicture"],
             sources: ["Engine", "Models", "Player", "Views", "MPVCoreExports.swift"],
+            resources: [.process("PrivacyInfo.xcprivacy")],
             linkerSettings: [
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AVKit"),

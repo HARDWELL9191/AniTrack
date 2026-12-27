@@ -13,6 +13,8 @@ public final class MPVSessionController {
     public let session: MPVSession
     /// Normalized settings used to create the session.
     public let configuration: MPVSessionConfiguration
+    /// The ordered shader chain selected for GPU playback, including requests queued before playback.
+    public private(set) var videoShaders: [MPVRenderingQuality.ShaderSource] = []
     /// Current playback lifecycle.
     public private(set) var state: MPVPlaybackState = .idle
     /// Current source position.
@@ -77,17 +79,14 @@ public final class MPVSessionController {
     public init(session: MPVSession) {
         self.session = session
         configuration = session.configuration
-        apply(session.snapshot)
-
-        let events = session.makeEventStream()
+        let (initial, snapshots) = session.observeSnapshots()
+        apply(initial)
 
         delivery = Task { [weak self] in
-            for await event in events {
+            for await snapshot in snapshots {
                 guard !Task.isCancelled else { break }
 
-                if case let .snapshot(snapshot) = event {
-                    self?.apply(snapshot)
-                }
+                self?.apply(snapshot)
             }
         }
     }
@@ -96,8 +95,7 @@ public final class MPVSessionController {
 
     /// Submits a typed command and reports submission failures through ``lastError``.
     public func send(_ command: MPVSessionCommand) {
-        do { generation = try session.send(command).generation }
-        catch { lastError = error as? MPVPlayerError ?? .clientUnavailable }
+        submit { try session.send(command) }
     }
 
     /// Replaces the source with optional per-load playback settings.
@@ -107,6 +105,11 @@ public final class MPVSessionController {
             playAutomatically: playAutomatically,
             startTime: startTime
         ))
+    }
+
+    /// Plays an app-supplied media source with the same timeline and controls as a URL.
+    public func load(_ source: MPVMediaSource, playAutomatically: Bool? = nil, startTime: Duration? = nil) {
+        send(.loadSource(source, playAutomatically: playAutomatically, startTime: startTime))
     }
 
     /// Resumes playback.
@@ -131,12 +134,22 @@ public final class MPVSessionController {
 
     /// Seeks to an absolute source timestamp.
     public func seek(to time: Duration) {
-        send(.seek(to: time))
+        seek(to: time, precision: .exact)
+    }
+
+    /// Seeks to a source timestamp with the requested precision.
+    public func seek(to time: Duration, precision: MPVSeekPrecision) {
+        submit { try session.sendSeek(.absolute(time), precision: precision) }
     }
 
     /// Seeks relative to the current or pending position.
     public func seek(by offset: Duration) {
-        send(.seekByOffset(offset))
+        seek(by: offset, precision: .exact)
+    }
+
+    /// Seeks forward or backward with the requested precision.
+    public func seek(by offset: Duration, precision: MPVSeekPrecision) {
+        submit { try session.sendSeek(.relative(offset), precision: precision) }
     }
 
     /// Selects a track from the current source.
@@ -147,6 +160,11 @@ public final class MPVSessionController {
     /// Selects or disables one subtitle role.
     public func selectSubtitle(_ id: MPVMediaTrackIdentifier?, for role: MPVSubtitleRole = .primary) {
         send(.selectSubtitle(id, for: role))
+    }
+
+    /// Replaces the GPU shader chain during playback. Pass an empty array to clear it.
+    public func setVideoShaders(_ sources: [MPVRenderingQuality.ShaderSource]) {
+        send(.setVideoShaders(sources))
     }
 
     /// Enables or disables detailed diagnostics sampling.
@@ -162,6 +180,11 @@ public final class MPVSessionController {
     /// Clears a recoverable failure.
     public func clearLastError() {
         send(.clearLastError)
+    }
+
+    private func submit(_ operation: () throws -> MPVSessionOperation) {
+        do { generation = try operation().generation }
+        catch { lastError = error as? MPVPlayerError ?? .clientUnavailable }
     }
 
     private func apply(_ value: MPVSessionSnapshot) {
@@ -205,12 +228,29 @@ public final class MPVSessionController {
             playbackRate = value.playbackRate
         }
 
+        // Timing and cache samples do not change the renderer or the set
+        // of requested features. Only rescan tracks when an input changes.
+        if videoFeatureRequestResult?.requestedFeatures != value.requestedVideoFeatures ||
+            (value.requestedVideoFeatures != nil &&
+                (videoOutput != value.mediaInformation.hdr.presentation.backend ||
+                    dolbyVisionStatus != value.dolbyVision || mediaInformation.tracks != value.mediaInformation.tracks))
+        {
+            let result = value.videoFeatureRequestResult
+            if videoFeatureRequestResult != result {
+                videoFeatureRequestResult = result
+            }
+        }
+
         if mediaInformation != value.mediaInformation {
             mediaInformation = value.mediaInformation
         }
 
         if bufferStatus != value.buffer {
             bufferStatus = value.buffer
+        }
+
+        if videoShaders != value.videoShaders {
+            videoShaders = value.videoShaders
         }
 
         if playbackDiagnostics != value.diagnostics {
@@ -231,10 +271,6 @@ public final class MPVSessionController {
 
         if lastError != value.error {
             lastError = value.error
-        }
-
-        if videoFeatureRequestResult != value.videoFeatureRequestResult {
-            videoFeatureRequestResult = value.videoFeatureRequestResult
         }
 
         if currentChapterIndex != value.currentChapterIndex {

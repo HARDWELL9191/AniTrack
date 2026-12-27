@@ -1,3 +1,4 @@
+import CMPV
 import Dispatch
 import Foundation
 
@@ -8,7 +9,18 @@ import Foundation
 /// permanently. Closed sessions reject further commands.
 public final class MPVSession: @unchecked Sendable {
 
-    package typealias Sink = @Sendable (MPVEngineEmission) async -> Void
+    package typealias Sink = @MainActor @Sendable (MPVEngineEmission) -> Void
+
+    // MARK: - Handle and rendering state
+
+    // Per-session libmpv calls, accessed only from the engine queue.
+    struct NativeOperations {
+
+        var command = mpv_command
+        var setProperty = mpv_set_property_string
+        var continueHook = mpv_hook_continue
+        var observe = mpv_observe_property
+    }
 
     /// Normalized immutable settings used by this session.
     public let configuration: MPVSessionConfiguration
@@ -18,22 +30,18 @@ public final class MPVSession: @unchecked Sendable {
     package var nextOperationID: UInt64 = 1
     package var isClosed = false
     package var latestSnapshot = MPVSessionSnapshot()
-    package var observers: [UUID: AsyncStream<MPVSessionEvent>.Continuation] = [:]
+    package var observers: [UUID: StreamObserver] = [:]
     package var nativeObservers: [UUID: @Sendable (MPVSessionEvent) -> Void] = [:]
-
     package let queue = DispatchQueue(label: "com.lepips.MPVUI.engine", qos: .userInitiated)
     package let queueKey = DispatchSpecificKey<UInt8>()
     package let queueValue: UInt8 = 1
     package let platform: MPVPlatformServices
     package let eventDrainSource: DispatchSourceUserDataAdd
-    package let updateContinuation: AsyncStream<MPVEngineEmission>.Continuation
+    package var updateDelivery: MPVEngineDelivery
     package lazy var wakeupContext = WeakBox(self)
     package var isCoalescingPropertySnapshots = false
     package var pendingBufferSnapshot = false
     package var pendingMediaSnapshot = false
-
-    // MARK: - Handle and rendering state
-
     package var handle: OpaquePointer?
     package var videoOutput: MPVSessionConfiguration.VideoOutput
     package var didFallbackFromAndroidNative = false
@@ -44,39 +52,40 @@ public final class MPVSession: @unchecked Sendable {
     package var outputHeadroom: Double = 1
     package var presentationFallbackReason: MPVPresentationStatus.FallbackReason?
     package var liveConfigurationFailure: String?
-
-    // MARK: - Source and playback state
-
-    package var sourceURL: URL?
-    package var pendingStartTime: Duration?
-    package var pendingSeekAfterLoad: Duration?
+    package var mediaSource: MPVMediaSource?
+    package var sourceArgument: String?
     package var needsSourceLoad = false
-
     // Held after demuxing, before track selection or decoder creation.
     package var pendingPreloadHookID: UInt64?
-
     // A stopped player keeps its source and surface for replay without keeping
     // native decoder/renderer allocations alive. Geometry updates cannot restart it.
     package var isStoppedForResourceRelease = false
     package var shouldAutoPlay: Bool
     package var isDisplaySwitchInProgress = false
+    package var isWaitingForDisplayPreparation = false
     package var securityScopedURL: URL?
     package var externalTracks: [ExternalTrack] = []
-    package var pendingExternalTracks: [ExternalTrack] = []
+    package var externalTrackRequests: [ExternalTrackRequest] = []
+    package var activeExternalTrackRequest: ExternalTrackRequest?
+    package var trackSelectionRevisions: [String: UInt64] = [:]
     package var externalSecurityScopedURLs: Set<URL> = []
     package var desiredProperties: [String: String]
     package var commandMutatedOptions: Set<String> = []
+    package var fileLocalPlaybackPolicyOverrides: Set<String> = []
     package var isLoading = false
     package var isFileLoaded = false
     package var isPaused = false
     package var isSeeking = false
     package var isPausedForCache = false
+    package var isWaitingForAudioOutput = false
     package var isIdle = true
     package var didReachEnd = false
     package var hasPlaybackStarted = false
     package var playbackRequestIsActive = false
     package var requestedPlaylistEntryID: Int64?
     package var activePlaylistEntryID: Int64?
+    package var expandedPlaylistEntries: [ClosedRange<Int64>] = []
+    package var deferredPlaylistEndStatus: Int32?
     package var fatalPlaybackError: MPVPlayerError?
 
     // MARK: - Published state
@@ -93,12 +102,12 @@ public final class MPVSession: @unchecked Sendable {
 
     package var lastTextSubtitleSnapshot = TextSubtitleSnapshot()
     package var isTextSubtitleInterceptionEnabled = false
-    package var nextSubtitleQueryID: UInt64 = 1
+    package var nextNativeCommandID: UInt64 = 1
     package var subtitleQueries: [UInt64: SubtitleQuery] = [:]
 
     // MARK: - Picture in picture
 
-    package var pendingPiPSeek: PiPSeek?
+    package var nativePiPCompositionRequestID: UInt64 = 0
 
     // MARK: - Diagnostics and color updates
 
@@ -114,12 +123,51 @@ public final class MPVSession: @unchecked Sendable {
     package var colorUpdateLayerAddress: Int64?
     package var colorUpdateHasNativeFence = false
     package var videoToolboxSessionUsesHardware: Bool?
+    var pendingContainerSnapshot = false
 
-    private let updateDeliveryTask: Task<Void, Never>
+    var pendingAudioSnapshot = false
+
+    var native = NativeOperations()
+
+    var bufferingPhase: BufferingPhase = .playback
+    var adaptiveReadAhead = MPVAdaptiveReadAhead()
+    var hlsAdaptation = MPVHLSAdaptation()
+    var stallTracker = MPVStallTracker()
+    var nativeLoadStart: Int64?
+    var audioStartupLoadTime: Int64?
+    var initialAudioPTS: Double?
+
+    var submittedGeneration: UInt64 = 0
+
+    // MARK: - Source and playback state
+
+    let streams = MPVStreamRegistry()
+
+    // MARK: - Seeking
+
+    var seeks = MPVSeekCoordinator()
+    var seekOffsetAfterStartup: Double?
+
+    var requestedRenderingQuality: MPVRenderingQuality
+
+    package var isInitialBufferingPending: Bool {
+        bufferingPhase == .initial
+    }
+
+    package var sourceURL: URL? {
+        mediaSource?.url
+    }
+
+    var isPlaybackHeldForDisplay: Bool {
+        isWaitingForDisplayPreparation || isDisplaySwitchInProgress
+    }
 
     // MARK: - Initialization and teardown
 
-    package init(settings configuration: MPVSessionConfiguration, platform: MPVPlatformServices, sink: @escaping Sink) {
+    package init(settings configuration: MPVSessionConfiguration, platform: MPVPlatformServices, sink: Sink? = nil) {
+        requestedRenderingQuality = configuration.renderingQuality
+        latestSnapshot.videoShaders = [.metal, .gpu, .automaticAndroid].contains(configuration.videoOutput) ? configuration.renderingQuality
+            .shaderSources : []
         latestSnapshot.volume = configuration.volume
         latestSnapshot.playbackRate = configuration.playbackRate
         latestSnapshot.dolbyVision = .init(requestedPolicy: configuration.dolbyVisionPolicy)
@@ -129,20 +177,9 @@ public final class MPVSession: @unchecked Sendable {
         dolbyVisionResolver = MPVDolbyVisionStatusResolver(policy: configuration.dolbyVisionPolicy)
         videoOutput = configuration.videoOutput == .automaticAndroid ? .gpu : configuration.videoOutput
 
-        // This unified stream carries state and errors as well as diagnostics;
-        // it must remain lossless. If logging needs backpressure in the future,
-        // move logs to a separately bounded channel with explicit drop reporting.
-        let (updates, continuation) = AsyncStream<MPVEngineEmission>.makeStream()
-        updateContinuation = continuation
-
-        updateDeliveryTask = Task {
-            for await update in updates {
-                await sink(update)
-            }
-        }
-
+        updateDelivery = sink.map(MPVEngineDelivery.presentation) ?? .observersOnly
         shouldAutoPlay = configuration.automaticallyPlays
-        pendingStartTime = configuration.startTime
+        seeks.reset(startTime: configuration.startTime)
 
         desiredProperties = [
             "volume": Self.format(configuration.volume),
@@ -153,7 +190,9 @@ public final class MPVSession: @unchecked Sendable {
         queue.setSpecific(key: queueKey, value: queueValue)
 
         eventDrainSource.setEventHandler { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
 
             self.lifecycleDiagnostics.engineActivity.nativeWakeups &+= Int64(truncatingIfNeeded: self.eventDrainSource.data)
             self.drainEvents()
@@ -176,8 +215,5 @@ public final class MPVSession: @unchecked Sendable {
         for observer in observers.values {
             observer.finish()
         }
-
-        updateContinuation.finish()
-        updateDeliveryTask.cancel()
     }
 }

@@ -9,11 +9,14 @@ public struct MPVAudioConfiguration: Equatable, Sendable {
     /// Ownership of the shared audio session on iOS and tvOS. Has no effect on macOS.
     public enum AudioSession: String, CaseIterable, Sendable {
 
-        /// Activates the playback category, movie-playback mode, and multichannel
-        /// support when audio opens. The host handles interruptions and deactivation.
+        /// Activates playback and multichannel support when audio opens. Music and
+        /// decoded PCM on Apple TV use long-form audio routing to reach HomePods.
+        /// Video uses movie-playback mode.
+        /// The host handles interruptions and deactivation.
         case automatic
         /// The host configures, activates, and deactivates `AVAudioSession`.
-        /// Use `.playback`, `.moviePlayback`, and `setSupportsMultichannelContent(true)`.
+        /// Use the playback category and enable multichannel content. Use movie-playback mode
+        /// for video or the default mode with long-form audio routing for music.
         case hostManaged
     }
 
@@ -21,7 +24,8 @@ public struct MPVAudioConfiguration: Equatable, Sendable {
     public enum DolbyDecoding: String, CaseIterable, Sendable {
 
         /// Sends AC-3 and E-AC-3 to Apple, preserving any embedded Atmos data.
-        /// Unsupported routes, audio processing, or playback failures fall back to PCM.
+        /// Detected route or playback failures and incompatible audio processing fall back to PCM.
+        /// Silent output with an advancing system clock cannot be detected automatically.
         /// Apple determines whether the active route renders Atmos.
         case automatic
         /// Decodes to PCM in mpv. Surround channels support spatialization, but
@@ -58,14 +62,20 @@ public struct MPVAudioConfiguration: Equatable, Sendable {
     /// Source layouts eligible for Apple's spatializer. Defaults to `.automatic`.
     public let spatialization: Spatialization
 
-    /// Creates audio settings with the specified decoding, spatialization, and session policies.
+    /// Measures decoded PCM for ``MPVSession/audioLevel()`` and ``MPVSession/audioBandLevels()``.
+    /// Disabled by default. Compressed passthrough remains unchanged.
+    public let isLevelMeteringEnabled: Bool
+
+    /// Creates the audio settings for a playback session.
     public init(
         audioSession: AudioSession = .automatic,
         dolbyDecoding: DolbyDecoding = .automatic,
-        spatialization: Spatialization = .automatic
+        spatialization: Spatialization = .automatic,
+        isLevelMeteringEnabled: Bool = false
     ) {
         self.audioSession = audioSession
         self.dolbyDecoding = dolbyDecoding
         self.spatialization = spatialization
+        self.isLevelMeteringEnabled = isLevelMeteringEnabled
     }
 }

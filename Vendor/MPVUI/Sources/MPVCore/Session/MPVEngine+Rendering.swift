@@ -1,3 +1,4 @@
+import CMPV
 import Dispatch
 import Foundation
 
@@ -55,10 +56,47 @@ package extension MPVSession {
         return String(Int(boundedNits.rounded()))
     }
 
-    func attach(to target: MPVRenderTarget) {
+    func setVideoShaders(_ sources: [MPVRenderingQuality.ShaderSource]) {
         queue.async { [weak self] in
             guard let self, !self.isClosed else { return }
-            guard !self.didRejectNativeOutput else { return }
+            guard self.videoOutput == .metal || self.videoOutput == .gpu else {
+                if !sources.isEmpty {
+                    self.publishShaderError(MPV_ERROR_UNSUPPORTED.rawValue, message: "Video shaders require GPU output.")
+                }
+                return
+            }
+
+            let chain = MPVRenderingOptions.ShaderChain(sources)
+            if let issue = chain.issues.first {
+                self.publishShaderError(MPV_ERROR_INVALID_PARAMETER.rawValue, message: issue)
+                return
+            }
+            if let handle = self.handle {
+                let status = self.setShaderPaths(chain.paths, on: handle)
+                guard status >= 0 else {
+                    self.publishShaderError(status, message: self.mpvErrorMessage(status))
+                    return
+                }
+
+                self.renderingResolution?.shaderChain = chain
+            }
+
+            // A previous raw change-list or set may have saved a string for replay.
+            // The typed order now owns the list, including after a handle is recreated.
+            self.commandMutatedOptions = self.commandMutatedOptions.filter { !MPVOptionOwnership.isShaderList($0) }
+            self.desiredProperties = self.desiredProperties.filter { !MPVOptionOwnership.isShaderList($0.key) }
+            self.requestedRenderingQuality.shaderSources = sources
+            self.renderingOptionsDirty = true
+            self.publishGlobally(.videoShaders(sources))
+            self.refreshPlaybackDiagnostics()
+        }
+    }
+
+    func attach(to target: MPVRenderTarget) {
+        queue.async { [weak self] in
+            guard let self, !self.isClosed, !self.didRejectNativeOutput else {
+                return
+            }
 
             if self.usesAndroidOutput {
                 if let previous = self.renderTarget, previous.layerAddress == target.layerAddress {
@@ -75,10 +113,11 @@ package extension MPVSession {
 
                 self.videoOutput = self.didFallbackFromAndroidNative ? .gpu : MPVAndroidOutputPolicy.output(
                     self.configuration,
-                    display: target.displayCapabilities
+                    display: target.displayCapabilities,
+                    renderingQuality: self.requestedRenderingQuality
                 )
 
-                self.createHandle()
+                self.createHandleForSurface()
 
                 return
             }
@@ -109,7 +148,7 @@ package extension MPVSession {
 
             self.renderTarget = target
             self.outputHeadroom = max(1, target.outputHeadroom)
-            self.createHandle()
+            self.createHandleForSurface()
         }
     }
 
@@ -197,11 +236,8 @@ package extension MPVSession {
     func renderOutputSize() async -> MPVRenderOutputSize? {
         await withCheckedContinuation { continuation in
             queue.async { [weak self] in
-                guard let self else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                guard let values = self.getNode("osd-dimensions")?.mapValue,
+                guard let self,
+                      let values = self.getNode("osd-dimensions")?.mapValue,
                       let widthValue = values["w"]?.integerValue,
                       let heightValue = values["h"]?.integerValue,
                       let width = Int(exactly: widthValue),
@@ -251,6 +287,18 @@ package extension MPVSession {
         }
     }
 
+    private func createHandleForSurface() {
+        if needsSourceLoad, !playbackRequestIsActive {
+            replayCurrentSource()
+        } else {
+            createHandle()
+        }
+    }
+
+    private func publishShaderError(_ code: Int32, message: String) {
+        publishGlobally(.error(.commandFailed(context: "Set video shaders", code: code, message: message), fatal: false))
+    }
+
     private func updateRenderTargetImmediately(_ target: MPVRenderTarget, previous: MPVRenderTarget) {
         guard !previous.matches(target) else { return }
 
@@ -262,6 +310,13 @@ package extension MPVSession {
         // A stopped handle is retired. Save the new surface description for
         // replay without sending properties to an unavailable native client.
         guard handle != nil else { return }
+
+        if videoOutput == .sampleBuffer,
+           previous.drawableWidth != target.drawableWidth || previous.drawableHeight != target.drawableHeight
+        {
+            _ = setPropertyImmediately("avfoundation-osd-display-width", to: String(target.drawableWidth))
+            _ = setPropertyImmediately("avfoundation-osd-display-height", to: String(target.drawableHeight))
+        }
 
         if videoOutput == .metal {
             if changedColor {
@@ -374,19 +429,43 @@ package extension MPVSession {
         dispatchPrecondition(condition: .onQueue(queue))
         guard renderTarget != nil else { return }
 
+        if videoOutput == .sampleBuffer {
+            outputHeadroom = 1
+        }
+
         if isFileLoaded, getInt64("current-tracks/audio/id") == nil {
             // Preserve the position until a view attaches.
             destroyHandle(preservePlayback: true)
+
+            if videoOutput == .sampleBuffer {
+                // Keep the video's metadata for reattachment, but drop the
+                // display route as soon as the inline renderer is gone.
+                var media = latestSnapshot.mediaInformation
+                let hdr = media.hdr
+                media.hdr = hdrStatus(
+                    source: hdr.source,
+                    decoded: hdr.decoded,
+                    videoOutputInput: hdr.videoOutputInput,
+                    output: hdr.output,
+                    removingDisplay: true
+                )
+                publish(.media(media))
+            }
             renderTarget = nil
             isLoading = needsSourceLoad
-
             return
         }
 
         if handle != nil, playbackRequestIsActive {
             // Release video while keeping audio playback running.
             if let selection = getString("vid") {
-                desiredProperties["vid"] = selection
+                if configuration.cache.adaptsHLSBitrate, latestSnapshot.mediaInformation.container == "hls",
+                   requestedVideoSelection == "auto"
+                {
+                    hlsAdaptation.detachedVideoID = selection
+                } else {
+                    desiredProperties["vid"] = selection
+                }
             }
 
             var status: Int32 = 0
@@ -409,7 +488,7 @@ package extension MPVSession {
 
         renderTarget = nil
 
-        if needsSourceLoad {
+        if needsSourceLoad, playbackRequestIsActive {
             createHandle()
         }
 
@@ -419,13 +498,11 @@ package extension MPVSession {
     private func attachVideoOutput(to target: MPVRenderTarget) {
         dispatchPrecondition(condition: .onQueue(queue))
 
-        // Enabling video replaces mpv's position source. Capture the audio
-        // timeline first, including any seek requested while the file opens.
+        // Enabling video replaces mpv's position source. An outstanding seek
+        // still owns the destination when we realign audio and video.
         let currentPosition = isRequestedPlaylistEntryActive ? getDouble("time-pos").flatMap(Duration.init(mpvSeconds:)) : nil
-
-        let position = pendingSeekAfterLoad
-            ?? currentPosition
-            ?? lastPosition
+        let destination = seeks.pendingDestination()
+            ?? .init(position: (currentPosition ?? lastPosition).clampPositiveOrZero, precision: .exact)
 
         renderTarget = target
         outputHeadroom = target.outputHeadroom
@@ -433,6 +510,16 @@ package extension MPVSession {
         do {
             // Configure the surface before enabling video.
             try check(setPropertyImmediately("wid", to: String(target.layerAddress)), context: "Attach render surface")
+
+            if videoOutput == .sampleBuffer {
+                for (name, value) in [
+                    ("avfoundation-osd-layer", target.osdLayerAddress ?? 0),
+                    ("avfoundation-osd-display-width", Int64(target.drawableWidth)),
+                    ("avfoundation-osd-display-height", Int64(target.drawableHeight)),
+                ] {
+                    try check(setPropertyImmediately(name, to: String(value)), context: "Attach native subtitle surface")
+                }
+            }
 
             if videoOutput == .metal {
                 try check(
@@ -450,7 +537,13 @@ package extension MPVSession {
                 context: "Enable video output"
             )
 
-            try check(setPropertyImmediately("vid", to: requestedVideoSelection), context: "Restore video selection")
+            let selection = requestedVideoSelection
+            if !needsSourceLoad, selection == "auto", let variant = hlsAdaptation.detachedVideoID {
+                try check(setPropertyImmediately("file-local-options/vid", to: variant), context: "Restore HLS video")
+            } else {
+                try check(setPropertyImmediately("vid", to: selection), context: "Restore video selection")
+            }
+            hlsAdaptation.detachedVideoID = nil
 
             if !needsSourceLoad,
                getInt64("current-tracks/video/id") != nil,
@@ -461,10 +554,10 @@ package extension MPVSession {
                 // Reset both decoders and clocks together so queued audio cannot
                 // run ahead of the newly attached video. FILE_LOADED may still
                 // be queued even though native track selection has completed.
-                pendingSeekAfterLoad = position.clampPositiveOrZero
+                seeks.enqueue(destination)
 
                 if isFileLoaded {
-                    applyPendingSeekAfterLoad()
+                    applyDeferredSeek()
                 }
             }
 
@@ -472,7 +565,7 @@ package extension MPVSession {
             loadPendingSourceIfPossible()
             refreshMediaInformation()
         } catch {
-            publishFatalError(error)
+            failInitialization(error, globally: false)
         }
     }
 }

@@ -39,16 +39,15 @@ package extension MPVSession {
 
         guard !isClosed, handle == nil, !didRejectNativeOutput, allowStopped || !isStoppedForResourceRelease else { return }
 
+        // Only a replay or a new surface can reactivate a failed load.
+        guard !needsSourceLoad || playbackRequestIsActive else { return }
+
         resetMediaObservations()
         liveConfigurationFailure = nil
         fatalPlaybackError = nil
 
         guard let newHandle = mpv_create() else {
-            publishFatalError(
-                .clientCreationFailed,
-                globally: true
-            )
-
+            failInitialization(.clientCreationFailed, globally: true)
             return
         }
 
@@ -81,6 +80,7 @@ package extension MPVSession {
             }
 
             try check(platform.prepareHandle(newHandle), context: "Prepare native session")
+            try check(streams.install(on: newHandle), context: "Register seekable media sources")
             try setInitialOption("vo", value: renderTarget == nil ? "null" : platform.videoOutputName(videoOutput))
 
             for (name, value) in platform.initialOptions(configuration, renderTarget, videoOutput) {
@@ -101,12 +101,20 @@ package extension MPVSession {
             try setInitialOption("subs-match-os-language", value: "yes")
             try setInitialOption("subs-fallback", value: "yes")
 
+            if configuration.audio.isLevelMeteringEnabled {
+                // A native build without metering can still play the media.
+                let status = mpv_set_option_string(newHandle, "audio-level-meter", "yes")
+                if status != MPV_ERROR_OPTION_NOT_FOUND.rawValue {
+                    try check(status, context: "Enable audio level metering")
+                }
+            }
+
             if isTextSubtitleInterceptionEnabled {
                 try setInitialOption("sub-text-intercept", value: "yes")
             }
 
             renderingResolution = MPVRenderingOptions.resolve(
-                configuration.renderingQuality,
+                requestedRenderingQuality,
                 backend: videoOutput,
                 lowPowerMode: platform.lowPowerMode()
             )
@@ -115,10 +123,8 @@ package extension MPVSession {
                 try setInitialOption(name, value: value)
             }
 
-            for path in renderingResolution?.shaderPaths ?? [] {
-                // The append operation disables string-list splitting, preserving
-                // literal colons and backslashes in local shader paths.
-                try setInitialOption("glsl-shaders-append", value: path)
+            if let paths = renderingResolution?.shaderPaths, !paths.isEmpty {
+                try check(setShaderPaths(paths, on: newHandle), context: "Set shader paths")
             }
 
             for (name, value) in MPVRenderingOptions
@@ -152,11 +158,6 @@ package extension MPVSession {
             try setInitialOption("volume", value: Self.format(configuration.volume))
             try setInitialOption("speed", value: Self.format(configuration.playbackRate))
 
-            // Transport-stream seeks can land between keyframes. Decode from
-            // earlier packets so precise seeks can reach the requested frame
-            // instead of waiting for the next keyframe beyond the target.
-            try setInitialOption("hr-seek-demuxer-offset", value: "0.5")
-
             // The Core Animation layer and mpv output descriptions must agree.
             // Extended linear P3 retains EDR values; the sRGB target deliberately
             // makes mpv tone-map HDR on displays where EDR is unavailable.
@@ -181,11 +182,12 @@ package extension MPVSession {
 
             try check(mpv_initialize(newHandle), context: "Initialize mpv")
             try check(mpv_hook_add(newHandle, 0, "on_preloaded", 0), context: "Observe available tracks")
+            try observeProperties()
         } catch {
-            publishFatalError(error, globally: true)
             mpv_destroy(newHandle)
             handle = nil
-
+            renderingResolution = nil
+            failInitialization(error, globally: true)
             return
         }
 
@@ -198,7 +200,6 @@ package extension MPVSession {
             )
         }
 
-        observeProperties()
         startDiagnosticsTimer()
         applyDesiredProperties()
         loadPendingSourceIfPossible()
@@ -221,10 +222,20 @@ package extension MPVSession {
 
     func destroyHandle(preservePlayback: Bool, alreadyShuttingDown: Bool = false) {
         dispatchPrecondition(condition: .onQueue(queue))
+        streams.reset()
         cancelSubtitleQueries()
+        cancelExternalTrackRequests(discardingNativeRequest: true)
+        for index in externalTracks.indices {
+            externalTracks[index].isLoaded = false
+        }
         diagnosticsTimer?.cancel()
         diagnosticsTimer = nil
-        completePiPSeek(false)
+        // Retire an unsent wait before capturing the position for a replacement client.
+        if preservePlayback {
+            seeks.cancelWaiter()
+        } else {
+            seeks.reset()
+        }
 
         // A deferred load has no native session to retire. Preserve its
         // pending state across surface changes, but fully clear it on shutdown.
@@ -233,21 +244,15 @@ package extension MPVSession {
         }
 
         if handle != nil, preservePlayback, isFileLoaded || isLoading {
-            lastPosition =
-                pendingSeekAfterLoad
-                    ?? getDouble("time-pos").flatMap(Duration.init(mpvSeconds:))
-                    ?? lastPosition
-
-            pendingStartTime = lastPosition
-            pendingSeekAfterLoad = nil
-
-            if !isDisplaySwitchInProgress {
-                shouldAutoPlay = !(getFlag("pause") ?? isPaused)
-            }
-
+            let destination = seeks.pendingDestination()
+                ?? .init(position: getDouble("time-pos").flatMap(Duration.init(mpvSeconds:)) ?? lastPosition, precision: .exact)
+            lastPosition = destination.position
             needsSourceLoad = sourceURL != nil
+            seeks.prepareLoad(at: destination)
+
+            refreshPauseState()
+
             snapshotRuntimeProperties()
-            pendingExternalTracks = externalTracks
         }
 
         if let oldHandle = handle {
@@ -259,6 +264,7 @@ package extension MPVSession {
             }
 
             handle = nil
+            cancelAudioStartupObservation()
             mpv_set_wakeup_callback(oldHandle, nil, nil)
             mpv_wakeup(oldHandle)
 
@@ -272,6 +278,15 @@ package extension MPVSession {
 
             lifecycleDiagnostics.handlesDestroyed &+= 1
         }
+        renderingResolution = nil
+        seeks.retireNative()
+        seekUptime = nil
+
+        // Canceled async readers may hold security-scoped resources until the
+        // native handle has joined its command workers above.
+        for url in externalSecurityScopedURLs {
+            releaseUnusedExternalAccess(for: url)
+        }
 
         clearTextSubtitleSnapshot()
 
@@ -279,10 +294,12 @@ package extension MPVSession {
         isFileLoaded = false
         isSeeking = false
         isPausedForCache = false
+        isWaitingForAudioOutput = false
         isIdle = true
         hasPlaybackStarted = false
         requestedPlaylistEntryID = nil
         activePlaylistEntryID = nil
+        resetPlaylistExpansion()
 
         if preservePlayback, needsSourceLoad {
             publishState(.loading)
@@ -293,21 +310,45 @@ package extension MPVSession {
             isStoppedForResourceRelease = true
             isPaused = true
             shouldAutoPlay = false
+            isWaitingForDisplayPreparation = false
             didReachEnd = false
-            sourceURL = nil
-            pendingStartTime = nil
-            pendingSeekAfterLoad = nil
+            mediaSource = nil
+            sourceArgument = nil
             needsSourceLoad = false
             lastPosition = .zero
             lastDuration = .zero
             lastSeekable = false
-            requestedLoadUptime = nil
-            seekUptime = nil
             stopSecurityScopedAccess()
             stopExternalSecurityScopedAccess()
             externalTracks.removeAll()
-            pendingExternalTracks.removeAll()
             publishState(.stopped)
+        }
+    }
+
+    /// libmpv accepts the whole list as a node. This preserves literal path separators and the caller's order.
+    func setShaderPaths(_ paths: [String], on handle: OpaquePointer) -> Int32 {
+        let strings = paths.map { strdup($0) }
+        defer { for pointer in strings {
+            free(pointer)
+        } }
+        guard let count = Int32(exactly: paths.count), !strings.contains(nil) else {
+            return MPV_ERROR_NOMEM.rawValue
+        }
+
+        var nodes = strings.map { string in
+            var node = mpv_node()
+            node.format = MPV_FORMAT_STRING
+            node.u.string = string
+            return node
+        }
+        return nodes.withUnsafeMutableBufferPointer { buffer in
+            var list = mpv_node_list(num: count, values: buffer.baseAddress, keys: nil)
+            return withUnsafeMutablePointer(to: &list) { list in
+                var node = mpv_node()
+                node.format = MPV_FORMAT_NODE_ARRAY
+                node.u.list = list
+                return mpv_set_property(handle, "glsl-shaders", MPV_FORMAT_NODE, &node)
+            }
         }
     }
 }

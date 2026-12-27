@@ -29,12 +29,18 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
     var resizeCoordinatorTimingOverrideForTesting:
         MPVRenderSurfaceResizeCoordinator.Timing?
 
+    /// Injects a display endpoint without requiring physical HDMI hardware.
+    var displayMatchingTargetOverrideForTesting: (any MPVDisplayMatchingTarget)?
+
+    let surfaceToken = UUID()
+    private(set) var headroomPollCount = 0
     private var attachedLayerAddress: Int64?
     private var isRetainedForPictureInPicture = false
-    private let surfaceToken = UUID()
     private var surfaceConfiguration: MPVRenderSurfaceConfiguration?
+    @MPVMainActorResource
     private var headroomObservationTimer: Timer?
     private var displayRefreshTask: Task<Void, Never>?
+    @MPVMainActorResource
     private var geometryDisplayLink: CADisplayLink?
     private var geometryTrackingStartedAt: CFTimeInterval = 0
     private var lastUncoordinatedLayoutUptimeNanoseconds: UInt64?
@@ -51,9 +57,10 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
 
     private lazy var displayMatchingCoordinator: MPVDisplayMatchingCoordinator = {
         let coordinator = MPVDisplayMatchingCoordinator()
+        let token = surfaceToken
 
-        coordinator.displayModeSwitchDidChange = { [weak self, weak player] switching in
-            player?.setDisplaySwitchInProgress(switching)
+        coordinator.displayModeSwitchDidChange = { [weak self, weak player] mode in
+            player?.setDisplaySwitch(mode, for: token)
             self?.scheduleDisplayRefresh()
         }
 
@@ -63,7 +70,9 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
     private weak var videoOverlayContainer: MPVPlatformView?
 
     #if os(macOS) && !targetEnvironment(macCatalyst)
+    @MPVMainActorResource
     private var notificationObservations: [NSObjectProtocol] = []
+    @MPVMainActorResource
     private var windowNotificationObservations: [NSObjectProtocol] = []
     private var isAnimatedGeometryTransition = false
 
@@ -75,6 +84,7 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
     /// Simulated backing-scale input for deterministic integration tests.
     var displayScaleOverrideForTesting: CGFloat?
     #elseif canImport(UIKit)
+    @MPVMainActorResource
     private var notificationObservations: [NSObjectProtocol] = []
     private var registeredTransitionIdentifier: ObjectIdentifier?
     #if os(iOS)
@@ -182,21 +192,24 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
         configureBaseLayer()
     }
 
-    isolated deinit {
-        geometryDisplayLink?.invalidate()
-        headroomObservationTimer?.invalidate()
+    nonisolated deinit {
         displayRefreshTask?.cancel()
         #if os(macOS) && !targetEnvironment(macCatalyst)
         appKitTransitionStateTimeoutTask?.cancel()
-
-        for observation in notificationObservations + windowNotificationObservations {
-            notificationCenter.removeObserver(observation)
-        }
-        #elseif canImport(UIKit)
-        for observation in notificationObservations {
-            notificationCenter.removeObserver(observation)
-        }
+        let observations = [_notificationObservations, _windowNotificationObservations]
+        #else
+        let observations = [_notificationObservations]
         #endif
+        performMainActorCleanup { [_geometryDisplayLink, _headroomObservationTimer, notificationCenter, observations] in
+            _geometryDisplayLink.wrappedValue?.invalidate()
+            _headroomObservationTimer.wrappedValue?.invalidate()
+            for observation in observations.flatMap(\.wrappedValue) {
+                notificationCenter.removeObserver(observation)
+            }
+            _geometryDisplayLink.release()
+            _headroomObservationTimer.release()
+            observations.forEach { $0.release() }
+        }
     }
 
     #if os(macOS) && !targetEnvironment(macCatalyst)
@@ -304,8 +317,6 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
     public func activateRenderingSurface() {
         guard window != nil else { return }
 
-        startHeadroomObservation()
-
         let wasActive = player.isRenderSurfaceActive(token: surfaceToken)
 
         player.activateRenderSurface(token: surfaceToken)
@@ -342,14 +353,7 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
            player.isRenderSurfaceActive(token: surfaceToken)
         {
             player.sampleBufferDisplayLayer.removeFromSuperlayer()
-            player.subtitleDisplayLayer.removeFromSuperlayer()
-
-            player.updateSampleBufferOutput(
-                displayCapabilities: .unknown,
-                configuredDynamicRange: surfaceConfiguration?.configuredDynamicRange ?? .automatic,
-                policyFallbackReason: surfaceConfiguration?.policyFallbackReason == .unsupportedPolicy
-                    ? .unsupportedPolicy : nil
-            )
+            player.sampleBufferOSDLayer.removeFromSuperlayer()
         }
 
         resizeCoordinator.deactivate()
@@ -370,6 +374,11 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
         registeredTransitionIdentifier = nil
         lastUncoordinatedLayoutUptimeNanoseconds = nil
         #endif
+    }
+
+    func displayMatchingForPreparation() -> MPVDisplayMatchingCoordinator {
+        updateDisplayMatching()
+        return displayMatchingCoordinator
     }
 
     /// Keep the SwiftUI host outside a representable that can be dismantled
@@ -413,13 +422,19 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
 
     func swiftUISourceWasDismantled() {
         #if os(macOS) && !targetEnvironment(macCatalyst)
-        guard isRetainedForPictureInPicture else { return }
+        guard isRetainedForPictureInPicture else {
+            return
+        }
 
         // SwiftUI retires the source graph after dismantle returns. Refresh the
         // independent PiP host on the next turn so it keeps scheduling updates.
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.isRetainedForPictureInPicture,
-                  let host = self.videoOverlayHost else { return }
+            guard let self,
+                  self.isRetainedForPictureInPicture,
+                  let host = self.videoOverlayHost
+            else {
+                return
+            }
 
             host.needsLayout = true
             host.layoutSubtreeIfNeeded()
@@ -429,9 +444,8 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
     }
 
     private func refreshRenderingConfiguration(updateGeometry: Bool) {
+        updateHeadroomObservation()
         guard window != nil else { return }
-
-        startHeadroomObservation()
 
         if player.videoOutput == .sampleBuffer {
             updateSampleBufferSurface()
@@ -636,12 +650,10 @@ extension MPVPlatformVideoPlayer {
         guard isActiveRenderingSurface, bounds.width > 0, bounds.height > 0 else { return }
 
         let displayLayer = player.sampleBufferDisplayLayer
-        let subtitleLayer = player.subtitleDisplayLayer
+        let osdLayer = player.sampleBufferOSDLayer
         let scale = platformScale
 
-        if displayLayer.superlayer !== metalLayer || displayLayer.contentsScale != scale
-            || subtitleLayer.superlayer !== metalLayer || subtitleLayer.contentsScale != scale
-        {
+        if displayLayer.superlayer !== metalLayer || osdLayer.superlayer !== metalLayer || displayLayer.contentsScale != scale {
             applyWithoutImplicitAnimations {
                 if displayLayer.superlayer !== metalLayer {
                     displayLayer.removeFromSuperlayer()
@@ -649,23 +661,16 @@ extension MPVPlatformVideoPlayer {
                     (metalLayer as? MPVMetalLayer)?.videoSublayer = displayLayer
                 }
 
-                displayLayer.contentsScale = scale
-
-                // JellyReco: subtitles on their own layer right above the video.
-                subtitleLayer.contentsScale = scale
-                if subtitleLayer.superlayer !== metalLayer {
-                    subtitleLayer.removeFromSuperlayer()
-                    metalLayer.insertSublayer(subtitleLayer, above: displayLayer)
-                    if let backing = metalLayer as? MPVMetalLayer {
-                        backing.subtitleSublayerDidResize = { [weak player = self.player] size in
-                            player?.updateSubtitleLayer(pixelSize: size)
-                        }
-                        backing.subtitleSublayer = subtitleLayer
-                    }
+                if osdLayer.superlayer !== metalLayer {
+                    osdLayer.removeFromSuperlayer()
+                    metalLayer.insertSublayer(osdLayer, above: displayLayer)
+                    (metalLayer as? MPVMetalLayer)?.osdSublayer = osdLayer
                 }
+                displayLayer.contentsScale = scale
+                osdLayer.contentsScale = scale
+                osdLayer.videoGravity = .resize   // JellyReco: the whole screen (see MPVAppleSessionAdapter)
             }
         }
-        player.updateSubtitleLayer(pixelSize: CGSize(width: bounds.width * scale, height: bounds.height * scale))
 
         let configuration = makeSurfaceConfiguration()
 
@@ -676,7 +681,8 @@ extension MPVPlatformVideoPlayer {
             displayCapabilities: configuration.displayCapabilities,
             configuredDynamicRange: configuration.configuredDynamicRange,
             policyFallbackReason: configuration.policyFallbackReason,
-            colorConfiguration: configuration.colorConfiguration
+            colorConfiguration: configuration.colorConfiguration,
+            drawableSize: CGSize(width: bounds.width * scale, height: bounds.height * scale)
         )
 
         player.attachSampleBufferOutput()
@@ -777,7 +783,10 @@ private extension MPVPlatformVideoPlayer {
     func observePlayerRenderingState() {
         withObservationTracking {
             _ = player.mediaInformation
+            _ = player.playbackRate
             _ = player.state
+            _ = player.isPaused
+            _ = player.isPlaybackReady
             _ = player.videoOutput
             _ = player.dolbyVisionStatus
         } onChange: { [weak self] in
@@ -838,13 +847,12 @@ private extension MPVPlatformVideoPlayer {
     }
     #endif
 
-    // NSScreen has no current-headroom notification. Sample at a bounded rate
-    // while attached, including paused playback and brightness/reference changes.
-    // Quantization in the surface contract prevents tiny changes from reaching mpv.
-    func startHeadroomObservation() {
-        // Keep watching HDR-capable Metal playback even at headroom 1 so a
-        // brightness or power change can restore EDR without another media event.
-        let needsObservation = player.videoOutput == .metal && player.configuration.hdrPolicy != .disabled
+    // Paused HDR frames still track display brightness. A stopped player keeps
+    // its HDR metadata for replay after the renderer has been released.
+    func updateHeadroomObservation() {
+        let needsObservation = window != nil && isActiveRenderingSurface
+            && player.state != .idle && player.state != .stopped
+            && player.videoOutput == .metal && player.configuration.hdrPolicy != .disabled
             && (player.mediaInformation.hdr.isHDRContent || player.configuration.hdrPolicy == .always
                 || player.configuration.hdrPolicy == .constrained || surfaceConfiguration?.usesExtendedDynamicRange == true)
 
@@ -857,8 +865,9 @@ private extension MPVPlatformVideoPlayer {
 
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.isActiveRenderingSurface else { return }
+                guard let self else { return }
 
+                self.headroomPollCount += 1
                 self.refreshRenderingConfiguration(updateGeometry: false)
             }
         }
@@ -894,7 +903,6 @@ private extension MPVPlatformVideoPlayer {
 
             detach()
         } else {
-            startHeadroomObservation()
             activateRenderingSurface()
         }
     }
@@ -917,8 +925,13 @@ private extension MPVPlatformVideoPlayer {
     }
 
     func startTrackingPresentationGeometry() {
-        guard player.videoOutput == .metal, isActiveRenderingSurface, window != nil,
-              geometryDisplayLink == nil else { return }
+        guard player.videoOutput == .metal,
+              isActiveRenderingSurface,
+              window != nil,
+              geometryDisplayLink == nil
+        else {
+            return
+        }
 
         geometryTrackingStartedAt = CACurrentMediaTime()
         synchronizeRenderTargetAfterGeometryChange(kind: .animatedTransition)
@@ -1166,6 +1179,11 @@ private extension MPVPlatformVideoPlayer {
     }
 
     func updateDisplayMatching() {
+        // A replacement coordinator may already be idle and emit no change.
+        // Synchronize its current state to release the previous surface's hold.
+        defer {
+            player.setDisplaySwitch(displayMatchingCoordinator.modeSwitch, for: surfaceToken)
+        }
         guard player.configuration.displayMatching != .disabled else {
             displayMatchingCoordinator.detach()
             return
@@ -1176,14 +1194,17 @@ private extension MPVPlatformVideoPlayer {
             : surfaceConfiguration?.usesExtendedDynamicRange == true
 
         displayMatchingCoordinator.update(
-            target: MPVPlatformDisplayMatchingTarget.make(for: window),
+            target: displayMatchingTargetOverrideForTesting ?? MPVPlatformDisplayMatchingTarget.make(for: window),
             media: player.mediaInformation,
             mediaGeneration: player.mediaGeneration,
+            playbackRate: player.playbackRate,
             state: player.state,
             isActive: isActiveRenderingSurface,
             outputUsesHDR: outputUsesHDR,
             videoOutput: player.videoOutput,
-            dolbyVisionStatus: player.dolbyVisionStatus
+            dolbyVisionStatus: player.dolbyVisionStatus,
+            isPaused: player.isPaused,
+            isPlaybackReady: player.isPlaybackReady
         )
     }
 

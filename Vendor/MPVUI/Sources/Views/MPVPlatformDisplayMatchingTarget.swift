@@ -14,11 +14,11 @@ enum MPVPlatformDisplayMatchingTarget {
 
     static func make(for window: PlatformWindow?) -> (any MPVDisplayMatchingTarget)? {
         #if os(tvOS)
-        return window.map { MPVTVDisplayMatchingTarget(manager: $0.avDisplayManager) }
+        window.map { MPVTVDisplayMatchingTarget(manager: $0.avDisplayManager) }
         #else
         // iOS exposes presentation cadence hints, not AVDisplayManager. macOS
         // mode changes require a separate desktop-wide selection/restore policy.
-        return nil
+        nil
         #endif
     }
 }
@@ -82,7 +82,7 @@ extension MPVTVDisplayMatchingTarget: MPVDisplayMatchingTarget {
             NSNotification.Name.AVDisplayManagerModeSwitchEnd,
             NSNotification.Name.AVDisplayManagerModeSwitchSettingsChanged,
         ].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: manager, queue: .main) { _ in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { onChange() }
             }
         }

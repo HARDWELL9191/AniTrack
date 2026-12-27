@@ -92,8 +92,21 @@ public final class MPVPictureInPictureController {
         #endif
     }
 
-    isolated deinit {
-        invalidate()
+    nonisolated deinit {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        performMainActorCleanup { [sampleBufferController, overlayRenderer, overlaySurface, player] in
+            sampleBufferController?.invalidate()
+            overlayRenderer?.invalidate()
+            if overlayRenderer != nil {
+                player?.clearPictureInPictureOverlay()
+            }
+            overlaySurface?.videoOverlayHost?.isHidden = false
+        }
+        #elseif os(macOS)
+        performMainActorCleanup { [macController] in
+            macController?.invalidate()
+        }
+        #endif
     }
 
     /// Requests picture in picture. Call after ``isPossible`` becomes `true`.
@@ -251,15 +264,17 @@ public final class MPVPictureInPictureController {
         }
 
         isNativeRendering = enabled
-        // JellyReco: PiP shows only the video layer, so subtitles go into its frames meanwhile.
-        player?.setSubtitleCompositing(enabled)
 
         if enabled {
             updateNativeOverlay()
         } else {
+            // The surface can own the last player reference. Its release can
+            // reenter invalidate() and read overlaySurface during this write.
+            let retiredSurface = overlaySurface
             removeNativeOverlay()
             overlaySurface = nil
             overlayLayoutWidth = nil
+            withExtendedLifetime(retiredSurface) {}
         }
     }
 

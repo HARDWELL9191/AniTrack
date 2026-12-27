@@ -1,17 +1,14 @@
 import CMPV
 import Foundation
 
-#if canImport(Darwin)
-import Darwin
-#endif
-
 // Observes semantic subtitle snapshots and manages cancellable cue queries.
 extension MPVSession {
 
     package struct SubtitleQuery {
 
-        let cancellation: MPVSubtitleQueryCancellation
-        let continuation: CheckedContinuation<[TimedTextSubtitleSnapshot], any Error>
+        let cancellation: MPVOperationCancellation
+        let continuation: CheckedContinuation<MPVNodeValue, any Error>
+        var timestamp: Duration?
     }
 
     package static let textSubtitleSnapshotRefreshProperties: Set<String> = [
@@ -41,71 +38,16 @@ extension MPVSession {
     public func textSubtitleSnapshots(
         for track: MPVMediaTrackIdentifier
     ) async throws -> [TimedTextSubtitleSnapshot] {
-        let cancellation = MPVSubtitleQueryCancellation()
+        try await queryTextSubtitles(for: track) { MPVTextSubtitleTimeline.snapshots(from: $0) }
+    }
 
-        return try await withTaskCancellationHandler {
-            try Task.checkCancellation()
-
-            return try await withCheckedThrowingContinuation { continuation in
-                queue.async { [self] in
-                    guard !cancellation.isCancelled else {
-                        continuation.resume(throwing: CancellationError())
-                        return
-                    }
-                    guard let handle, isFileLoaded, track.type == .subtitle else {
-                        continuation.resume(throwing: MPVPlayerError.commandFailed(
-                            context: "Read text subtitles",
-                            code: MPV_ERROR_INVALID_PARAMETER.rawValue,
-                            message: "A loaded text subtitle track is required."
-                        ))
-
-                        return
-                    }
-
-                    let id = nextSubtitleQueryID
-
-                    nextSubtitleQueryID &+= 1
-
-                    subtitleQueries[id] = SubtitleQuery(
-                        cancellation: cancellation,
-                        continuation: continuation
-                    )
-
-                    let command = ["sub-text-cues", String(track.mpvID)]
-
-                    var arguments: [UnsafePointer<CChar>?] = command.map { argument in
-                        guard let duplicate = strdup(argument) else { return nil }
-
-                        return UnsafePointer(duplicate)
-                    }
-                    arguments.append(nil)
-
-                    defer {
-                        for case let pointer? in arguments {
-                            free(UnsafeMutablePointer(mutating: pointer))
-                        }
-                    }
-
-                    let status = mpv_command_async(handle, id, &arguments)
-
-                    if status < 0 {
-                        subtitleQueries.removeValue(forKey: id)
-                        continuation.resume(throwing: subtitleQueryError(status))
-                    }
-                }
-            }
-        } onCancel: { [weak self] in
-            cancellation.cancel()
-
-            self?.queue.async { [weak self] in
-                self?.cancelSubtitleQueries(matching: cancellation)
-            }
-        }
+    package func textSubtitleSnapshot(for track: MPVMediaTrackIdentifier, at timestamp: Duration) async throws -> TextSubtitleSnapshot {
+        try await queryTextSubtitles(for: track, at: timestamp) { MPVTextSubtitleTimeline.snapshot(from: $0, at: timestamp) }
     }
 
     package func setTextSubtitleInterceptionEnabled(_ enabled: Bool) {
         queue.async { [weak self] in
-            guard let self, enabled != self.isTextSubtitleInterceptionEnabled else { return }
+            guard let self, !self.isClosed, enabled != self.isTextSubtitleInterceptionEnabled else { return }
 
             if let handle = self.handle {
                 let status = self.setPropertyImmediately("sub-text-intercept", to: enabled ? "yes" : "no")
@@ -122,7 +64,7 @@ extension MPVSession {
 
             self.isTextSubtitleInterceptionEnabled = enabled
             self.lastTextSubtitleSnapshot = TextSubtitleSnapshot()
-            self.publish(.textSubtitles(TextSubtitleSnapshot()))
+            self.publish(.textSubtitles(self.lastTextSubtitleSnapshot))
 
             if enabled {
                 self.observeTextSubtitleSnapshot()
@@ -131,21 +73,21 @@ extension MPVSession {
         }
     }
 
-    package func subtitleQueryError(_ status: Int32) -> MPVPlayerError {
+    package func subtitleQueryError(_ status: Int32, message: String? = nil) -> MPVPlayerError {
         .commandFailed(
             context: "Read text subtitles",
             code: status,
-            message: String(cString: mpv_error_string(status))
+            message: message ?? String(cString: mpv_error_string(status))
         )
     }
 
-    package func cancelSubtitleQueries(matching cancellation: MPVSubtitleQueryCancellation? = nil) {
+    package func cancelSubtitleQueries(matching cancellation: MPVOperationCancellation? = nil) {
         for (id, query) in subtitleQueries where cancellation == nil || query.cancellation === cancellation {
             if let handle {
                 mpv_abort_async_command(handle, id)
             }
 
-            subtitleQueries.removeValue(forKey: id)
+            removeSubtitleQuery(id)
             query.continuation.resume(throwing: CancellationError())
         }
     }
@@ -174,7 +116,7 @@ extension MPVSession {
     }
 
     package func refreshTextSubtitleSnapshot() {
-        guard isTextSubtitleInterceptionEnabled else { return }
+        guard isTextSubtitleInterceptionEnabled, !isSeeking else { return }
 
         updateTextSubtitleSnapshot(from: getNode("sub-text-snapshot"))
     }
@@ -182,7 +124,7 @@ extension MPVSession {
     package func updateTextSubtitleSnapshot(from node: MPVNodeValue?) {
         guard isTextSubtitleInterceptionEnabled, !isSeeking else { return }
 
-        let snapshot = MPVTextSubtitleParser.snapshot(from: node)
+        let snapshot = MPVTextSubtitleParser.snapshot(from: node, reusing: lastTextSubtitleSnapshot)
         guard snapshot != lastTextSubtitleSnapshot else { return }
 
         lastTextSubtitleSnapshot = snapshot
@@ -195,6 +137,78 @@ extension MPVSession {
         }
 
         lastTextSubtitleSnapshot = TextSubtitleSnapshot()
-        publish(.textSubtitles(TextSubtitleSnapshot()))
+        publish(.textSubtitles(lastTextSubtitleSnapshot))
+    }
+
+    @discardableResult
+    func removeSubtitleQuery(_ id: UInt64) -> (query: SubtitleQuery, failure: String?)? {
+        guard let query = subtitleQueries.removeValue(forKey: id) else { return nil }
+
+        return (query, streams.finishQuery(id))
+    }
+
+    // Copy the borrowed command reply on the session queue, then parse it away from playback.
+    @concurrent
+    private func queryTextSubtitles<Value: Sendable>(
+        for track: MPVMediaTrackIdentifier,
+        at timestamp: Duration? = nil,
+        parse: @Sendable (MPVNodeValue) -> Value?
+    ) async throws -> Value {
+        let cancellation = MPVOperationCancellation()
+
+        let cues: MPVNodeValue = try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+
+            return try await withCheckedThrowingContinuation { continuation in
+                queue.async { [self] in
+                    guard !cancellation.isCancelled else {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    guard let handle, isFileLoaded, track.type == .subtitle else {
+                        continuation.resume(
+                            throwing: MPVPlayerError.commandFailed(
+                                context: "Read text subtitles",
+                                code: MPV_ERROR_INVALID_PARAMETER.rawValue,
+                                message: "A loaded text subtitle track is required."
+                            )
+                        )
+
+                        return
+                    }
+
+                    let id = nextNativeCommandID
+
+                    nextNativeCommandID &+= 1
+
+                    streams.beginQuery(id)
+                    subtitleQueries[id] = SubtitleQuery(
+                        cancellation: cancellation,
+                        continuation: continuation,
+                        timestamp: timestamp
+                    )
+
+                    let status = Self.withCommandArguments(["sub-text-cues", String(track.mpvID)]) {
+                        mpv_command_async(handle, id, $0)
+                    }
+                    if status < 0 {
+                        removeSubtitleQuery(id)
+                        continuation.resume(throwing: subtitleQueryError(status))
+                    }
+                }
+            }
+        } onCancel: { [weak self] in
+            cancellation.cancel()
+
+            self?.queue.async { [weak self] in
+                self?.cancelSubtitleQueries(matching: cancellation)
+            }
+        }
+
+        try Task.checkCancellation()
+        guard let result = parse(cues) else { throw subtitleQueryError(MPV_ERROR_GENERIC.rawValue) }
+
+        try Task.checkCancellation()
+        return result
     }
 }

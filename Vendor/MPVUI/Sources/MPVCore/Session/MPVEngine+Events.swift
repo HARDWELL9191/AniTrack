@@ -7,7 +7,9 @@ package extension MPVSession {
 
     private enum PropertySnapshot {
 
+        case audio
         case buffer
+        case tracks
         case media
     }
 
@@ -21,13 +23,13 @@ package extension MPVSession {
         "seekable",
         "duration",
         "time-pos",
-        "cache-buffering-state",
-        "demuxer-cache-duration",
+        // Cache updates invalidate the whole map. Track selection and A/V
+        // reconfiguration invalidate track-list together with its aliases.
         "demuxer-cache-state",
+        // Decoder transitions flush earlier snapshots. Observe them before
+        // the related track and video invalidations so those share one read.
+        "hwdec-current",
         "track-list",
-        "current-tracks/audio/id",
-        "current-tracks/video/id",
-        "current-tracks/sub/id",
         "media-title",
         "metadata",
         "chapter-list",
@@ -36,11 +38,6 @@ package extension MPVSession {
         "video-params",
         "video-dec-params",
         "video-target-params",
-        "audio-params",
-        "video-codec",
-        "video-format",
-        "audio-codec-name",
-        "hwdec-current",
         "file-format",
         "file-size",
         "estimated-vf-fps",
@@ -48,10 +45,18 @@ package extension MPVSession {
         "volume",
         "mute",
         "speed",
-    ]
+    ] + audioOutputProperties
+
+    #if canImport(Darwin)
+    private static let audioOutputProperties = ["audio-output-waiting"]
+    #else
+    private static let audioOutputProperties: [String] = []
+    #endif
 
     var isRequestedPlaylistEntryActive: Bool {
-        guard playbackRequestIsActive else { return false }
+        guard playbackRequestIsActive,
+              expandedPlaylistEntries.isEmpty || activePlaylistEntryID != nil
+        else { return false }
 
         return Self.nativeDiagnosticMatchesCurrentEntry(requested: requestedPlaylistEntryID, active: activePlaylistEntryID)
     }
@@ -60,18 +65,18 @@ package extension MPVSession {
         requested == nil || active == requested
     }
 
-    func observeProperties() {
+    func observeProperties() throws(MPVPlayerError) {
         guard let handle else { return }
 
         for (index, property) in Self.observedProperties.enumerated() {
             let format: mpv_format = switch property {
             case "hwdec-current":
                 MPV_FORMAT_STRING
-            case "paused-for-cache":
+            case "idle-active", "paused-for-cache", "audio-output-waiting", "seekable":
                 MPV_FORMAT_FLAG
-            case "cache-buffering-state", "chapter":
+            case "chapter":
                 MPV_FORMAT_INT64
-            case "time-pos", "duration", "estimated-vf-fps", "container-fps", "demuxer-cache-duration":
+            case "time-pos", "duration", "estimated-vf-fps", "container-fps":
                 // Scalar observations suppress notifications for unchanged
                 // values. Position events also carry the value into Swift.
                 MPV_FORMAT_DOUBLE
@@ -85,7 +90,7 @@ package extension MPVSession {
                 MPV_FORMAT_NONE
             }
 
-            let status = mpv_observe_property(
+            let status = native.observe(
                 handle,
                 UInt64(index + 1),
                 property,
@@ -93,7 +98,13 @@ package extension MPVSession {
             )
 
             if status < 0 {
-                publishCommandError(status, context: "Observe \(property)")
+                // Missing transport notifications make the clock or waiting state unreliable.
+                switch property {
+                case "time-pos", "pause", "seeking", "paused-for-cache", "idle-active", "eof-reached", "audio-output-waiting":
+                    try check(status, context: "Observe \(property)")
+                default:
+                    publishCommandError(status, context: "Observe \(property)")
+                }
             }
         }
 
@@ -130,8 +141,8 @@ package extension MPVSession {
 
     // A single native update invalidates several properties backed by the same
     // snapshot. Read that snapshot once per burst, before leaving the drain.
-    // Only property-derived snapshots are replaceable; lifecycle and command
-    // events remain ordered and flush pending work before changing state.
+    // Reconfiguration and property events invalidate the same snapshots.
+    // Lifecycle and command events flush pending work before changing state.
     func coalescingPropertySnapshots(_ body: () -> Void) {
         dispatchPrecondition(condition: .onQueue(queue))
         precondition(!isCoalescingPropertySnapshots)
@@ -150,8 +161,15 @@ package extension MPVSession {
     func handleEvent(_ event: mpv_event) {
         dispatchPrecondition(condition: .onQueue(queue))
 
-        if event.event_id != MPV_EVENT_PROPERTY_CHANGE {
+        switch event.event_id {
+        case MPV_EVENT_PROPERTY_CHANGE, MPV_EVENT_VIDEO_RECONFIG, MPV_EVENT_AUDIO_RECONFIG, MPV_EVENT_LOG_MESSAGE:
+            break
+        default:
+            let eventHandle = handle
             flushPropertySnapshots()
+            // A failed HLS rollback can retire the client while flushing a
+            // cache update. Its borrowed event payload is no longer valid.
+            guard handle == eventHandle else { return }
         }
 
         if event.event_id != MPV_EVENT_NONE {
@@ -160,13 +178,19 @@ package extension MPVSession {
 
         switch event.event_id {
         case MPV_EVENT_HOOK:
-            guard let handle, let data = event.data else { return }
+            guard let handle, let data = event.data else {
+                return
+            }
 
             let hook = data.assumingMemoryBound(to: mpv_event_hook.self).pointee
 
             if isRequestedPlaylistEntryActive, getFlag("playback-abort") != true {
                 pendingPreloadHookID = hook.id
-                refreshMediaInformation()
+                // Only surface discovery and display matching need metadata
+                // before mpv selects tracks and starts the decoders.
+                if renderTarget == nil || isWaitingForDisplayPreparation {
+                    refreshMediaInformation()
+                }
                 continuePreloadIfPossible()
             } else {
                 // A replacement or stop can overtake delivery of this hook.
@@ -174,32 +198,50 @@ package extension MPVSession {
             }
 
         case MPV_EVENT_COMMAND_REPLY:
-            guard let query = subtitleQueries.removeValue(forKey: event.reply_userdata) else { return }
+            if let request = activeExternalTrackRequest, request.id == event.reply_userdata {
+                finishExternalTrackRequest(request, status: event.error)
+                return
+            }
+            guard let (query, failure) = removeSubtitleQuery(event.reply_userdata) else {
+                return
+            }
 
             if query.cancellation.isCancelled {
                 query.continuation.resume(throwing: CancellationError())
+            } else if let failure {
+                // A demuxer can interpret a failed read as EOF and return a partial timeline.
+                query.continuation.resume(throwing: subtitleQueryError(MPV_ERROR_LOADING_FAILED.rawValue, message: failure))
             } else if event.error < 0 {
                 query.continuation.resume(throwing: subtitleQueryError(event.error))
-            } else if let data = event.data,
-                      let snapshots = MPVTextSubtitleTimeline.snapshots(from: MPVNodeValue(
-                          copying: data.assumingMemoryBound(to: mpv_event_command.self).pointee.result
-                      ))
-            {
-                query.continuation.resume(returning: snapshots)
+            } else if let data = event.data {
+                let result = data.assumingMemoryBound(to: mpv_event_command.self).pointee.result
+                query.continuation.resume(returning: MPVTextSubtitleTimeline.copyReply(result, at: query.timestamp))
             } else {
                 query.continuation.resume(throwing: subtitleQueryError(MPV_ERROR_GENERIC.rawValue))
             }
 
         case MPV_EVENT_START_FILE:
             lifecycleDiagnostics.startFileEvents &+= 1
-            guard playbackRequestIsActive else { return }
-            guard let data = event.data else { return }
+            guard playbackRequestIsActive, let data = event.data else {
+                return
+            }
 
             let startEvent = data.assumingMemoryBound(to: mpv_event_start_file.self).pointee
             let entryID = startEvent.playlist_entry_id
 
-            if let requestedPlaylistEntryID, entryID != requestedPlaylistEntryID {
-                return
+            if let requestedPlaylistEntryID {
+                guard entryID == requestedPlaylistEntryID else { return }
+            } else if !expandedPlaylistEntries.isEmpty {
+                guard expandedPlaylistEntries.contains(where: { $0.contains(entryID) }) else { return }
+            }
+
+            if deferredPlaylistEndStatus != nil {
+                deferredPlaylistEndStatus = nil
+                // mpv advances between children without submitting a new loadfile.
+                resetFileLocalPlaybackPolicyOverrides()
+                nativeLoadStart = nil
+                seeks.reset(throwing: MPVPlayerError.seekUnavailable)
+                cancelExternalTrackRequests()
             }
 
             cancelSubtitleQueries()
@@ -222,33 +264,48 @@ package extension MPVSession {
             publishState(.loading)
 
         case MPV_EVENT_FILE_LOADED:
-            guard isRequestedPlaylistEntryActive else { return }
+            guard isRequestedPlaylistEntryActive else {
+                return
+            }
 
             isLoading = false
             isFileLoaded = true
             isIdle = false
             refreshTiming()
-            applyPendingSeekAfterLoad()
+            prepareSeeksAfterLoad()
+            refreshBufferWaits()
             refreshBuffer()
             refreshAudioState()
             refreshMediaInformation()
             loadPendingExternalTracks()
             refreshTextSubtitleSnapshot()
-            publishState(isPaused ? .paused : .ready)
+            refreshState()
 
         case MPV_EVENT_SEEK:
-            guard isRequestedPlaylistEntryActive else { return }
+            guard isRequestedPlaylistEntryActive else {
+                return
+            }
 
+            restoreSeekOffsetAfterStartup()
             clearTextSubtitleSnapshot()
-            pendingPiPSeek?.sawSeek = true
+            isWaitingForAudioOutput = false
+            if hasPlaybackStarted {
+                nativeLoadStart = nil
+                cancelAudioStartupObservation()
+            }
+            seeks.didSeek()
             seekUptime = DispatchTime.now().uptimeNanoseconds
             isSeeking = true
             publishState(.seeking)
 
         case MPV_EVENT_PLAYBACK_RESTART:
-            guard isRequestedPlaylistEntryActive else { return }
+            guard isRequestedPlaylistEntryActive else {
+                return
+            }
 
+            restoreSeekOffsetAfterStartup()
             let now = DispatchTime.now().uptimeNanoseconds
+            let isFirstRestart = requestedLoadUptime != nil
 
             if let requestedLoadUptime {
                 playbackDiagnostics.startLatencySeconds = Double(now - requestedLoadUptime) / 1_000_000_000
@@ -264,46 +321,96 @@ package extension MPVSession {
             isSeeking = false
             isIdle = false
             hasPlaybackStarted = true
+            if didReachEnd {
+                // A restart can precede the EOF flag notification when seeking
+                // away from a retained last frame.
+                didReachEnd = getFlag("eof-reached") ?? didReachEnd
+            }
+            if bufferingPhase == .seek, seeks.inFlight?.sawSeek == true {
+                bufferingPhase = .seekRefill
+            }
+            refreshBufferWaits()
 
             if checkAndroidVideoPresentation() {
                 return
             }
 
-            publish(.videoFrame(getInt64("current-tracks/video/id") != nil))
+            // A restart at EOF can have a selected track and a retained VO.
+            let hasFrame = getInt64("video-dec-params/w") != nil && getInt64("video-out-params/w") != nil
+            publish(.videoFrame(hasFrame))
 
             if isDiagnosticsEnabled {
                 refreshPlaybackDiagnostics()
+                if isFirstRestart {
+                    observeAudioStartup()
+                }
             } else {
+                nativeLoadStart = nil
                 publish(.diagnostics(playbackDiagnostics))
             }
 
             refreshTiming()
+            if advanceSeekOnRestart() {
+                return
+            }
             refreshBuffer()
             refreshTextSubtitleSnapshot()
             refreshState()
 
+            if !lastState.isTerminal {
+                publish(.playbackReady(true))
+            }
+
             // FILE_LOADED can publish .paused before a frame exists. A restart
             // also occurs for paused playback after its first frame is ready.
-            if let request = pendingPiPSeek, request.sawSeek,
-               abs((lastPosition - request.target).seconds) < 1
-            {
-                completePiPSeek(true)
+            if let target = seeks.settledDestination(at: lastPosition) {
+                if target.precision == .exact, isPaused, lastDuration > .zero, target.position == lastDuration {
+                    // mpv can keep the last decoded frame on screen indefinitely while paused.
+                    // An explicit seek to the endpoint must retire this item just as natural EOF does.
+                    let status = runCommand(["stop", "keep-playlist"])
+                    guard status >= 0 else {
+                        seeks.cancelWaiter(throwing: MPVPlayerError.seekFailed(code: status, message: mpvErrorMessage(status)))
+                        return
+                    }
+
+                    finishPlayback(reason: MPV_END_FILE_REASON_EOF)
+                } else {
+                    completePendingSeek(at: lastPosition)
+                }
             }
 
         case MPV_EVENT_VIDEO_RECONFIG, MPV_EVENT_AUDIO_RECONFIG:
-            guard isRequestedPlaylistEntryActive else { return }
+            guard isRequestedPlaylistEntryActive else {
+                return
+            }
 
-            refreshMediaInformation()
+            if !isLoading {
+                refreshPropertySnapshot(.tracks)
+            }
 
             if event.event_id == MPV_EVENT_AUDIO_RECONFIG {
+                // Audio diagnostics carry a snapshot of the new track selection.
+                flushPropertySnapshots()
                 refreshAudioDiagnostics()
+                if hasPlaybackStarted {
+                    cancelAudioStartupObservation()
+                }
+            } else if hasPlaybackStarted {
+                // A new video configuration resets native submission counters.
+                // Its first sample cannot stand in for the startup sample.
+                nativeLoadStart = nil
             }
 
         case MPV_EVENT_PROPERTY_CHANGE:
-            guard isRequestedPlaylistEntryActive else { return }
-            guard let data = event.data else { return }
+            guard let data = event.data else {
+                return
+            }
 
             let property = data.assumingMemoryBound(to: mpv_event_property.self).pointee
+            if event.reply_userdata == Self.audioStartupObservationID {
+                observeAudioClock(MPVNodeValue(copying: property)?.doubleValue)
+                return
+            }
             let propertyName: String
 
             if event.reply_userdata > 0, event.reply_userdata <= UInt64(Self.observedProperties.count) {
@@ -316,13 +423,27 @@ package extension MPVSession {
                 return
             }
 
+            if propertyName == "idle-active", let status = deferredPlaylistEndStatus {
+                if MPVNodeValue(copying: property)?.boolValue == true {
+                    finishPlayback(reason: status < 0 ? MPV_END_FILE_REASON_ERROR : MPV_END_FILE_REASON_EOF, error: status)
+                }
+
+                return
+            }
+
+            guard isRequestedPlaylistEntryActive else { return }
+
             lifecycleDiagnostics.engineActivity.propertyChangeEvents[propertyName, default: 0] &+= 1
 
-            let needsValue = propertyName == "time-pos" || propertyName == "paused-for-cache" || propertyName == "sub-text-snapshot"
-                || propertyName == "hwdec-current"
-                || ["duration", "chapter", "estimated-vf-fps", "container-fps"].contains(propertyName)
-
-            let copiedNode = needsValue ? MPVNodeValue(copying: property) : nil
+            let copiedNode: MPVNodeValue? = switch propertyName {
+            case "time-pos", "paused-for-cache", "hwdec-current", "audio-output-waiting",
+                 "duration", "seekable", "chapter", "estimated-vf-fps", "container-fps":
+                MPVNodeValue(copying: property)
+            case "sub-text-snapshot" where isTextSubtitleInterceptionEnabled && !isSeeking:
+                MPVNodeValue(copying: property)
+            default:
+                nil
+            }
             handlePropertyChange(propertyName, copiedNode: copiedNode)
 
         case MPV_EVENT_END_FILE:
@@ -332,7 +453,19 @@ package extension MPVSession {
             handleLogMessage(event)
 
         case MPV_EVENT_QUEUE_OVERFLOW:
+            // A property refresh cannot reconstruct START_FILE, FILE_LOADED or
+            // the first PLAYBACK_RESTART. Never wait forever or invent readiness.
+            if playbackRequestIsActive, !hasPlaybackStarted, isLoading || isFileLoaded {
+                failActivePlayback(.eventQueueOverflow)
+                return
+            }
+            cancelAudioStartupObservation()
+            nativeLoadStart = nil
             cancelSubtitleQueries()
+            seeks.reset(throwing: MPVPlayerError.eventQueueOverflow)
+            retireSeekBuffering()
+            // Native command replies have reserved queue slots even during overflow.
+            cancelExternalTrackRequests()
 
             publish(
                 .error(
@@ -342,6 +475,11 @@ package extension MPVSession {
             )
 
             if playbackRequestIsActive {
+                // The last property change for each of these may have been lost.
+                refreshPauseState()
+                isSeeking = getFlag("seeking") ?? isSeeking
+                isIdle = getFlag("idle-active") ?? isIdle
+                didReachEnd = getFlag("eof-reached") ?? didReachEnd
                 refreshAll()
             }
 
@@ -356,42 +494,75 @@ package extension MPVSession {
     }
 
     func resetMediaObservations() {
+        cancelAudioStartupObservation()
+        isWaitingForAudioOutput = false
+        isPausedForCache = false
+        seeks.retireNative()
+        seekUptime = nil
         videoToolboxSessionUsesHardware = nil
         lastContainerFramesPerSecond = nil
         lastEstimatedFramesPerSecond = nil
+        seekOffsetAfterStartup = nil
         lastPublishedPaused = nil
         renderingOptionsDirty = true
         publish(.chapter(nil))
         publish(.videoFrame(false))
     }
 
-    private func refreshPropertySnapshot(_ snapshot: PropertySnapshot) {
-        if isCoalescingPropertySnapshots {
-            switch snapshot {
-            case .buffer: pendingBufferSnapshot = true
-            case .media: pendingMediaSnapshot = true
-            }
-        } else {
-            switch snapshot {
-            case .buffer: refreshBuffer()
-            case .media: refreshMediaInformation()
-            }
-        }
+    func resetPlaylistExpansion() {
+        expandedPlaylistEntries.removeAll()
+        deferredPlaylistEndStatus = nil
     }
 
-    private func flushPropertySnapshots() {
+    func endFailedStream() {
+        // A paused demuxer can encounter a read-ahead failure long before native EOF.
+        finishPlayback(reason: MPV_END_FILE_REASON_ERROR, error: MPV_ERROR_GENERIC.rawValue)
+        _ = runCommand(["stop"])
+        releasePendingPreload()
+    }
+
+    internal func flushPropertySnapshots() {
+        let audio = pendingAudioSnapshot
         let buffer = pendingBufferSnapshot
         let media = pendingMediaSnapshot
+        let container = pendingContainerSnapshot
 
+        pendingAudioSnapshot = false
         pendingBufferSnapshot = false
         pendingMediaSnapshot = false
+        pendingContainerSnapshot = false
 
+        if audio {
+            refreshAudioState()
+        }
         if buffer {
             refreshBuffer()
         }
 
-        if media {
-            refreshMediaInformation()
+        // FILE_LOADED takes a complete snapshot after track selection.
+        // A held discovery hook can still receive live selection changes.
+        if media, !isLoading || pendingPreloadHookID != nil {
+            refreshMediaInformation(reuseContainer: isFileLoaded && !container)
+        }
+    }
+
+    private func refreshPropertySnapshot(_ snapshot: PropertySnapshot) {
+        if isCoalescingPropertySnapshots {
+            switch snapshot {
+            case .audio: pendingAudioSnapshot = true
+            case .buffer: pendingBufferSnapshot = true
+            case .tracks: pendingMediaSnapshot = true
+            case .media:
+                pendingMediaSnapshot = true
+                pendingContainerSnapshot = true
+            }
+        } else {
+            switch snapshot {
+            case .audio: refreshAudioState()
+            case .buffer: refreshBuffer()
+            case .tracks: refreshMediaInformation(reuseContainer: isFileLoaded)
+            case .media: refreshMediaInformation()
+            }
         }
     }
 
@@ -408,7 +579,7 @@ package extension MPVSession {
 
         switch name {
         case "pause":
-            isPaused = isDisplaySwitchInProgress ? !shouldAutoPlay : (getFlag(name) ?? isPaused)
+            refreshPauseState()
             refreshState()
 
         case "core-idle", "idle-active":
@@ -419,8 +590,18 @@ package extension MPVSession {
             isSeeking = getFlag(name) ?? isSeeking
             refreshState()
 
+        case "audio-output-waiting":
+            let waiting = copiedNode?.boolValue ?? getFlag(name) ?? false
+            guard waiting != isWaitingForAudioOutput else { return }
+
+            flushPropertySnapshots()
+            isWaitingForAudioOutput = waiting
+            refreshState()
+
         case "paused-for-cache":
             let pausedForCache = copiedNode?.boolValue ?? getFlag(name) ?? isPausedForCache
+            // The queued notification may predate a seek. Confirm the live flag before ending its refill.
+            completeBufferingIfReady(pausedForCache: getFlag("paused-for-cache"))
             guard pausedForCache != isPausedForCache else { return }
 
             flushPropertySnapshots()
@@ -439,7 +620,8 @@ package extension MPVSession {
             publishTiming()
 
         case "seekable":
-            refreshTiming()
+            lastSeekable = copiedNode?.boolValue ?? getFlag(name) ?? lastSeekable
+            publishTiming()
 
         case "duration":
             lastDuration = (copiedNode?.doubleValue.flatMap(Duration.init(mpvSeconds:)) ?? .zero).clampPositiveOrZero
@@ -448,14 +630,16 @@ package extension MPVSession {
         case "chapter":
             publish(.chapter(copiedNode?.integerValue.flatMap { $0 >= 0 ? Int($0) : nil }))
 
-        case "cache-buffering-state", "demuxer-cache-duration", "demuxer-cache-state":
+        case "demuxer-cache-state":
             refreshPropertySnapshot(.buffer)
 
         case "volume", "mute", "speed":
-            refreshAudioState()
+            // Keep untyped invalidations so even a raw command reversing a
+            // just-published setting reconciles the complete audio state.
+            refreshPropertySnapshot(.audio)
 
         case "estimated-vf-fps", "container-fps":
-            let previous = lastContainerFramesPerSecond ?? lastEstimatedFramesPerSecond
+            let previous = lastEstimatedFramesPerSecond ?? lastContainerFramesPerSecond
             let fps = Self.normalizedFrameRate(copiedNode?.doubleValue)
 
             if name == "container-fps" {
@@ -464,7 +648,7 @@ package extension MPVSession {
                 lastEstimatedFramesPerSecond = fps
             }
 
-            let current = lastContainerFramesPerSecond ?? lastEstimatedFramesPerSecond
+            let current = lastEstimatedFramesPerSecond ?? lastContainerFramesPerSecond
 
             if current != previous {
                 publish(.frameRate(current))
@@ -480,15 +664,18 @@ package extension MPVSession {
             }
 
             refreshDecoderDiagnostics(hardwareDecoder: selectedDecoder)
+            refreshPropertySnapshot(.tracks)
+
+        case "media-title", "metadata", "chapter-list", "file-format", "file-size":
             refreshPropertySnapshot(.media)
 
-        case "track-list", "current-tracks/audio/id", "current-tracks/video/id",
-             "current-tracks/sub/id", "media-title", "metadata", "chapter-list",
-             "video-out-params", "video-params", "video-dec-params", "video-target-params",
-             "audio-params", "video-codec", "video-format",
-             "audio-codec-name", "file-format", "file-size":
-            refreshPropertySnapshot(.media)
-            if name == "track-list" || name == "current-tracks/sub/id" {
+        case "track-list", "video-out-params", "video-params", "video-dec-params", "video-target-params":
+            refreshPropertySnapshot(.tracks)
+            // Track changes can share the drain's snapshot unless a consumer
+            // needs the new selection before the next property or cache update.
+            if name == "track-list",
+               isTextSubtitleInterceptionEnabled || videoOutput == .nativeSurface || configuration.cache.adaptsHLSBitrate
+            {
                 flushPropertySnapshots()
                 refreshTextSubtitleSnapshot()
                 checkAndroidVideoPresentation()
@@ -503,12 +690,12 @@ package extension MPVSession {
     }
 
     private func handleEndFile(_ event: mpv_event) {
-        guard playbackRequestIsActive else { return }
+        guard playbackRequestIsActive else {
+            return
+        }
         guard let data = event.data else {
-            completePiPSeek(false)
-            playbackRequestIsActive = false
-            publishState(.ended)
-
+            seeks.reset()
+            finishPlayback(reason: MPV_END_FILE_REASON_EOF)
             return
         }
 
@@ -526,11 +713,22 @@ package extension MPVSession {
             return
         }
 
-        if endEvent.reason == MPV_END_FILE_REASON_REDIRECT {
-            completePiPSeek(false)
+        if !expandedPlaylistEntries.isEmpty, activePlaylistEntryID != entryID {
+            return
+        }
 
-            // A playlist-like source replaces itself with new entries. The
-            // next START_FILE identifies the actual selected item.
+        if endEvent.reason == MPV_END_FILE_REASON_REDIRECT {
+            seeks.reset()
+
+            let firstID = endEvent.playlist_insert_id
+            let count = Int64(endEvent.playlist_insert_num_entries)
+
+            guard firstID > 0, count > 0 else {
+                handlePlaylistEntryEnd(status: MPV_ERROR_NOTHING_TO_PLAY.rawValue)
+                return
+            }
+
+            expandedPlaylistEntries.append(firstID ... firstID + count - 1)
             clearTextSubtitleSnapshot()
             requestedPlaylistEntryID = nil
             activePlaylistEntryID = nil
@@ -538,6 +736,7 @@ package extension MPVSession {
             isFileLoaded = false
             isSeeking = false
             isPausedForCache = false
+            isWaitingForAudioOutput = false
             isIdle = false
             publishState(.loading)
 
@@ -548,6 +747,26 @@ package extension MPVSession {
         // command, so any STOP that reaches this active-request path belongs
         // to an internal or advanced raw command and must not override state.
         if endEvent.reason == MPV_END_FILE_REASON_STOP {
+            return
+        }
+
+        if endEvent.reason == MPV_END_FILE_REASON_ERROR || endEvent.reason == MPV_END_FILE_REASON_EOF {
+            // The native EOF can race ahead of the queued Swift reader failure.
+            if streams.primaryFailure != nil {
+                finishPlayback(reason: endEvent.reason, error: endEvent.error)
+                return
+            }
+            for track in externalTracks where track.isLoaded {
+                if let message = streams.entry(for: track.url)?.failure, retireFailedExternalTracks(at: track.url, message: message) {
+                    return
+                }
+            }
+        }
+
+        if !expandedPlaylistEntries.isEmpty,
+           endEvent.reason == MPV_END_FILE_REASON_EOF || endEvent.reason == MPV_END_FILE_REASON_ERROR
+        {
+            handlePlaylistEntryEnd(status: endEvent.error)
             return
         }
 
@@ -562,45 +781,75 @@ package extension MPVSession {
             }
         }
 
+        finishPlayback(reason: endEvent.reason, error: endEvent.error)
+    }
+
+    private func handlePlaylistEntryEnd(status: Int32) {
+        guard !expandedPlaylistEntries.isEmpty else {
+            finishPlayback(reason: MPV_END_FILE_REASON_ERROR, error: status)
+            return
+        }
+
+        // mpv advances past both EOF and unreadable children. The ordered
+        // start events and idle observation decide whether playback is done.
+        requestedPlaylistEntryID = nil
+        activePlaylistEntryID = nil
+        deferredPlaylistEndStatus = status
+    }
+
+    private func finishPlayback(reason: mpv_end_file_reason, error: Int32 = 0) {
         let failedDuringLoad = !isFileLoaded
+        let terminalSeek = seeks.retireNative()
+        cancelExternalTrackRequests()
 
         playbackRequestIsActive = false
         clearTextSubtitleSnapshot()
         requestedPlaylistEntryID = nil
         activePlaylistEntryID = nil
+        resetPlaylistExpansion()
         isLoading = false
         isFileLoaded = false
         isSeeking = false
         isPausedForCache = false
+        isWaitingForAudioOutput = false
         isIdle = true
         hasPlaybackStarted = false
 
-        switch endEvent.reason {
+        // A custom read error can reach libavformat as a short EOF. Keep its diagnostic.
+        if reason == MPV_END_FILE_REASON_ERROR || reason == MPV_END_FILE_REASON_EOF,
+           let message = streams.primaryFailure
+        {
+            let code = error < 0 ? error : MPV_ERROR_GENERIC.rawValue
+            publishFatalError(failedDuringLoad ? .loadFailed(code: code, message: message) : .playbackFailed(code: code, message: message))
+            return
+        }
+
+        switch reason {
         case MPV_END_FILE_REASON_EOF:
+            seeks.discardExpired()
+            if let queued = seeks.queued, lastSeekable {
+                reloadCurrentSource(at: queued)
+                return
+            }
             didReachEnd = true
             lastPosition = lastDuration
             publishTiming()
             publishState(.ended)
 
-            // An exact seek to the endpoint can retire the VO without a
-            // playback-restart event. The terminal timeline is authoritative.
-            let reachedRequestedEnd = pendingPiPSeek.map {
-                lastDuration > .zero && $0.target >= lastDuration - .milliseconds(1)
-            } ?? false
-            completePiPSeek(reachedRequestedEnd)
+            if seeks.reachedEnd(duration: lastDuration, terminal: terminalSeek) {
+                completePendingSeek(at: lastPosition)
+            } else {
+                seeks.reset(throwing: MPVPlayerError.seekUnavailable)
+            }
 
         case MPV_END_FILE_REASON_STOP, MPV_END_FILE_REASON_QUIT:
-            completePiPSeek(false)
+            seeks.reset()
             publishState(.stopped)
 
         case MPV_END_FILE_REASON_ERROR:
-            completePiPSeek(false)
-
-            let code = endEvent.error
-
             publishFatalError(
-                failedDuringLoad ? .loadFailed(code: code, message: mpvErrorMessage(code)) :
-                    .playbackFailed(code: code, message: mpvErrorMessage(code))
+                failedDuringLoad ? .loadFailed(code: error, message: mpvErrorMessage(error)) :
+                    .playbackFailed(code: error, message: mpvErrorMessage(error))
             )
 
         default:
