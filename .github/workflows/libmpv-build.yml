@@ -55,8 +55,19 @@ jobs:
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
           brew install -q cargo-c 2>&1 | tail -2
           rustc --version; cargo cinstall --version
+      - name: What earlier runs built
+        uses: actions/cache/restore@v5
+        with:
+          path: out
+          key: components-${{ matrix.group }}-${{ github.run_id }}
+          restore-keys: components-${{ matrix.group }}-
       - name: Build
         run: python3 libmpv/components/build.py ${{ matrix.group }} "$RUNNER_TEMP/work" "$PWD/out" 2>&1 | tee components.log; exit ${PIPESTATUS[0]}
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: out
+          key: components-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

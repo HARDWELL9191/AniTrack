@@ -95,6 +95,12 @@
       },
       "makes": {
         "libplacebo": "7.387.0"
+      },
+      "zips": {
+        "vulkan-1.4.2/vulkan.zip": {
+          "url": "https://github.com/mpvkit/moltenvk-build/releases/download/1.4.2/MoltenVK-all.zip",
+          "sha256": "551bf9ee4e6fe1f9a148a6aef8eff5e5e6e0c0be9dedda2405812023d4a38c60"
+        }
       }
     },
     "libdav1d": {
