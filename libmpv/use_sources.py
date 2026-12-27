@@ -36,6 +36,7 @@ def locked(name):
     sha = hashlib.sha256(data).hexdigest()
     place = root / ".build/mpvbuild/downloads" / sha / sha
     place.mkdir(parents=True, exist_ok=True)
+    (root / ".build/mpvbuild/.mpvbuild-owner").write_text("MPVBuild native store v1\n")   # (else it refuses the folder)
     (place / "archive.zip").write_bytes(data)
     return {"url": f"https://github.com/HARDWELL9191/AniTrack/blob/libmpv-build/libmpv/components/{name}", "sha256": sha}
 
