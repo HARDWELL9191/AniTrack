@@ -38,6 +38,11 @@ if installed and installed.is_dir():
             shutil.copy2(f, webkit / f.name)
             print("added:", f.name)
 
+# 0b. Without GTK's printer support: JellyReco never prints, and it alone brings CUPS, Kerberos and OpenSSL.
+for f in [f for f in app.rglob("libprintbackend-cups.so")]: f.unlink()
+PRINTING = re.compile(r"^lib(cups|gssapi_krb5|krb5|krb5support|k5crypto|com_err|keyutils|ssl|crypto)\.so")
+for f in [f for f in lib.iterdir() if PRINTING.match(f.name)]: f.unlink()   # (2. brings back what something else needs)
+
 # 1. Every library exactly as it was built: the packer may have taken one from the machine it ran on.
 for f in lib.iterdir():
     src = next((d / f.name for d in folders if (d / f.name).exists()), None)
@@ -62,6 +67,7 @@ while True:
         (lib / n).chmod(0o755)
         added.append(n)
 print("added:", " ".join(added))
+if back := [n for n in added if PRINTING.match(n)]: sys.exit(f"::error::Something other than printing needs {back}: tools/latest_check.py has to watch their versions")
 for n in [f.name for f in lib.iterdir() if KEEP.match(f.name)]:
     (lib / n).unlink()
     print("left to the PC:", n)

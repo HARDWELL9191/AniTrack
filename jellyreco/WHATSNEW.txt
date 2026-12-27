@@ -1,2 +1,3 @@
 1.1.6
 • Linux: the video player and everything around it is now at its latest version.
+• Linux: text is spaced more evenly, like on Windows.
