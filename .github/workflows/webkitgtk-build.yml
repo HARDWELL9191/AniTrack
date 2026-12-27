@@ -51,6 +51,7 @@ jobs:
           set -o pipefail
           ccache --max-size=6G > /dev/null
           P=/opt/jr
+          export PATH="$PATH:$P/bin"   # GLib's code generators; everything else from the runner
           export PKG_CONFIG_LIBDIR=$P/lib/pkgconfig:$P/share/pkgconfig CMAKE_PREFIX_PATH=$P
           F="-isystem $P/include -Wno-unused-command-line-argument"
           L="-fuse-ld=lld -L$P/lib -Wl,-rpath,$P/lib -Wl,-rpath-link,$P/lib"
@@ -66,7 +67,7 @@ jobs:
             -DUSE_LIBBACKTRACE=OFF -DUSE_SYSTEM_SYSPROF_CAPTURE=NO -DENABLE_SPEECH_SYNTHESIS=OFF -DENABLE_GAMEPAD=OFF 2>&1 | tee configure.log | tail -70
       - name: Build
         id: build
-        run: timeout 310m ninja -C build 2>&1 | grep -vE "^\[[0-9]*[1-9]/" | tail -400
+        run: PATH="$PATH:/opt/jr/bin" timeout 310m ninja -C build 2>&1 | grep -vE "^\[[0-9]*[1-9]/" | tail -400
         shell: bash --noprofile --norc -eo pipefail {0}
       - uses: actions/cache/save@v6
         if: always()
