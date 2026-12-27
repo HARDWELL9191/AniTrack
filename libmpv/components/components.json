@@ -103,7 +103,8 @@
       "set": {
         "\"1.5.3\"": "\"1.6.0\"",
         "platform _: PlatformType, arch _: ArchType": "platform _: PlatformType, arch: ArchType",
-        "\"-Denable_asm=false\",": "\"-Denable_asm=\\(arch == .x86_64 ? \"false\" : \"true\")\","
+        "\"-Denable_asm=false\",": "\"-Denable_asm=\\(arch == .x86_64 ? \"false\" : \"true\")\",",
+        "library: .libdav1d": "library: Library.libdav1d"
       },
       "makes": {
         "libdav1d": "1.6.0"
@@ -115,7 +116,9 @@
       "set": {
         "    try BuildGnutls(options: options).buildALL()\n": "",
         "\"nettle_3.10_release_20240616\"": "\"nettle_4.0_release_20260205\"",
-        "\"v6.2.1\"": "\"6.3.0\""
+        "\"v6.2.1\"": "\"6.3.0\"",
+        "[.gmp]": "[Library.gmp]",
+        "[.gmp, .nettle]": "[Library.gmp, Library.nettle]"
       },
       "source": {
         "gmp-6.3.0": {
