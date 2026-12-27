@@ -148,7 +148,8 @@ function NextUpShelf({ refreshKey }: { refreshKey: number }) {
 function ForYouShelf() {
   const model = useModel();
   const { picks, building } = useForYou();
-  if (!model.tmdb.configured) return null;
+  // (Without a TMDB key there are still picks on the Anime libraries, which run on AniList.)
+  if (!model.tmdb.configured && !picks.length) return null;
   if (!picks.length) return building ? <Shelf title="Picked for you" icon="wand"><div className="shelf-spinner"><span className="spinner" /></div></Shelf> : null;
   return (
     <Shelf title="Picked for you" icon="wand" action={{ label: "For You", run: () => { model.tab = "forYou"; model.notify(); } }}>

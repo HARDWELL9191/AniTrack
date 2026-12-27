@@ -670,3 +670,8 @@ export function ErrorNote({ text, retry }: { text: string; retry?: () => void })
     </div>
   );
 }
+
+/** While something loads: the spinner, or what went wrong with "Try again" (it used to spin for good when the server didn't answer). */
+export function Waiting({ error, retry }: { error: string | null; retry: () => void }) {
+  return error ? <ErrorNote text={error} retry={retry} /> : <Spinner />;
+}

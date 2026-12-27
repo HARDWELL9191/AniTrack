@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Item, Lyrics } from "../core/types";
-import { Empty, Field, Modal, Segmented, Spinner, Toggle, useAction, useLoad } from "./components";
+import { Empty, Field, Modal, Segmented, Spinner, Toggle, useAction, useLoad, Waiting } from "./components";
 import { Icon } from "./icons";
 import { ui, useModel } from "./state";
 
@@ -19,18 +19,19 @@ export async function pickFile(name: string, extensions: string[]): Promise<{ pa
 
 export function EditPlaylist({ item, close }: { item: Item; close: () => void }) {
   const model = useModel(), api = model.api!;
-  const { data } = useLoad(() => api.get<{ OpenAccess?: boolean }>(`/Playlists/${item.Id}`).catch(() => ({ OpenAccess: false })), [item.Id]);
+  const { data } = useLoad(() => api.get<{ OpenAccess?: boolean }>(`/Playlists/${item.Id}`).catch((): { OpenAccess?: boolean } => ({})), [item.Id]);
   const [name, setName] = useState(item.Name ?? "");
   const [open, setOpen] = useState<boolean | null>(null);
   const { busy, run } = useAction();
-  const isPublic = open ?? !!data?.OpenAccess;
+  // (Not known and not chosen here: left out, so the server keeps what it is.)
+  const isPublic = open ?? data?.OpenAccess;
   const save = () => run(async () => { await api.post(`/Playlists/${item.Id}`, { Name: name.trim(), IsPublic: isPublic }); close(); model.dataChanged(); }, "Playlist saved");
   return (
     <Modal title="Edit playlist" onClose={close} width={460}>
       {!data ? <Spinner /> : (
         <div className="form">
           <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Toggle label="Everyone on the server can see it" detail="Off: only you" checked={isPublic} onChange={setOpen} />
+          <Toggle label="Everyone on the server can see it" detail="Off: only you" checked={!!isPublic} onChange={setOpen} />
           <button className="glass-button prominent" disabled={busy || !name.trim()} onClick={() => void save()}>Save</button>
         </div>
       )}
@@ -91,7 +92,7 @@ export interface RecordingTimer {
 
 export function EditTimer({ id, series, close }: { id: string; series: boolean; close: () => void }) {
   const model = useModel(), api = model.api!, path = `/LiveTv/${series ? "SeriesTimers" : "Timers"}/${id}`;
-  const { data } = useLoad(() => api.get<RecordingTimer>(path), [path]);
+  const { data, error, reload } = useLoad(() => api.get<RecordingTimer>(path), [path]);
   const [draft, setDraft] = useState<Partial<RecordingTimer>>({});
   const { busy, run } = useAction();
   const t = { ...data, ...draft };
@@ -101,7 +102,7 @@ export function EditTimer({ id, series, close }: { id: string; series: boolean; 
   );
   return (
     <Modal title={t.Name ?? "Recording"} onClose={close} width={500}>
-      {!data ? <Spinner /> : (
+      {!data ? <Waiting error={error} retry={reload} /> : (
         <div className="form">
           {series && <>
             <Field label="Record"><Segmented value={t.RecordNewOnly ? "new" : "all"} options={[{ value: "new", label: "New episodes only" }, { value: "all", label: "All episodes" }]} onChange={(v) => set({ RecordNewOnly: v === "new" })} /></Field>

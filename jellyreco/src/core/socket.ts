@@ -131,8 +131,10 @@ export class ServerSocket {
           if (d.PlayCommand === "PlayNext" || d.PlayCommand === "PlayLast") return p.enqueue(ordered, d.PlayCommand === "PlayNext");
           if (d.PlayCommand === "PlayShuffle") return p.playItem(ordered[0], { shuffle: true, queue: ordered });
           if (d.PlayCommand === "PlayInstantMix") return this.api.instantMix(ordered[0].Id).then((x) => p.playNow(x.Items, 0));
-          return p.playItem(ordered[d.StartIndex ?? 0], {
-            queue: ordered, startIndex: d.StartIndex ?? 0, startSeconds: d.StartPositionTicks ? ticksToSeconds(d.StartPositionTicks) : undefined,
+          // (One the server didn't give, e.g. deleted since, moves the rest up.)
+          const at = d.ItemIds.slice(0, d.StartIndex ?? 0).filter((id) => r.Items.some((i) => i.Id === id)).length;
+          return p.playItem(ordered[at], {
+            queue: ordered, startIndex: at, startSeconds: d.StartPositionTicks ? ticksToSeconds(d.StartPositionTicks) : undefined,
             mediaSourceId: d.MediaSourceId, audioIndex: d.AudioStreamIndex, subtitleIndex: d.SubtitleStreamIndex,
           });
         }).catch(() => {});
@@ -202,7 +204,10 @@ export class ServerSocket {
         if (p.state.item?.Id !== entry.ItemId) {
           void this.api.items({ ids: d.Playlist.map((x) => x.ItemId), fields: ["MediaSources", "Chapters", "Trickplay"] }).then((r) => {
             const ordered = d.Playlist.map((x) => r.Items.find((i) => i.Id === x.ItemId)).filter((x): x is Item => !!x);
-            return p.playItem(ordered[d.PlayingItemIndex], { queue: ordered, startIndex: d.PlayingItemIndex, startSeconds: ticksToSeconds(d.StartPositionTicks) });
+            // (A title this account can't see isn't in there, which moves the rest up.)
+            const at = d.Playlist.slice(0, d.PlayingItemIndex).filter((x) => r.Items.some((i) => i.Id === x.ItemId)).length;
+            if (ordered[at]?.Id !== entry.ItemId) return;
+            return p.playItem(ordered[at], { queue: ordered, startIndex: at, startSeconds: ticksToSeconds(d.StartPositionTicks) });
           }).catch(() => {});
         }
         break;

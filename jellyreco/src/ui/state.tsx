@@ -41,7 +41,7 @@ export function usePoll(load: () => unknown, ms: number, deps: unknown[] = []) {
 export type Route =
   | { kind: "item"; id: string; hint?: Item }
   | { kind: "library"; id: string; name: string; collectionType?: string | null }
-  | { kind: "browse"; title: string; query: Record<string, unknown>; icon?: string }
+  | { kind: "browse"; title: string; query: Record<string, unknown> }
   | { kind: "person"; id: string }
   | { kind: "genre"; name: string; id?: string; parentId?: string | null; types?: string[] }
   | { kind: "studio"; name: string; id?: string }
@@ -99,10 +99,6 @@ class UIStore {
   push(tab: Tab, route: Route) {
     this.stacks = { ...this.stacks, [tab]: [...this.stacks[tab], route] };
     this.menu = null;
-    this.changed();
-  }
-  replace(tab: Tab, route: Route) {
-    this.stacks = { ...this.stacks, [tab]: [...this.stacks[tab].slice(0, -1), route] };
     this.changed();
   }
   pop(tab: Tab) {

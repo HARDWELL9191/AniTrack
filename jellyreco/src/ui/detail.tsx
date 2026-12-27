@@ -10,7 +10,7 @@ import { chooseTracks, handPicks } from "../core/tracks";
 import type { Item, ItemsResult, MediaStream } from "../core/types";
 import { isSpecialsSeason, specialsLast, startEpisode, ticksToSeconds } from "../core/types";
 import {
-  AgeBubble, backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, MatchBubble, Shelf, Spinner, useLoad, menuSpot } from "./components";
+  AgeBubble, backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, MatchBubble, Shelf, Spinner, useLoad, Waiting, menuSpot } from "./components";
 import { MatchBadge, ScoreBadge } from "./lists";
 import { audioBadge, clock, dateOnly, endsAt, episodeCode, itemSubtitle, languageName, playedPercent, runtime, streamLabel, videoBadges } from "./fmt";
 import { Icon } from "./icons";
@@ -331,8 +331,8 @@ function SeriesBody({ series }: { series: Item }) {
 function SeasonEpisodes({ seriesId, seasonId, currentId, compact }: { seriesId: string; seasonId?: string; currentId?: string; compact?: boolean }) {
   const model = useModel();
   const navigate = useNavigate();
-  const { data, error } = useLoad(() => model.api!.episodes(seriesId, seasonId ? { seasonId } : {}), [seriesId, seasonId, model.dataVersion]);
-  if (error) return <ErrorNote text={error} />;
+  const { data, error, reload } = useLoad(() => model.api!.episodes(seriesId, seasonId ? { seasonId } : {}), [seriesId, seasonId, model.dataVersion]);
+  if (error) return <ErrorNote text={error} retry={reload} />;
   if (!data) return <Spinner />;
   const eps = data.Items;
   if (!eps.length) return <Empty icon="tv" title="No episodes" />;
@@ -361,8 +361,8 @@ function SeasonEpisodes({ seriesId, seasonId, currentId, compact }: { seriesId: 
 
 function AlbumTracks({ album }: { album: Item }) {
   const model = useModel();
-  const { data } = useLoad(() => model.api!.items({ parentId: album.Id, includeItemTypes: ["Audio"], sortBy: ["ParentIndexNumber", "IndexNumber", "SortName"], fields: [...LIST_FIELDS, "MediaSources"] }), [album.Id, model.dataVersion]);
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useLoad(() => model.api!.items({ parentId: album.Id, includeItemTypes: ["Audio"], sortBy: ["ParentIndexNumber", "IndexNumber", "SortName"], fields: [...LIST_FIELDS, "MediaSources"] }), [album.Id, model.dataVersion]);
+  if (!data) return <Waiting error={error} retry={reload} />;
   const discs = new Set(data.Items.map((t) => t.ParentIndexNumber ?? 1));
   return (
     <div className="tracks">
@@ -391,15 +391,15 @@ function ArtistBody({ artist }: { artist: Item }) {
 
 function Children({ parent }: { parent: Item }) {
   const model = useModel();
-  const { data } = useLoad(() => model.api!.items({ parentId: parent.Id, fields: LIST_FIELDS, sortBy: parent.Type === "BoxSet" ? ["PremiereDate", "ProductionYear", "SortName"] : ["IsFolder", "SortName"], sortOrder: parent.Type === "BoxSet" ? ["Ascending"] : ["Descending", "Ascending"], enableImageTypes: ["Primary", "Backdrop", "Thumb"] }), [parent.Id, model.dataVersion]);
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useLoad(() => model.api!.items({ parentId: parent.Id, fields: LIST_FIELDS, sortBy: parent.Type === "BoxSet" ? ["PremiereDate", "ProductionYear", "SortName"] : ["IsFolder", "SortName"], sortOrder: parent.Type === "BoxSet" ? ["Ascending"] : ["Descending", "Ascending"], enableImageTypes: ["Primary", "Backdrop", "Thumb"] }), [parent.Id, model.dataVersion]);
+  if (!data) return <Waiting error={error} retry={reload} />;
   return <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${model.settings.libraryCardSize}px, 1fr))` }}>{data.Items.map((i) => <ItemCard key={i.Id} item={i} width={undefined} context={parent.Type === "BoxSet" ? "collection" : undefined} playlistId={parent.Type === "BoxSet" ? parent.Id : undefined} />)}</div>;
 }
 
 function PlaylistItems({ playlist }: { playlist: Item }) {
   const model = useModel();
-  const { data, reload } = useLoad(() => model.api!.get<{ Items: Item[] }>(`/Playlists/${playlist.Id}/Items`, { userId: model.api!.userId, fields: LIST_FIELDS }), [playlist.Id, model.dataVersion]);
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useLoad(() => model.api!.get<{ Items: Item[] }>(`/Playlists/${playlist.Id}/Items`, { userId: model.api!.userId, fields: LIST_FIELDS }), [playlist.Id, model.dataVersion]);
+  if (!data) return <Waiting error={error} retry={reload} />;
   const move = async (i: Item, to: number) => {
     try { await model.api!.post(`/Playlists/${playlist.Id}/Items/${i.PlaylistItemId}/Move/${to}`); reload(); } catch (e) { model.fail(e); }
   };
@@ -420,8 +420,8 @@ function PlaylistItems({ playlist }: { playlist: Item }) {
 
 function ChannelPrograms({ channel }: { channel: Item }) {
   const model = useModel();
-  const { data } = useLoad(() => model.api!.get<{ Items: Item[] }>("/LiveTv/Programs", { channelIds: [channel.Id], userId: model.api!.userId, minEndDate: new Date().toISOString(), limit: 30, sortBy: ["StartDate"], fields: ["Overview"] }), [channel.Id]);
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useLoad(() => model.api!.get<{ Items: Item[] }>("/LiveTv/Programs", { channelIds: [channel.Id], userId: model.api!.userId, minEndDate: new Date().toISOString(), limit: 30, sortBy: ["StartDate"], fields: ["Overview"] }), [channel.Id]);
+  if (!data) return <Waiting error={error} retry={reload} />;
   return (
     <section><h3>Schedule</h3>
       <div className="rows">{data.Items.map((p) => (

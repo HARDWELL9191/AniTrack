@@ -440,8 +440,6 @@ export class AniListOwnedIndex<T extends OwnedItem = OwnedItem> {
     }
   }
 
-  get isEmpty() { return !this.anilistIds.size && !this.malIds.size && !this.showTitles.size && !this.movieTitles.size; }
-
   private byNames(names: (string | null | undefined)[], movie: boolean, year: number | null | undefined): T | undefined {
     for (const name of names) {
       if (!name) continue;

@@ -13,7 +13,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Select } from "./select";
 import type { AppModel } from "../core/model";
 import type { Item } from "../core/types";
-import { type DropItem, Field, Spinner, useLoad } from "./components";
+import { type DropItem, Field, useLoad, Waiting } from "./components";
 import { TagInput } from "./configform";
 import { Icon } from "./icons";
 import { ui, useModel } from "./state";
@@ -72,7 +72,7 @@ export function LibraryOptionsEditor({ contentType, isNew, value, onChange, onFi
   const model = useModel();
   const api = model.api!;
   const type = contentType && contentType !== "mixed" ? contentType : "";
-  const { data: avail } = useLoad(() => api.get<AvailableOptions>("/Libraries/AvailableOptions", { libraryContentType: type || undefined, isNewLibrary: isNew }), [type, isNew]);
+  const { data: avail, error, reload } = useLoad(() => api.get<AvailableOptions>("/Libraries/AvailableOptions", { libraryContentType: type || undefined, isNewLibrary: isNew }), [type, isNew]);
   const { data: cultures } = useLoad(() => api.get<Culture[]>("/Localization/Cultures").catch(() => [] as Culture[]), []);
   const { data: countries } = useLoad(() => api.get<Country[]>("/Localization/Countries").catch(() => [] as Country[]), []);
   const [imageType, setImageType] = useState<string | null>(null);
@@ -110,7 +110,7 @@ export function LibraryOptionsEditor({ contentType, isNew, value, onChange, onFi
     if (JSON.stringify(o) !== JSON.stringify(value)) onChange(o);
   }, [avail]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!avail) return <Spinner />;
+  if (!avail) return <Waiting error={error} retry={reload} />;
   const set = (patch: Record<string, unknown>) => onChange({ ...value, ...patch });
   const bool = (k: string) => value[k] === true;
   const str = (k: string) => (typeof value[k] === "string" ? (value[k] as string) : "");

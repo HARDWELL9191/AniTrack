@@ -8,7 +8,7 @@ import { LIST_FIELDS } from "../core/api";
 import { getSocket } from "../core/socket";
 import type { Item, MediaStream, RemoteImage, RemoteSearchResult, RemoteSubtitle, SessionInfo, SyncPlayGroup } from "../core/types";
 import { bitrate, bytes, dateOnly, languageName, streamLabel } from "./fmt";
-import { cardImage, Cover, Dropdown, Empty, Field, MatchBubble, Modal, Segmented, Spinner, Toggle, useAction, useLoad } from "./components";
+import { cardImage, Cover, Dropdown, Empty, Field, MatchBubble, Modal, Segmented, Spinner, Toggle, useAction, useLoad, Waiting } from "./components";
 import { type Media, displayTitle, coverURL } from "../core/anilist";
 import { type ExternalTitle, isAniList, isMovie, metaLine, resized, siteName, titleId, tmdbWebUrl } from "../core/titles";
 import { ExternalAgeBubble, SimilarCard, titleAction, useTitleBubbles, WhyText } from "./foryou";
@@ -409,7 +409,7 @@ function Identify({ item, close }: { item: Item; close: () => void }) {
 function Subtitles({ item, close }: { item: Item; close: () => void }) {
   const model = useModel();
   const api = model.api!;
-  const { data: full, reload } = useLoad(() => api.itemFull(item.Id), [item.Id]);
+  const { data: full, error, reload } = useLoad(() => api.itemFull(item.Id), [item.Id]);
   const [lang, setLang] = useState(model.user?.Configuration?.SubtitleLanguagePreference || "eng");
   const [results, setResults] = useState<RemoteSubtitle[] | null>(null);
   const { data: cultures } = useLoad(() => api.get<{ DisplayName: string; ThreeLetterISOLanguageName?: string }[]>("/Localization/Cultures"), []);
@@ -430,7 +430,7 @@ function Subtitles({ item, close }: { item: Item; close: () => void }) {
   return (
     <Modal title={`Subtitles · ${item.Name}`} onClose={close} width={760}>
       <h3>On the server</h3>
-      {!full ? <Spinner /> : !subs.length ? <p className="muted">No subtitles yet.</p> : (
+      {!full ? <Waiting error={error} retry={reload} /> : !subs.length ? <p className="muted">No subtitles yet.</p> : (
         <div className="rows">{subs.map((s) => (
           <div key={s.Index} className="row static"><Icon name="subtitles" size={18} /><div className="row-text"><div className="row-title">{streamLabel(s)}</div><div className="row-sub">{s.IsExternal ? `External · ${s.Path ?? ""}` : "Embedded in the file"}</div></div>
             {s.IsExternal && <button className="glass-button danger" disabled={busy} onClick={() => void remove(s)}>Delete</button>}</div>
@@ -495,7 +495,7 @@ function AddToPlaylist({ items, close }: { items: Item[]; close: () => void }) {
   const model = useModel();
   const api = model.api!;
   const isAudio = items.every((i) => i.MediaType === "Audio" || i.Type === "Audio" || i.Type === "MusicAlbum");
-  const { data } = useLoad(() => api.items({ includeItemTypes: ["Playlist"], recursive: true, sortBy: ["SortName"], fields: LIST_FIELDS }), []);
+  const { data, error, reload } = useLoad(() => api.items({ includeItemTypes: ["Playlist"], recursive: true, sortBy: ["SortName"], fields: LIST_FIELDS }), []);
   const { busy, run } = useAction();
   const ids = items.map((i) => i.Id);
   const add = (p: Item) => run(async () => { await api.post(`/Playlists/${p.Id}/Items`, undefined, { ids, userId: api.userId }); close(); model.dataChanged(); }, `Added to ${p.Name}`);
@@ -506,7 +506,7 @@ function AddToPlaylist({ items, close }: { items: Item[]; close: () => void }) {
   return (
     <Modal title="Add to playlist" onClose={close} width={460}>
       <button className="glass-button wide" onClick={create}><Icon name="plus" size={15} /> New playlist</button>
-      {!data ? <Spinner /> : <div className="rows">{data.Items.map((p) => (
+      {!data ? <Waiting error={error} retry={reload} /> : <div className="rows">{data.Items.map((p) => (
         <button key={p.Id} className="row" disabled={busy} onClick={() => void add(p)}>
           <Cover url={cardImage(api, p, "square", 56)} width={44} height={44} radius={8} icon="playlist" />
           <div className="row-text"><div className="row-title">{p.Name}</div><div className="row-sub">{p.ChildCount ?? 0} items</div></div>
@@ -519,7 +519,7 @@ function AddToPlaylist({ items, close }: { items: Item[]; close: () => void }) {
 function AddToCollection({ items, close }: { items: Item[]; close: () => void }) {
   const model = useModel();
   const api = model.api!;
-  const { data } = useLoad(() => api.items({ includeItemTypes: ["BoxSet"], recursive: true, sortBy: ["SortName"], fields: LIST_FIELDS }), []);
+  const { data, error, reload } = useLoad(() => api.items({ includeItemTypes: ["BoxSet"], recursive: true, sortBy: ["SortName"], fields: LIST_FIELDS }), []);
   const { busy, run } = useAction();
   const ids = items.map((i) => i.Id);
   const add = (c: Item) => run(async () => { await api.post(`/Collections/${c.Id}/Items`, undefined, { ids }); close(); model.dataChanged(); }, `Added to ${c.Name}`);
@@ -530,7 +530,7 @@ function AddToCollection({ items, close }: { items: Item[]; close: () => void })
   return (
     <Modal title="Add to collection" onClose={close} width={460}>
       <button className="glass-button wide" onClick={create}><Icon name="plus" size={15} /> New collection</button>
-      {!data ? <Spinner /> : <div className="rows">{data.Items.map((c) => (
+      {!data ? <Waiting error={error} retry={reload} /> : <div className="rows">{data.Items.map((c) => (
         <button key={c.Id} className="row" disabled={busy} onClick={() => void add(c)}>
           <Cover url={cardImage(api, c, "poster", 56)} width={40} height={60} radius={6} icon="collection" />
           <div className="row-text"><div className="row-title">{c.Name}</div><div className="row-sub">{c.ChildCount ?? 0} items</div></div>
@@ -561,7 +561,7 @@ function SyncPlay({ close }: { close: () => void }) {
   const model = useModel();
   const api = model.api!;
   const socket = getSocket();
-  const { data, reload } = useLoad(() => api.get<SyncPlayGroup[]>("/SyncPlay/List"), []);
+  const { data, error, reload } = useLoad(() => api.get<SyncPlayGroup[]>("/SyncPlay/List"), []);
   const { busy, run } = useAction();
   const group = socket?.syncGroup;
   return (
@@ -575,7 +575,7 @@ function SyncPlay({ close }: { close: () => void }) {
       ) : (
         <>
           <button className="glass-button prominent wide" disabled={busy} onClick={() => void run(async () => { await api.post("/SyncPlay/New", { GroupName: `${model.user?.Name}'s group` }); reload(); }, "Group created")}><Icon name="plus" size={15} /> New group</button>
-          {!data ? <Spinner /> : !data.length ? <p className="muted">No groups yet.</p> : (
+          {!data ? <Waiting error={error} retry={reload} /> : !data.length ? <p className="muted">No groups yet.</p> : (
             <div className="rows">{data.map((g) => (
               <button key={g.GroupId} className="row" disabled={busy} onClick={() => void run(async () => { await api.post("/SyncPlay/Join", { GroupId: g.GroupId }); reload(); }, `Joined ${g.GroupName}`)}>
                 <Icon name="users" size={18} /><div className="row-text"><div className="row-title">{g.GroupName}</div><div className="row-sub">{g.Participants.join(", ")} · {g.State}</div></div>
@@ -591,7 +591,7 @@ function SyncPlay({ close }: { close: () => void }) {
 function RemoteControl({ close }: { close: () => void }) {
   const model = useModel();
   const api = model.api!;
-  const { data, reload } = useLoad(() => api.get<SessionInfo[]>("/Sessions", { controllableByUserId: api.userId, activeWithinSeconds: 960 }), []);
+  const { data, error, reload } = useLoad(() => api.get<SessionInfo[]>("/Sessions", { controllableByUserId: api.userId, activeWithinSeconds: 960 }), []);
   const [target, setTarget] = useState<string | null>(null);
   const shown = usePageShown();
   useEffect(() => { if (!shown) return; const t = setInterval(reload, 3000); return () => clearInterval(t); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -600,7 +600,7 @@ function RemoteControl({ close }: { close: () => void }) {
   const cmd = (path: string, query?: Record<string, string | number>) => api.post(`/Sessions/${s!.Id}/${path}`, undefined, query).catch((e) => model.fail(e));
   return (
     <Modal title="Remote control" onClose={close} width={520}>
-      {!data ? <Spinner /> : !sessions.length ? <Empty icon="remote" title="No other devices" text="Open Jellyfin on another device signed in as you, and it shows up here." /> : (
+      {!data ? <Waiting error={error} retry={reload} /> : !sessions.length ? <Empty icon="remote" title="No other devices" text="Open Jellyfin on another device signed in as you, and it shows up here." /> : (
         <>
           <Dropdown label={s?.DeviceName ?? "Device"} icon="devices" items={sessions.map((x) => ({ value: x.Id!, label: `${x.DeviceName} (${x.Client})`, selected: x.Id === s?.Id }))} onPick={setTarget} align="left" />
           {s?.NowPlayingItem ? (

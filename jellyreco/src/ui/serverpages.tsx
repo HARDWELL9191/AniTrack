@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import type { Country, Culture, User } from "../core/types";
-import { Spinner, Toggle, useLoad } from "./components";
+import { Toggle, useLoad, Waiting } from "./components";
 import { ConfigForm, type Ctx, type Draft, get, namedConfig, type Opt, type SectionDef, serverConfig, type Source } from "./configform";
 import { Icon } from "./icons";
 import { useModel } from "./state";
@@ -390,9 +390,9 @@ export function ServerSettingsPage({ page }: { page: string }) {
   const model = useModel();
   const api = model.api!;
   const def = PAGES[page];
-  const { data: ctx } = useLoad(async () => (def?.ctx ? def.ctx(api) : {}), [page]);
+  const { data: ctx, error, reload } = useLoad(async () => (def?.ctx ? def.ctx(api) : {}), [page]);
   if (!def) return null;
-  if (!ctx) return <Spinner />;
+  if (!ctx) return <Waiting error={error} retry={reload} />;
   return <ConfigForm key={page} sources={def.sources} sections={def.sections} ctx={ctx} banner={def.intro ? <div className="banner warn"><Icon name="info" size={15} /> {def.intro}</div> : undefined} />;
 }
 

@@ -7,5 +7,6 @@
 • Play next and Add to queue on an episode add that episode, not the whole series.
 • An episode or film you pick in the player continues where you left it.
 • The next episode starts sooner on slow connections, and For You is ready faster.
+• When your server doesn't answer, pages say so and have Try again, instead of loading forever.
 • Linux: the video player and everything around it is now at its latest version.
 • Linux: text is spaced more evenly, like on Windows.

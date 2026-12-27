@@ -13,7 +13,7 @@ import type {
   SessionInfo, TaskInfo, TaskTrigger, User, UserPolicy, VirtualFolder,
 } from "../core/types";
 import { secondsToTicks, ticksToSeconds } from "../core/types";
-import { cardImage, Cover, Empty, ErrorNote, Field, Group, Modal, PageHeader, Segmented, Spinner, Toggle, useAction, useLoad } from "./components";
+import { cardImage, Cover, Empty, ErrorNote, Field, Group, Modal, PageHeader, Segmented, Spinner, Toggle, useAction, useLoad, Waiting } from "./components";
 import { FolderPicker, TagInput } from "./configform";
 import { bitrate, bytes, clock, dateTime, relativeTime } from "./fmt";
 import { Icon } from "./icons";
@@ -255,10 +255,10 @@ function RunningTasks() {
 
 function RecentActivity() {
   const model = useModel();
-  const { data } = useLoad(() => model.api!.get<{ Items: ActivityLogEntry[] }>("/System/ActivityLog/Entries", { limit: 8 }), []);
+  const { data, error, reload } = useLoad(() => model.api!.get<{ Items: ActivityLogEntry[] }>("/System/ActivityLog/Entries", { limit: 8 }), []);
   return (
     <Group title="Recent activity" actions={<button className="link-button small" onClick={() => open("activity")}>All activity</button>}>
-      {!data ? <Spinner /> : <ActivityRows entries={data.Items} />}
+      {!data ? <Waiting error={error} retry={reload} /> : <ActivityRows entries={data.Items} />}
     </Group>
   );
 }
@@ -437,7 +437,7 @@ interface Rating { Name: string; Value?: number | null; RatingScore?: { score: n
 function UserPage({ id }: { id: string }) {
   const model = useModel();
   const api = model.api!;
-  const { data: user, reload } = useLoad(() => api.get<User>(`/Users/${id}`), [id]);
+  const { data: user, error, reload } = useLoad(() => api.get<User>(`/Users/${id}`), [id]);
   const { data: views } = useLoad(() => api.get<{ Items: { Id: string; Name: string }[] }>("/Library/MediaFolders", { isHidden: false }), []);
   const { data: channels } = useLoad(() => api.get<{ Items: { Id: string; Name: string }[] }>("/Channels").catch(() => ({ Items: [] })), []);
   const { data: devices } = useLoad(() => api.get<{ Items: DeviceInfo[] }>("/Devices"), []);
@@ -451,7 +451,7 @@ function UserPage({ id }: { id: string }) {
   const [pw2, setPw2] = useState("");
   useEffect(() => { if (user) { setPolicy(structuredClone(user.Policy!)); setName(user.Name ?? ""); } }, [user]);
   const { busy, run } = useAction();
-  if (!user || !policy) return <Spinner />;
+  if (!user || !policy) return <Waiting error={error} retry={reload} />;
   const P = (k: keyof UserPolicy, v: unknown) => setPolicy({ ...policy, [k]: v });
   const dirty = JSON.stringify(policy) !== JSON.stringify(user.Policy) || name !== (user.Name ?? "");
   const save = () => run(async () => {
@@ -734,10 +734,10 @@ function LibraryOptionsGroup({ folder, reload }: { folder: VirtualFolder; reload
 function LibraryEditPage({ name }: { name: string }) {
   const model = useModel();
   const api = model.api!;
-  const { data, reload } = useLoad(async () => (await api.get<VirtualFolder[]>("/Library/VirtualFolders")).find((f) => f.Name === name) ?? null, [name]);
+  const { data, error, reload } = useLoad(async () => (await api.get<VirtualFolder[]>("/Library/VirtualFolders")).find((f) => f.Name === name) ?? null, [name]);
   const [browse, setBrowse] = useState(false);
   const { busy, run } = useAction();
-  if (data === undefined) return <Spinner />;
+  if (data === undefined) return <Waiting error={error} retry={reload} />;
   if (!data) return <Empty icon="folder" title="Library not found" />;
   return (
     <>
@@ -765,9 +765,9 @@ function LibraryEditPage({ name }: { name: string }) {
 function DevicesPage() {
   const model = useModel();
   const api = model.api!;
-  const { data, reload } = useLoad(() => api.get<{ Items: DeviceInfo[] }>("/Devices"), []);
+  const { data, error, reload } = useLoad(() => api.get<{ Items: DeviceInfo[] }>("/Devices"), []);
   const { busy, run } = useAction();
-  if (!data) return <Spinner />;
+  if (!data) return <Waiting error={error} retry={reload} />;
   return (
     <>
       <div className="toolbar-row"><button className="glass-button danger" disabled={busy} onClick={() => ui.openSheet({ kind: "confirm", danger: true, title: "Sign out every other device?", text: "Every device except this one has to sign in again.", confirmLabel: "Sign out all", run: async () => { for (const d of data.Items) if (d.Id && d.Id !== api.deviceId) await api.del("/Devices", { id: d.Id }).catch(() => {}); reload(); } })}>Sign out all other devices</button></div>
@@ -787,11 +787,11 @@ function ActivityPage() {
   const model = useModel();
   const [filter, setFilter] = useState<"all" | "user" | "system">("all");
   const [page, setPage] = useState(0);
-  const { data } = useLoad(() => model.api!.get<{ Items: ActivityLogEntry[]; TotalRecordCount: number }>("/System/ActivityLog/Entries", { startIndex: page * 100, limit: 100, hasUserId: filter === "all" ? undefined : filter === "user" }), [filter, page]);
+  const { data, error, reload } = useLoad(() => model.api!.get<{ Items: ActivityLogEntry[]; TotalRecordCount: number }>("/System/ActivityLog/Entries", { startIndex: page * 100, limit: 100, hasUserId: filter === "all" ? undefined : filter === "user" }), [filter, page]);
   return (
     <>
       <div className="toolbar-row"><Segmented value={filter} options={[{ value: "all", label: "Everything" }, { value: "user", label: "Users" }, { value: "system", label: "System" }]} onChange={(v) => { setFilter(v); setPage(0); }} /></div>
-      {!data ? <Spinner /> : <Group><ActivityRows entries={data.Items} /></Group>}
+      {!data ? <Waiting error={error} retry={reload} /> : <Group><ActivityRows entries={data.Items} /></Group>}
       {data && data.TotalRecordCount > 100 && (
         <div className="row-line center"><button className="glass-button" disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button><span className="muted small">Page {page + 1} of {Math.ceil(data.TotalRecordCount / 100)}</span><button className="glass-button" disabled={(page + 1) * 100 >= data.TotalRecordCount} onClick={() => setPage(page + 1)}>Older</button></div>
       )}
@@ -841,9 +841,9 @@ function LiveTvPage() {
 function PluginsPage() {
   const model = useModel();
   const api = model.api!;
-  const { data, reload } = useLoad(() => api.get<PluginInfo[]>("/Plugins"), []);
+  const { data, error, reload } = useLoad(() => api.get<PluginInfo[]>("/Plugins"), []);
   const { busy, run } = useAction();
-  if (!data) return <Spinner />;
+  if (!data) return <Waiting error={error} retry={reload} />;
   return (
     <>
       <div className="plugin-grid">{data.map((p) => (
@@ -882,6 +882,13 @@ function PluginPage({ id }: { id: string }) {
   );
 }
 
+/** Is version `a` newer than `b`? (Number by number: a repository can also list an older one than you have.) */
+function isNewer(a: string, b: string) {
+  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+
 function CatalogPage() {
   const model = useModel();
   const api = model.api!;
@@ -907,14 +914,15 @@ function CatalogPage() {
               // (Both versions are listed while an update waits for the restart.)
               const mine = installed?.filter((i) => i.Id.replace(/-/g, "") === p.guid.replace(/-/g, "")) ?? [];
               const have = mine.find((i) => i.Version === latest?.version) ?? mine[0];
+              const update = !!have && !!latest && isNewer(latest.version, have.Version);
               return (
                 <div key={p.guid} className="plugin panel">
                   <Cover url={p.imageUrl ?? undefined} width="100%" height={110} radius={10} icon="puzzle" />
                   <strong>{p.name}</strong>
                   <span className="muted small clamp-3">{p.overview || p.description}</span>
                   <span className="muted small">{latest?.version} · {latest?.repositoryName}</span>
-                  {have ? <span className="chip chip-muted">Installed {have.Version}{latest && latest.version !== have.Version ? ` (update ${latest.version})` : ""}</span> : null}
-                  {(!have || (latest && latest.version !== have.Version)) && latest && (
+                  {have ? <span className="chip chip-muted">Installed {have.Version}{update ? ` (update ${latest.version})` : ""}</span> : null}
+                  {(!have || update) && latest && (
                     <button className="glass-button prominent" disabled={busy} onClick={() => void run(() => api.post(`/Packages/Installed/${encodeURIComponent(p.name)}`, undefined, { assemblyGuid: p.guid, version: latest.version, repositoryUrl: latest.repositoryUrl }), `${p.name} installs; restart the server to finish`)}>{have ? "Update" : "Install"}</button>
                   )}
                 </div>
@@ -930,10 +938,10 @@ function CatalogPage() {
 function RepositoriesPage() {
   const model = useModel();
   const api = model.api!;
-  const { data, reload } = useLoad(() => api.get<RepositoryInfo[]>("/Repositories"), []);
+  const { data, error, reload } = useLoad(() => api.get<RepositoryInfo[]>("/Repositories"), []);
   const { busy, run } = useAction();
   const save = (list: RepositoryInfo[]) => run(async () => { await api.post("/Repositories", list); reload(); }, "Saved");
-  if (!data) return <Spinner />;
+  if (!data) return <Waiting error={error} retry={reload} />;
   return (
     <Group title="Plugin repositories" actions={<button className="glass-button" onClick={() => ui.openSheet({ kind: "prompt", title: "Add repository", label: "Manifest URL", confirmLabel: "Add", run: async (url) => { await api.post("/Repositories", [...data, { Name: new URL(url).hostname, Url: url, Enabled: true }]); reload(); } })}><Icon name="plus" size={15} /> Add</button>}>
       <div className="rows">{data.map((r, i) => (
@@ -988,10 +996,10 @@ function TasksPage() {
 function TaskPage({ id }: { id: string }) {
   const model = useModel();
   const api = model.api!;
-  const { data: task, reload } = useLoad(() => api.get<TaskInfo>(`/ScheduledTasks/${id}`), [id]);
+  const { data: task, error, reload } = useLoad(() => api.get<TaskInfo>(`/ScheduledTasks/${id}`), [id]);
   const [adding, setAdding] = useState(false);
   const { busy, run } = useAction();
-  if (!task) return <Spinner />;
+  if (!task) return <Waiting error={error} retry={reload} />;
   const saveTriggers = (triggers: TaskTrigger[]) => run(async () => { await api.post(`/ScheduledTasks/${id}/Triggers`, triggers); reload(); }, "Saved");
   const describe = (t: TaskTrigger) => {
     const time = (ticks?: number | null) => { const m = Math.floor(ticksToSeconds(ticks ?? 0) / 60), two = (n: number) => String(n).padStart(2, "0"); return `${two(Math.floor(m / 60))}:${two(m % 60)}`; };
@@ -1048,9 +1056,9 @@ function AddTrigger({ close, onAdd }: { close: () => void; onAdd: (t: TaskTrigge
 function ApiKeysPage() {
   const model = useModel();
   const api = model.api!;
-  const { data, reload } = useLoad(() => api.get<{ Items: ApiKey[] }>("/Auth/Keys"), []);
+  const { data, error, reload } = useLoad(() => api.get<{ Items: ApiKey[] }>("/Auth/Keys"), []);
   const [shown, setShown] = useState<Set<string>>(new Set());
-  if (!data) return <Spinner />;
+  if (!data) return <Waiting error={error} retry={reload} />;
   return (
     <Group title="API keys" actions={<button className="glass-button" onClick={() => ui.openSheet({ kind: "prompt", title: "New API key", label: "App name", confirmLabel: "Create", run: async (app) => { await api.post("/Auth/Keys", undefined, { app }); reload(); } })}><Icon name="plus" size={15} /> New key</button>}>
       <p className="muted small">Keys let other apps (e.g. Sonarr, Jellyseerr, Home Assistant) use the server.</p>
@@ -1071,8 +1079,8 @@ function ApiKeysPage() {
 
 function LogsPage() {
   const model = useModel();
-  const { data } = useLoad(() => model.api!.get<LogFile[]>("/System/Logs"), []);
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useLoad(() => model.api!.get<LogFile[]>("/System/Logs"), []);
+  if (!data) return <Waiting error={error} retry={reload} />;
   return (
     <div className="rows">{[...data].sort((a, b) => Date.parse(b.DateModified) - Date.parse(a.DateModified)).map((l) => (
       <button key={l.Name} className="row" onClick={() => open("log", l.Name)}>
@@ -1125,7 +1133,7 @@ function BackupsPage() {
         <Toggle label="Trickplay images" detail="Large" checked={opts.Trickplay} onChange={(v) => setOpts({ ...opts, Trickplay: v })} />
       </Group>
       <Group title="Backups on the server">
-        {error ? <ErrorNote text={error} /> : !data ? <Spinner /> : !data.length ? <p className="muted">No backups yet.</p> : (
+        {error ? <ErrorNote text={error} retry={reload} /> : !data ? <Spinner /> : !data.length ? <p className="muted">No backups yet.</p> : (
           <div className="rows">{[...data].sort((a, b) => Date.parse(b.DateCreated) - Date.parse(a.DateCreated)).map((b: BackupManifest) => (
             <div key={b.Path} className="row static">
               <Icon name="archive" size={18} />
