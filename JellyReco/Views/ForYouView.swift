@@ -419,7 +419,7 @@ struct ForYouView: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(Array(picks.enumerated()), id: \.element.id) { offset, p in
                             Button { withAnimation(.snappy) { index = offset } } label: {
-                                ExternalPosterCard(title: p.title, match: p.match, width: 96, highlighted: offset == safe)
+                                ExternalPosterCard(title: p.title, match: p.match, width: 96)
                             }
                             .buttonStyle(PressStyle())
                             .onAppear { if offset >= picks.count - 3 { preloadAniList(at: offset) } }
@@ -543,7 +543,6 @@ struct ExternalPosterCard: View {
     let title: ExternalTitle
     var match: Int?
     var width: CGFloat = 110
-    var highlighted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -554,11 +553,6 @@ struct ExternalPosterCard: View {
                     if let match { MatchBubble(value: match).padding(CoverInset.poster) }
                 }
                 .overlay(alignment: .topLeading) { ExternalAgeBubble(title: title).padding(CoverInset.poster) }
-                .overlay {
-                    if highlighted {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.pink, lineWidth: 2)
-                    }
-                }
             Text(title.title).font(.caption.weight(.semibold)).lineLimit(2).frame(width: width, alignment: .leading)
             Text(title.year.map(String.init) ?? " ").font(.caption2).foregroundStyle(.secondary)
         }
