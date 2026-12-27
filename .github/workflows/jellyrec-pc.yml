@@ -411,8 +411,11 @@ jobs:
         run: |
           ../tools/ci_run.sh "Test media" python3 -I ../tools/make_test_media.py "$FFMPEG_BIN" "$RUNNER_TEMP/media"
           ../tools/ci_run.sh "mpv_check build" cargo build --release --example mpv_check
-          # Every desktop has these two (sound); a bare Ubuntu machine doesn't, and the AppImage leaves them to the PC.
-          sudo apt-get install -y -qq libpipewire-0.3-0t64 libasound2t64 > /dev/null
+          # Every desktop has these (sound, and the graphics driver's side); a bare Ubuntu machine doesn't, and the AppImage
+          # leaves them to the PC.
+          sudo apt-get install -y -qq libpipewire-0.3-0t64 libasound2t64 libegl1 libgl1 libgles2 libgl1-mesa-dri libwayland-client0 libx11-xcb1 > /dev/null
+          gone=$(LD_LIBRARY_PATH="$APPDIR/usr/lib" ldd "$APPDIR/usr/lib/libmpv.so.2" "$APPDIR/usr/bin/jellyreco" | grep "not found" | sort -u || true)
+          [ -z "$gone" ] || { echo "::error::Not in the AppImage and not on this machine: $gone"; exit 1; }
           LD_LIBRARY_PATH="$APPDIR/usr/lib" ../tools/ci_run.sh "Playback check" python3 -I ../tools/mpv_check.py target/release/examples/mpv_check "$APPDIR/usr/lib/libmpv.so.2" "$RUNNER_TEMP/media" "$RUNNER_TEMP/mpv-report.json"
 
       # A server with its own certificate: refused until the system trusts it, then it works, video included.
