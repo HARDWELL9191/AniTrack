@@ -21,7 +21,7 @@ WORK="${WORK:-${RUNNER_TEMP:-/tmp}/jellyreco-deps}"
 MPV_COMMIT="b0841e8c4d156b8403dc1876c4cbd9011eb583f3"
 PLACEBO_COMMIT="275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
 LIBASS_COMMIT="64ebcac709d949e6059bdacf5356c3af7848e8e5"
-# 8.0.1, 2.20, 2026.5, 3.0.6, 4.0.0, 3.8.12, 1.4.1. (HarfBuzz, FreeType, FriBidi and Fontconfig aren't in the
+# 8.0.1, 2.20, 2026.5, 3.0.6, 4.0.0, 3.8.12, 1.5.0. (HarfBuzz, FreeType, FriBidi and Fontconfig aren't in the
 # AppImage: the desktop's own are used, as AppImages have to.)
 UNIBREAK_COMMIT="ff24f284a567a006c183b3507b6c650d6ec68b94"
 LCMS_COMMIT="7717fce0d85447ef3b2df0cca2e99207c15eeecd"
@@ -29,7 +29,7 @@ SHADERC_COMMIT="a990be083b48bd2357fe0c2db553ca92ac125494"
 ZIMG_COMMIT="f819b14e8f39d1282400b0d9543e8ef73c1b2bbd"
 RUBBERBAND_COMMIT="1d95888bec3ae0a17c0c4af791810d5a63f6bc35"
 LIBARCHIVE_COMMIT="68acf70c1fb6e490e45bbd0c29590945c29a069d"
-BLURAY_TAG="1.4.1"
+BLURAY_TAG="1.5.0"
 JPEG_COMMIT="1c00544ba99ec151c3f4aa3c93c099f9079950cc"   # libjpeg-turbo 3.2.2
 FFMPEG_SERIES="${FFMPEG_SERIES:-9}"
 ORT_VERSION="1.32.0"
@@ -122,7 +122,7 @@ source_at jpeg https://github.com/libjpeg-turbo/libjpeg-turbo "$JPEG_COMMIT"
   -DWITH_TOOLS=OFF -DWITH_TESTS=OFF > /dev/null && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
 source_at bluray https://code.videolan.org/videolan/libbluray.git "refs/tags/$BLURAY_TAG"
 (cd "$WORK/bluray" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Denable_docs=false -Denable_tools=false -Denable_devtools=false \
-  -Denable_examples=false -Dbdj_jar=disabled -Djava9=false -Dembed_udfread=true && meson compile -C build && $SUDO meson install -C build --quiet)
+  -Denable_examples=false -Dbdj_jar=disabled -Dembed_udfread=true && meson compile -C build && $SUDO meson install -C build --quiet)
 $SUDO ldconfig
 for pc in libunibreak lcms2 shaderc zimg rubberband libarchive libbluray libjpeg; do echo "$pc $(pkg-config --modversion "$pc") from $(pkg-config --variable=prefix "$pc")"; [ "$(pkg-config --variable=prefix "$pc")" = "$PREFIX" ]; done
 echo "::endgroup::"
