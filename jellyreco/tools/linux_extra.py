@@ -68,6 +68,15 @@ static const char *jr_trust_store_file(void)
     f.write_text(s)
 
 
+def unhinted_fonts(src):
+    """Since 2.14, FreeType hints fonts whose only instructions say "not hinted", like the app's (Inter). Its letters
+    then get whole-pixel widths, and text is up to 5% wider than on Windows and than the font says. As before 2.14."""
+    f = src / "src/base/ftobjs.c"
+    s, rule = f.read_text(), "ttface->cvt_program_size <= 7 "
+    assert s.count(rule) == 1
+    f.write_text(s.replace(rule, "ttface->cvt_program_size == 0 "))
+
+
 def build(p):
     src, options, jobs = source(p), p.get("options", []), f"-j{os.cpu_count()}"
     if "patch" in p: globals()[p["patch"]](src)

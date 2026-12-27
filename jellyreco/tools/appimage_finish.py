@@ -29,7 +29,15 @@ subprocess.run([appimage, "--appimage-extract"], cwd=tmp, check=True, stdout=sub
 app = tmp / "squashfs-root"
 lib = app / "usr/lib"
 
-# 1. Every library something in here needs, until nothing's missing.
+# 1. Every library exactly as it was built: the packer may have taken one from the machine it ran on.
+for f in lib.iterdir():
+    src = next((d / f.name for d in folders if (d / f.name).exists()), None)
+    if f.name in RUNTIME: f.unlink()
+    elif src and elf(f):
+        shutil.copy2(src.resolve(), f)
+        f.chmod(0o755)
+
+# 2. Every library something in here needs, until nothing's missing.
 added = []
 while True:
     files = [f for f in app.rglob("*") if elf(f)]
@@ -39,7 +47,7 @@ while True:
     missing = {n for n in needed if n not in have and not KEEP.match(n) and n not in RUNTIME and not any(n == f.name for f in files)}
     if not missing: break
     for n in sorted(missing):
-        src = next((d / n for d in folders if (d / n).exists()), None)
+        src = next((d / n for d in folders if (d / n).exists()), None) or next((f for d in folders for f in d.glob(f"*/{n}")), None)
         if not src: sys.exit(f"::error::{n} is needed but isn't in {[str(d) for d in folders]}")
         shutil.copy2(src.resolve(), lib / n)
         (lib / n).chmod(0o755)
@@ -48,15 +56,6 @@ print("added:", " ".join(added))
 for n in [f.name for f in lib.iterdir() if KEEP.match(f.name)]:
     (lib / n).unlink()
     print("left to the PC:", n)
-
-# 2. The newest copies: the packer may have taken one from the machine it ran on.
-for f in lib.iterdir():
-    src = next((d / f.name for d in folders if (d / f.name).exists()), None)
-    if f.name in RUNTIME: f.unlink()
-    elif src and elf(f) and out("readelf", "-n", f).split("Build ID:")[-1].split()[:1] != out("readelf", "-n", src).split("Build ID:")[-1].split()[:1]:
-        shutil.copy2(src.resolve(), f)
-        f.chmod(0o755)
-        print("replaced:", f.name)
 runtime = lib / "runtime"
 runtime.mkdir(exist_ok=True)
 for n in RUNTIME: shutil.copy2((pathlib.Path(base) / "lib" / n).resolve(), runtime / n)
@@ -88,18 +87,19 @@ for f in [f for f in app.rglob("*") if elf(f)]:
     if now != want: subprocess.run(["patchelf", "--set-rpath", want, f], check=True)
 
 # 5. At the start.
-hook = app / "apprun-hooks/zz-jellyreco.sh"
-hook.write_text('''# Fonts as the PC is set up.
+hook = app / "apprun-hooks/linuxdeploy-plugin-gtk.sh"   # (the only one AppRun reads)
+hook.write_text(hook.read_text().rstrip() + '''
+
+# Fonts as the PC is set up.
 [ -e /etc/fonts/fonts.conf ] && export FONTCONFIG_PATH="${FONTCONFIG_PATH:-/etc/fonts}"
 # The C++ runtime: the PC's (its graphics driver needs it), or this one if it's newer than that.
 jr_ours="$(grep -aoE 'GLIBCXX_3\\.4\\.[0-9]+' "$APPDIR/usr/lib/runtime/libstdc++.so.6" | sort -uV | tail -n1)"
 jr_theirs="$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | sed -n 's/.*libstdc++\\.so\\.6 (.*x86-64.*) => //p' | head -n1)"
-if [ -z "$jr_theirs" ] || ! grep -aqF "$jr_ours" "$jr_theirs"; then
+if [ -z "$jr_theirs" ] || ! grep -aqwF "$jr_ours" "$jr_theirs"; then
     export LD_LIBRARY_PATH="$APPDIR/usr/lib/runtime${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 unset jr_ours jr_theirs
 ''')
-hook.chmod(0o755)
 
 # 6. Nothing may be left that only works on the build machine.
 bad = []
