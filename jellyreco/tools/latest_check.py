@@ -120,7 +120,9 @@ for name in sorted(crates):
     print("ok  " if have == version else "STAY" if stays else "OLD ", "PC", name, have, "" if have == version else f"-> {version}" + (f" ({stays})" if stays else ""))
     if have != version and not stays: old.append(f"PC: {name} {have} -> {version}")
 for name, x in json.loads(subprocess.run(["npm", "outdated", "--json"], capture_output=True, text=True, cwd=app).stdout or "{}").items():
-    old.append(f"PC: {name} {x.get('current')} -> {x['latest']}")
+    # (Before npm ci, npm doesn't know what's installed: package-lock.json does.)
+    have = json.loads((app / "package-lock.json").read_text())["packages"][f"node_modules/{name}"]["version"]
+    if have != x["latest"]: old.append(f"PC: {name} {have} -> {x['latest']}")
 
 # The Linux base: everything under the window and the player (linux_base.lock). Some of it is only there for the build.
 if (here / "linux_base.lock").exists():
