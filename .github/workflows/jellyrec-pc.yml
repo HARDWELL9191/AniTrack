@@ -247,6 +247,13 @@ jobs:
           path: ${{ runner.temp }}/webview-check
           if-no-files-found: ignore
 
+      # What the player's own https is made of (it comes ready-made): for the release report.
+      - name: Security library inside the player
+        shell: bash
+        run: |
+          for f in $(find . -name "libmpv*.dll" -not -path "*/node_modules/*" | head -1); do
+            echo "::notice::${{ matrix.arch }} player: $(grep -aoE "(OpenSSL [0-9]+\.[0-9]+\.[0-9]+ [0-9]+ [A-Z][a-z]+ 20[0-9]{2}|[Mm]bed ?TLS [0-9]+\.[0-9]+\.[0-9]+|GnuTLS [0-9.]+|[Ss]channel)" "$f" | sort -u | paste -sd, )"
+          done
       - name: Collect the .exe
         run: |
           # Exactly this build's installer (its name carries the version), and the app inside it must
