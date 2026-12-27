@@ -67,6 +67,12 @@ final class PlaybackController {
     @ObservationIgnored private var lastReport = Date.distantPast
     @ObservationIgnored private var lastPaused = true
     @ObservationIgnored private var didApplyTracks = false
+    /// The tracks this file should start with (see TrackChoice).
+    @ObservationIgnored private var startTracks = TrackChoice.Tracks()
+    /// The account's settings on the server (languages, subtitle mode), read again for every video.
+    @ObservationIgnored private var account: UserConfiguration?
+    /// `request`'s tracks were picked on the title's page (not set by a renderer switch or a restart).
+    @ObservationIgnored private var pickedOnPage = true
     @ObservationIgnored private var triedMetal = false
     @ObservationIgnored private var triedTranscode = false
     @ObservationIgnored private var skippedSegments: Set<String> = []
@@ -266,15 +272,20 @@ final class PlaybackController {
 
         do {
             // Full item (streams, chapters, trickplay) when the caller only had a list entry.
+            async let user = try? client.me()
             let full = (target.mediaSources == nil || target.chapters == nil) ? ((try? await client.item(target.id)) ?? target) : target
+            account = await user?.configuration ?? account ?? model.user?.configuration
             guard loadGeneration == generation else { return }
             item = full
+            // A converted video carries one sound track: it's asked for with the right one.
+            let known = fallback ? full.mediaSources?.first(where: { $0.id == request.mediaSourceId }) ?? full.mediaSources?.first : nil
+            let converted = known.map { chosenTracks($0, item: full) }
             let info = try await client.playbackInfo(itemId: full.id, JellyfinClient.PlaybackInfoRequest(
                 userId: client.userId ?? "",
                 maxStreamingBitrate: fallback ? 40_000_000 : 400_000_000,
                 startTimeTicks: Fmt.ticks(resumeSeconds),
-                audioStreamIndex: fallback ? request.audioIndex : nil,
-                subtitleStreamIndex: fallback ? request.subtitleIndex : nil,
+                audioStreamIndex: fallback ? converted?.audio ?? request.audioIndex : nil,
+                subtitleStreamIndex: fallback ? converted?.subtitle ?? request.subtitleIndex : nil,
                 maxAudioChannels: settings.stereoDownmix ? 2 : 8,
                 mediaSourceId: request.mediaSourceId,
                 deviceProfile: fallback ? .fallback(hevc: true) : .directPlay,
@@ -299,12 +310,17 @@ final class PlaybackController {
             }
             source = src
             streams = src.mediaStreams ?? full.mediaStreams ?? []
+            if pickedOnPage {
+                pickedOnPage = false
+                rememberTracks(audio: request.audioIndex, subtitle: request.subtitleIndex)
+            }
+            startTracks = converted ?? chosenTracks(src, item: full)
 
             // The native layer (far less battery than the Metal renderer) draws subtitles on their own
             // layer above the video with JellyReco's libmpv, Dolby Vision included. Without that
             // layer, native Dolby Vision frames can't be drawn on, so such a file starting with a
             // subtitle on would open on the Metal renderer straight away.
-            let startSubtitle = request.subtitleIndex ?? src.defaultSubtitleStreamIndex ?? -1
+            let startSubtitle = wantedSubtitleIndex
             let startsWithSubtitle = streams.contains { $0.isSubtitle && $0.index == startSubtitle }
             let dolbyVision = streams.contains { $0.isVideo && ($0.videoRangeType ?? "").uppercased().contains("DOVI") }
             if !Self.nativeSubtitleLayer, !fallback, dolbyVision, startsWithSubtitle {
@@ -320,7 +336,7 @@ final class PlaybackController {
             if fallback, let t = src.transcodingUrl {
                 url = client.absolute(t)
                 method = .transcode
-                transcodedAudioIndex = request.audioIndex ?? src.defaultAudioStreamIndex
+                transcodedAudioIndex = startTracks.audio
                     ?? streams.first(where: \.isAudio)?.index
             } else {
                 url = client.directStreamURL(itemId: full.id, source: src, playSessionId: playSessionId)
@@ -470,7 +486,23 @@ final class PlaybackController {
 
     /// The subtitle that should be on when the file starts (-1: off).
     private var wantedSubtitleIndex: Int {
-        request.subtitleIndex ?? source?.defaultSubtitleStreamIndex ?? -1
+        request.subtitleIndex ?? startTracks.subtitle ?? -1
+    }
+
+    private func chosenTracks(_ source: MediaSourceInfo, item: BaseItem) -> TrackChoice.Tracks {
+        TrackChoice.choose(streams: source.mediaStreams ?? item.mediaStreams ?? [],
+                           server: .init(audio: source.defaultAudioStreamIndex, subtitle: source.defaultSubtitleStreamIndex),
+                           picked: .init(audio: request.audioIndex, subtitle: request.subtitleIndex), config: account,
+                           hand: TrackMemory.picks(user: client.userId, title: item.seriesId ?? item.id, config: account))
+    }
+
+    /// Tracks you picked by hand go on through the show. -1: subtitles off.
+    private func rememberTracks(audio: Int? = nil, subtitle: Int? = nil) {
+        var picks = TrackChoice.Picks()
+        if let audio, let s = streams.first(where: { $0.isAudio && $0.index == audio }) { picks.audio = .init(s) }
+        if subtitle == -1 { picks.subtitle = .init(language: nil, off: true) }
+        if let subtitle, let s = streams.first(where: { $0.isSubtitle && $0.index == subtitle }) { picks.subtitle = .init(s) }
+        TrackMemory.remember(user: client.userId, title: item.seriesId ?? item.id, config: account, picks)
     }
 
     /// Converted picture subtitles for this session (emptied when the player closes).
@@ -605,7 +637,9 @@ final class PlaybackController {
         let waitedEnough = playingSince.map { Date().timeIntervalSince($0) > 3 } ?? false
         // After a renderer switch, wait for the exact subtitle track (external ones load a moment later).
         let restoreReady = restoreTracks?.subtitle.map { id in player.subtitleTracks.contains { $0.mpvID == id } } ?? true
-        if !didApplyTracks, !player.audioTracks.isEmpty, (subsReady && restoreReady) || waitedEnough {
+        // Not while the file is still opening: the list can then still be the previous episode's, and
+        // mpv drops a choice made for a file with other tracks.
+        if !didApplyTracks, state != .loading, !player.audioTracks.isEmpty, (subsReady && restoreReady) || waitedEnough {
             didApplyTracks = true
             applyInitialTracks()
         }
@@ -961,12 +995,14 @@ final class PlaybackController {
         if id.mpvID >= Self.serverAudioBase {
             let index = id.mpvID - Self.serverAudioBase
             guard method == .transcode, index != transcodedAudioIndex else { return }
+            rememberTracks(audio: index)
             Task { await restartConversion(audioIndex: index) }
             return
         }
         lastAudio = id
         lostAudio = nil
         audioRecoveries = 0
+        rememberTracks(audio: player.audioTracks.first { $0.id == id }.flatMap { stream(for: $0)?.index })
         player.selectTrack(id)
         reportProgressInBackground()
     }
@@ -1023,17 +1059,17 @@ final class PlaybackController {
             player.selectSubtitle(id, for: .secondary)
         } else if let id {
             pendingSubtitleSelection = nil          // your choice wins over one still arriving
+            rememberTracks(subtitle: player.subtitleTracks.first { $0.id == id }.flatMap { stream(for: $0)?.index })
             player.selectSubtitle(id, for: .primary)
         } else {
             pendingSubtitleSelection = nil
+            rememberTracks(subtitle: -1)
             player.disableTrack(.subtitle)
         }
         reportProgressInBackground()
     }
 
-    /// Like Jellyfin and Swiftfin: the tracks chosen on the item page win; otherwise the server's
-    /// defaults, which follow your Jellyfin settings (preferred languages, subtitle mode,
-    /// "play default audio track", remembered selections). -1 = subtitles off.
+    /// After a renderer switch: the tracks that were on (mpv's numbers).
     private struct RestoreTracks { let audio: Int?; let subtitle: Int?; let secondary: Int? }
     @ObservationIgnored private var restoreTracks: RestoreTracks?
 
@@ -1053,8 +1089,7 @@ final class PlaybackController {
             }
             return
         }
-        let audioIndex = request.audioIndex ?? source?.defaultAudioStreamIndex
-        if let idx = audioIndex, let t = track(forJellyfinIndex: idx, type: .audio), !t.isSelected {
+        if let idx = request.audioIndex ?? startTracks.audio, let t = track(forJellyfinIndex: idx, type: .audio), !t.isSelected {
             player.selectTrack(t.id)
         }
         var subIndex = wantedSubtitleIndex
@@ -1842,8 +1877,11 @@ final class PlaybackController {
     // MARK: Reporting
 
     private func report(failed: Bool = false) -> JellyfinClient.PlaybackReport {
-        let audioIdx = player.audioTracks.first(where: \.isSelected).flatMap { stream(for: $0)?.index }
-        let subIdx = player.selectedSubtitle().flatMap { stream(for: $0)?.index } ?? -1
+        // Until the file's tracks are chosen, what will be chosen: the server remembers what it's told
+        // here, and "subtitles off" while opening stayed with the episode.
+        let audioIdx = didApplyTracks ? player.audioTracks.first(where: \.isSelected).flatMap { stream(for: $0)?.index } : startTracks.audio
+        let subIdx = didApplyTracks && pendingSubtitleSelection == nil
+            ? player.selectedSubtitle().flatMap { stream(for: $0)?.index } ?? -1 : wantedSubtitleIndex
         return JellyfinClient.PlaybackReport(
             itemId: item.id,
             mediaSourceId: source?.id,

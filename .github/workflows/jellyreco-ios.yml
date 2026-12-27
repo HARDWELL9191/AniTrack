@@ -12,8 +12,8 @@ permissions:
 
 env:
   # What people see, and the build number (AltStore offers a higher version; raise both for a release).
-  JR_VERSION: "1.1.1"
-  JR_BUILD: "94"
+  JR_VERSION: "1.1.2"
+  JR_BUILD: "95"
 
 jobs:
   build:
@@ -38,6 +38,11 @@ jobs:
         run: |
           swiftc JellyReco/AI/External/TMDBCertification.swift tools/certtest/main.swift -o certtest
           ./certtest
+
+      - name: Test which sound track and subtitle a video starts with
+        run: |
+          swiftc JellyReco/Player/TrackChoice.swift tools/trackcheck/main.swift -o trackcheck
+          ./trackcheck tools/track_cases.json
 
       - name: Test the season list (one row per show, live AniList data)
         run: |
@@ -169,6 +174,11 @@ jobs:
           (nohup python3 tools/https_servers.py samples "$RUNNER_TEMP/https" >"$RUNNER_TEMP/https.log" 2>&1 &)
           for i in $(seq 1 30); do [ -f "$RUNNER_TEMP/https/ready" ] && break; sleep 1; done
           [ -f "$RUNNER_TEMP/https/ready" ] || { cat "$RUNNER_TEMP/https.log"; exit 1; }
+      - name: Serve episodes with different sound tracks
+        run: |
+          (nohup python3 tools/tracks_server.py samples/tracks 8768 >"$RUNNER_TEMP/tracks.log" 2>&1 &)
+          for i in $(seq 1 15); do curl -sf http://127.0.0.1:8768/Users/Me && break; sleep 1; done
+          curl -sfI -X GET http://127.0.0.1:8768/Videos/e1/stream | head -1 || { cat "$RUNNER_TEMP/tracks.log"; exit 1; }
       - name: Generate project
         run: brew install xcodegen && xcodegen generate
       - name: Pick a simulator (software keyboard on)
@@ -192,6 +202,7 @@ jobs:
           xcrun simctl keychain "$UDID" add-root-cert "$RUNNER_TEMP/https/trusted.crt"
           set +e
           TEST_RUNNER_JELLYRECO_HTTPS=1 \
+          TEST_RUNNER_JELLYRECO_TRACKS_URL="http://127.0.0.1:8768" \
           TEST_RUNNER_JELLYRECO_SAMPLES_URL="http://127.0.0.1:8765/render" \
           xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
             -derivedDataPath build -resultBundlePath uitest.xcresult -skipPackagePluginValidation -skipMacroValidation \

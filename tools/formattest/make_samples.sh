@@ -49,3 +49,13 @@ if command -v mkvmerge >/dev/null; then
 fi
 make render_ass_colored.mkv $VB -i colored.ass -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s ass
 ls -la
+
+# Episodes with different sound tracks (TrackChoiceUITests; the same list is in tools/tracks_server.py).
+cd .. && mkdir -p tracks && cd tracks
+printf '1\n00:00:00,500 --> 00:00:29,000\nEnglish line\n' > en.srt
+episode() { name="$1"; shift; n=0; args=(-f lavfi -i testsrc2=size=640x360:rate=24:duration=30); maps=(-map 0:v); meta=()
+  for l in "$@"; do args+=(-f lavfi -i "sine=frequency=$((300 + 100 * n)):sample_rate=48000:duration=30"); maps+=(-map "$((n + 1)):a")
+    case "$l" in *\*) meta+=("-metadata:s:a:$n" "language=${l%\*}" "-disposition:a:$n" default);; *) meta+=("-metadata:s:a:$n" "language=$l" "-disposition:a:$n" 0);; esac; n=$((n + 1)); done
+  ffmpeg -nostdin -loglevel error -y "${args[@]}" -i en.srt "${maps[@]}" -map "$((n + 1)):s" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -c:s srt "${meta[@]}" -metadata:s:s:0 language=eng -disposition:s:0 0 "$name.mkv" && echo "made $name.mkv"; }
+episode e1 'eng*' jpn; episode e2 jpn fre 'eng*'; episode e3 'fre*' eng; episode e4 'ger*' fre
+ls -la

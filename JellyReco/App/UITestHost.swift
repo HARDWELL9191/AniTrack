@@ -49,6 +49,8 @@ struct UITestHost: View {
                 OwnCertificateHost(settings: model.settings)
             } else if mode == "videoend" {
                 VideoEndHost(settings: model.settings)
+            } else if ready, mode == "tracks" {
+                TracksHost(model: model)
             } else if mode == "fonttest" {
                 FontFallbackHost(settings: model.settings)
             } else if ready, mode == "transcoding" {
@@ -163,6 +165,61 @@ private struct VideoEndHost: View {
         p.play()
         for _ in 0..<300 where p.state != .ended { try? await Task.sleep(for: .milliseconds(100)) }
         status = "READY playing=\(playing) paused=\(paused) ended=\(on()) state=\(p.state) mpvPaused=\(p.isPaused)"
+    }
+}
+
+/// The app's own player going through episodes with different tracks (tools/tracks_server.py): what plays in each?
+private struct TracksHost: View {
+    let model: AppModel
+    @State private var controller: PlaybackController?
+    @State private var status = "starting"
+
+    var body: some View {
+        ZStack {
+            if let controller { MPVVideoPlayer(player: controller.player).ignoresSafeArea() }
+            Text(status).font(.footnote).padding().accessibilityIdentifier("tracks-state")
+        }
+        .task { await run() }
+    }
+
+    private func item(_ id: String) -> BaseItem? {
+        try? JSONCoding.decoder.decode(BaseItem.self, from: Data(#"{"Id":"\#(id)","Name":"\#(id)","Type":"Episode","SeriesId":"show"}"#.utf8))
+    }
+
+    /// Plays on for a while, so a track that changes later is caught too.
+    private func playing(_ c: PlaybackController, _ id: String) async -> String {
+        for _ in 0..<200 where !(c.item.id == id && c.player.state == .playing) { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(3))
+        guard c.item.id == id else { return "\(id)=not-playing" }
+        let audio = c.player.audioTracks.first(where: \.isSelected)?.language ?? "off"
+        return "\(id)=\(audio)/\(c.player.selectedSubtitle()?.language ?? "off")"
+    }
+
+    private func run() async {
+        guard let s = ProcessInfo.processInfo.environment["JELLYRECO_SERVER"], let url = URL(string: s),
+              let e1 = item("e1"), let e2 = item("e2"), let e3 = item("e3"), let e4 = item("e4") else { status = "FAIL no server"; return }
+        // An account of its own each time: choices by hand are remembered per account.
+        let client = JellyfinClient(baseURL: url, token: "t", userId: UUID().uuidString)
+        var seen: [String] = []
+        let first = PlaybackController(request: PlaybackRequest(item: e1, startSeconds: 0, queue: [e2, e3, e4]), model: model, client: client)
+        controller = first
+        await first.start()
+        seen.append(await playing(first, "e1"))
+        for id in ["e2", "e3", "e4"] {
+            await first.playNext(auto: false)
+            seen.append(await playing(first, id))
+        }
+        if let french = first.player.audioTracks.first(where: { $0.language == "fre" }) { first.selectAudio(french.id) }
+        first.selectSubtitle(nil)
+        await first.stop()
+        let second = PlaybackController(request: PlaybackRequest(item: e3, startSeconds: 0), model: model, client: client)
+        controller = second
+        await second.start()
+        let byHand = await playing(second, "e3")
+        await second.stop()
+        let data = (try? await URLSession.shared.data(from: url.appendingPathComponent("started")))?.0 ?? Data()
+        let told = ((try? JSONSerialization.jsonObject(with: data)) as? [[Any]] ?? []).map { $0.map { "\($0)" }.joined(separator: ":") }
+        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " "))"
     }
 }
 
