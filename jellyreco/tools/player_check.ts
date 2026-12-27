@@ -187,7 +187,8 @@ check(!screenKeptOn, "nor a closed player");
 
 console.log("\nLanguages from the Jellyfin account, from episode to episode");
 {
-  const dubs = await find({ parentId: shows.find((x) => x.Name?.startsWith("Dubs"))!.Id, includeItemTypes: ["Episode"] });
+  const dubs = (await find({ includeItemTypes: ["Episode"] })).filter((e) => e.SeriesId !== show.Id).sort((a, b) => a.IndexNumber! - b.IndexNumber!);
+  console.log("     shows:", shows.map((x) => x.Name).join(" | "), "- episodes:", dubs.map((e) => `${e.SeriesName} ${e.IndexNumber}`).join(", "));
   const me = await api.me(), before = me.Configuration!;
   const account = (patch: Partial<typeof before>) => api.saveConfiguration({ ...before, ...patch });
   const heard = async () => `${await mpv.get("current-tracks/audio/lang") ?? "off"}/${await mpv.get("current-tracks/sub/lang") ?? "off"}`;

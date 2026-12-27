@@ -22,12 +22,12 @@ S="$media/shows/Counting (2021)"
 for n in 1 2 3; do ffmpeg -v error -y -f lavfi -i "testsrc=s=320x180:r=24:d=60" -f lavfi -i "sine=330:d=60" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$S/Season 01/Counting S01E0$n.mkv"; done
 ffmpeg -v error -y -f lavfi -i "sine=550:d=30" "$S/theme.mp3"
 # A show whose episodes have different sound tracks (* = marked default) and one English subtitle.
-D="$media/shows/Dubs (2022)/Season 01"; mkdir -p "$D"
+D="$media/shows/Voices (2022)/Season 01"; mkdir -p "$D"
 episode() { local n="$1" i=0 args=() maps=() meta=(); shift
   for l in "$@"; do args+=(-f lavfi -i "sine=$((300 + 100 * i)):d=60"); maps+=(-map "$((i + 1))"); local d=0; [[ "$l" == *\* ]] && d=default
     meta+=("-metadata:s:a:$i" "language=${l%\*}" "-disposition:a:$i" "$d"); i=$((i + 1)); done
   ffmpeg -v error -y -f lavfi -i "testsrc=s=320x180:r=24:d=60" "${args[@]}" -i "$out/en.srt" -map 0 "${maps[@]}" -map "$((i + 1))" -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
-    -c:a aac -c:s srt "${meta[@]}" -metadata:s:s:0 language=eng -disposition:s:0 0 "$D/Dubs S01E0$n.mkv"; }
+    -c:a aac -c:s srt "${meta[@]}" -metadata:s:s:0 language=eng -disposition:s:0 0 "$D/Voices S01E0$n.mkv"; }
 episode 1 'eng*' jpn; episode 2 jpn fre 'eng*'; episode 3 'fre*' eng; episode 4 'ger*' fre; episode 5 'eng*' jpn
 ffmpeg -v error -y -f lavfi -i "sine=300:d=20,volume=-20dB" -metadata title=Quiet -metadata artist=Tone -metadata album=Tones "$media/music/Tone/Tones/01 Quiet.mp3"
 chmod -R a+rwX "$media"
