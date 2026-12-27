@@ -261,10 +261,16 @@ struct AddLibrarySheet: View {
 struct PluginCatalogView: View {
     @Environment(AppModel.self) private var model
     @State private var packages: [[String: Any]] = []
-    @State private var installed: Set<String> = []
+    @State private var installed: [PluginInfo] = []
+    /// Installed or updated just now: they run after the server's restart.
+    @State private var justInstalled: Set<String> = []
+    /// UI test only: packages and plugins shown without a server.
+    private let preview: (packages: [[String: Any]], installed: [PluginInfo])?
     @State private var search = ""
     @State private var message: String?
     @State private var loading = true
+
+    init(preview: (packages: [[String: Any]], installed: [PluginInfo])? = nil) { self.preview = preview }
 
     var body: some View {
         List {
@@ -275,6 +281,7 @@ struct PluginCatalogView: View {
                     ForEach(groups[category] ?? [], id: \.pkgId) { pkg in
                         let name = LibraryAdminDetail.string(pkg, "Name") ?? ""
                         let versions = LibraryAdminDetail.value(pkg, "Versions") as? [[String: Any]] ?? []
+                        let update = outdatedVersion(pkg, latest: versions.first)
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(name).font(.headline)
@@ -282,11 +289,14 @@ struct PluginCatalogView: View {
                                     Text(o).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                                 }
                                 if let v = versions.first.flatMap({ LibraryAdminDetail.string($0, "Version") }) {
-                                    Text("Latest \(v)").font(.caption2).foregroundStyle(.secondary)
+                                    Text(update.map { "Latest \(v) · you have \($0)" } ?? "Latest \(v)").font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
-                            if installed.contains(name.lowercased()) {
+                            if update != nil, let latest = versions.first {
+                                Button("Update") { Task { await install(pkg, version: latest) } }
+                                    .buttonStyle(.glass).controlSize(.small)
+                            } else if justInstalled.contains(pkg.pkgId) || !mine(pkg).isEmpty {
                                 Text("Installed").font(.caption.weight(.semibold)).foregroundStyle(.green)
                             } else if let latest = versions.first {
                                 Button("Install") { Task { await install(pkg, version: latest) } }
@@ -308,16 +318,32 @@ struct PluginCatalogView: View {
         packages.filter { search.isEmpty || (LibraryAdminDetail.string($0, "Name") ?? "").localizedCaseInsensitiveContains(search) }
     }
 
+    /// This package as installed on the server. (Two versions are listed while an update waits for the restart.)
+    private func mine(_ pkg: [String: Any]) -> [PluginInfo] {
+        let guid = (LibraryAdminDetail.string(pkg, "Guid") ?? "").replacingOccurrences(of: "-", with: "").lowercased()
+        let name = (LibraryAdminDetail.string(pkg, "Name") ?? "").lowercased()
+        return installed.filter { $0.id.replacingOccurrences(of: "-", with: "").lowercased() == guid || $0.name?.lowercased() == name }
+    }
+
+    /// The version you have, when the catalog has a newer one.
+    private func outdatedVersion(_ pkg: [String: Any], latest: [String: Any]?) -> String? {
+        guard !justInstalled.contains(pkg.pkgId), let latest = latest.flatMap({ LibraryAdminDetail.string($0, "Version") }),
+              let have = mine(pkg).compactMap(\.version).max(by: { $0.compare($1, options: .numeric) == .orderedAscending }),
+              have.compare(latest, options: .numeric) == .orderedAscending else { return nil }
+        return have
+    }
+
     private func load() async {
         loading = true
         defer { loading = false }
+        if let preview { packages = preview.packages; installed = preview.installed; return }
         guard let client = model.client else { return }
         if let data = try? await client.send("GET", "/Packages"),
            let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
             packages = list.sorted { (LibraryAdminDetail.string($0, "Name") ?? "") < (LibraryAdminDetail.string($1, "Name") ?? "") }
         }
         if let plugins = try? await client.get("/Plugins", as: [PluginInfo].self) {
-            installed = Set(plugins.compactMap { $0.name?.lowercased() })
+            installed = plugins
         }
     }
 
@@ -330,8 +356,8 @@ struct PluginCatalogView: View {
         let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
         do {
             try await model.client?.send("POST", "/Packages/Installed/\(encoded)", query: query)
-            message = "Installing \(name). Restart the server to finish."
-            installed.insert(name.lowercased())
+            message = "\(mine(pkg).isEmpty ? "Installing" : "Updating") \(name). Restart the server to finish."
+            justInstalled.insert(pkg.pkgId)
         } catch { message = error.localizedDescription }
     }
 }

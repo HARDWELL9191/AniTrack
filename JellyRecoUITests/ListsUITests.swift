@@ -203,8 +203,23 @@ final class ListsUITests: XCTestCase {
         }
     }
 
+    /// The plugin catalog offers Update only for a plugin with a newer version.
+    func testPluginUpdates() {
+        let app = XCUIApplication()
+        app.launchEnvironment["JELLYRECO_UITEST"] = "plugins"
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Sample B"].waitForExistence(timeout: 30))
+        sleep(1)
+        shot(app, "plugin-catalog-update")
+        XCTAssertEqual(app.buttons.matching(identifier: "Update").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "Install").count, 1)
+        XCTAssertTrue(app.staticTexts["Installed"].exists)
+        XCTAssertTrue(app.staticTexts["Latest 1.10.0.0 · you have 1.9.0.0"].exists)
+    }
+
     func testPickCard() {
         let app = launch("lists-pick")
+        XCTAssertTrue(app.buttons["Plan to watch"].exists)
         shot(app, "anime-pick-card")
     }
 }

@@ -208,7 +208,7 @@ struct AniListPickCard: View {
                                 Label(added ? "Added" : "Plan to watch", systemImage: added ? "checkmark" : "bookmark.fill")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.tintedGlass)
                             .disabled(isAdding || added)
                         }
                         Button(action: onDetails) {

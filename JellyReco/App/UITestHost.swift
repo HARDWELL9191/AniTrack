@@ -29,6 +29,17 @@ struct UITestHost: View {
      "HlsAudioSeekStrategy":"TranscodeAudio"}
     """
 
+    /// Made-up plugins: one up to date, one with an update, one not installed.
+    static var plugins: (packages: [[String: Any]], installed: [PluginInfo]) {
+        func package(_ id: String, _ name: String, _ about: String, _ version: String) -> [String: Any] {
+            ["Guid": id, "Name": name, "Overview": about, "Category": "General", "Versions": [["Version": version]]]
+        }
+        return ([package("a", "Sample A", "Up to date on this server.", "2.0.0.0"),
+                 package("b", "Sample B", "An older version is installed.", "1.10.0.0"),
+                 package("c", "Sample C", "Not installed yet.", "1.0.0.0")],
+                [PluginInfo(id: "a", name: "Sample A", version: "2.0.0.0"), PluginInfo(id: "b", name: "Sample B", version: "1.9.0.0")])
+    }
+
     static let episodeJSON = """
     {"Id":"e1","Name":"Romio and Hasuki","Type":"Episode","SeriesName":"Boarding School Juliet","IndexNumber":4,"ParentIndexNumber":1,"OfficialRating":"TV-14"}
     """
@@ -64,6 +75,8 @@ struct UITestHost: View {
                 }
             } else if ready, mode == "dashboard" {
                 NavigationStack { AdminDashboardView() }
+            } else if ready, mode == "plugins" {
+                NavigationStack { PluginCatalogView(preview: Self.plugins) }
             } else if ready, mode == "settings" {
                 SettingsView()
             } else if ready, mode == "start" {
@@ -663,6 +676,10 @@ private struct ListsScreensHost: View {
         if let m = media.dropFirst(10).first {
             pick = Recommendation(media: m, score: 1, match: 87, because: [media[2].displayTitle(.english), media[5].displayTitle(.english)],
                                   sharedHighlights: Array((m.genres ?? []).prefix(3)))
+            #if DEBUG
+            // Not on a list yet, so the card has its "Plan to watch".
+            if mode == "lists-pick" { model.anilist.injectForTesting(entries: entries.filter { $0.mediaId != m.id }) }
+            #endif
         }
         status = "ready"
     }
