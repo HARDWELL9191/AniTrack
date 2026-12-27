@@ -261,7 +261,8 @@ export class PlayerController {
   async playItem(item: Item, opts: PlayOptions = {}) {
     try {
       const { queue, index } = opts.queue ? { queue: opts.queue, index: opts.startIndex ?? 0 } : await this.resolveQueue(item, opts.shuffle);
-      if (!queue.length) throw new Error("There's nothing to play here.");
+      // (Also when another device asks for a title that's gone: no spinner without an end.)
+      if (!queue[index]) throw new Error("There's nothing to play here.");
       let q = queue;
       if (opts.shuffle && opts.queue) q = shuffled(queue);
       await this.start(q, index, { ...opts, byHand: true });

@@ -361,15 +361,3 @@ export function deviceIdFor(storage: Storage): string {
     return "jellyreco-" + Math.random().toString(36).slice(2);
   }
 }
-
-/** 64-bit-safe number for a Jellyfin id (the on-device AI keys vectors by number). */
-export function numericId(guid: string): number {
-  // FNV-1a over the id, folded to 52 bits so it stays an exact JS number.
-  let h1 = 0x811c9dc5, h2 = 0x01000193;
-  for (let i = 0; i < guid.length; i++) {
-    const c = guid.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 ^ c, 0x5bd1e995) >>> 0;
-  }
-  return (h1 & 0xfffff) * 0x100000000 + h2;
-}

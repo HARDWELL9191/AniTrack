@@ -12,7 +12,7 @@ export interface EngineStatus {
 
 export interface Embedder {
   status(): Promise<EngineStatus>;
-  /** Vectors already saved (no model work). Ids are numericId() of Jellyfin ids. */
+  /** Vectors already saved (no model work). Ids: vectorKey() in reco.ts. */
   cached(ids: number[]): Promise<Map<number, Float32Array>>;
   /** Vectors for these shows, embedding the missing ones. */
   vectors(items: { id: number; text: string }[]): Promise<Map<number, Float32Array>>;
