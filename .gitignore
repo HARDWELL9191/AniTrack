@@ -5,3 +5,4 @@ Payload/
 .DS_Store
 xcuserdata/
 DerivedData/
+__pycache__/
