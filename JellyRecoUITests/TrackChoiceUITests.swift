@@ -10,12 +10,15 @@ final class TrackChoiceUITests: XCTestCase {
         app.launchEnvironment["JELLYRECO_SERVER"] = server
         app.launch()
         let state = app.staticTexts["tracks-state"]
-        wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY'"), evaluatedWith: state)], timeout: 150)
+        wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY'"), evaluatedWith: state)], timeout: 240)
         print("RESULT tracks \(state.label)")
         XCTAssertTrue(state.label.contains("e1=jpn/eng e2=jpn/eng e3=eng/eng e4=ger/eng"), state.label)
         // French and no subtitles chosen by hand in e4: they go on in e3.
         XCTAssertTrue(state.label.contains("byhand e3=fre/off"), state.label)
         // What the server is told at the start, and remembers.
         XCTAssertTrue(state.label.contains("told e1:2:3 e2:1:4 e3:2:3 e4:1:3 e3:1:-1"), state.label)
+        // Up Next cancelled: the card is gone, and the next episode still starts at the end. Not with autoplay off.
+        XCTAssertTrue(state.label.contains("cancelled card=true hidden=true then=e2"), state.label)
+        XCTAssertTrue(state.label.contains("off card=false hidden=true then=e1"), state.label)
     }
 }

@@ -1693,7 +1693,14 @@ final class PlaybackController {
             await playNext(auto: true)
             return
         }
-        if settings.autoPlayNext && !askStillWatching && upNextCountdown == nil && !countdownDismissed { beginCountdown() }
+        guard settings.autoPlayNext, !askStillWatching, upNextCountdown == nil else { return }
+        // Cancel only takes the card away, like Hide on the PC: at the end the next episode starts, without
+        // another countdown (or "Are you still watching?" comes, as always).
+        if countdownDismissed, settings.stillWatchingAfter == 0 || autoplayStreak < settings.stillWatchingAfter {
+            await playNext(auto: true)
+        } else {
+            beginCountdown()
+        }
     }
 
     private func beginCountdown() {
@@ -1721,7 +1728,7 @@ final class PlaybackController {
         countdownTask?.cancel()
         countdownUntilEnd = false
         upNextCountdown = nil
-        countdownDismissed = true   // stays on the credits until you pick the next episode yourself
+        countdownDismissed = true   // the credits play on; the next episode starts at the end (handleEnded)
     }
 
     func confirmStillWatching() {

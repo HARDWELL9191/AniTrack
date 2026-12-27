@@ -283,7 +283,31 @@ private struct TracksHost: View {
         await second.stop()
         let data = (try? await URLSession.shared.data(from: url.appendingPathComponent("started")))?.0 ?? Data()
         let told = ((try? JSONSerialization.jsonObject(with: data)) as? [[Any]] ?? []).map { $0.map { "\($0)" }.joined(separator: ":") }
-        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " "))"
+        status = "cancelling"
+        let cancelled = await afterCancel(e1, then: e2, client: client, autoplay: true)
+        let off = await afterCancel(e1, then: e2, client: client, autoplay: false)
+        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " ")) cancelled \(cancelled) off \(off)"
+    }
+
+    /// The Up Next card cancelled: what plays once the episode is over? With the setting off there's no card.
+    private func afterCancel(_ episode: BaseItem, then next: BaseItem, client: JellyfinClient, autoplay: Bool) async -> String {
+        let before = model.settings.autoPlayNext
+        model.settings.autoPlayNext = autoplay
+        defer { model.settings.autoPlayNext = before }
+        let c = PlaybackController(request: PlaybackRequest(item: episode, startSeconds: 0, queue: [next]), model: model, client: client)
+        controller = c
+        await c.start()
+        for _ in 0..<200 where c.player.state != .playing { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<50 where c.upNextCountdown == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        let card = c.upNextCountdown != nil
+        c.cancelCountdown()
+        c.seek(to: max(0, c.durationSeconds - 4))
+        try? await Task.sleep(for: .seconds(2))
+        let stays = c.item.id == episode.id && c.upNextCountdown == nil
+        for _ in 0..<120 where c.item.id == episode.id { try? await Task.sleep(for: .milliseconds(100)) }
+        let result = "card=\(card) hidden=\(stays) then=\(c.item.id)"
+        await c.stop()
+        return result
     }
 }
 

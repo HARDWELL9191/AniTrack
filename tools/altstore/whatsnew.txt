@@ -1,3 +1,3 @@
 1.1.6
 • Newer video player inside: every part of it is now at its latest version, for text subtitles, AV1 and Dolby Vision among others.
-• AV1 videos need less battery on iPhones without an AV1 chip.
+• Cancelling the next episode pop-up only hides it: the next episode still starts when this one ends.
