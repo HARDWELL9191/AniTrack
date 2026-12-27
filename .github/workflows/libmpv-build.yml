@@ -111,6 +111,13 @@ jobs:
           merge-multiple: true
           path: components
 
+      - name: What earlier runs compiled
+        uses: actions/cache/restore@v5
+        with:
+          path: mpvui/.build/mpvbuild/products
+          key: mpvbuild-${{ github.run_id }}
+          restore-keys: mpvbuild-
+
       - name: JellyReco's mpv, FFmpeg and library versions and patches
         run: python3 jr/libmpv/use_sources.py mpvui components
 
@@ -145,9 +152,23 @@ jobs:
         run: |
           set -o pipefail
           START=$(date +%s)
+          # The iPhone part by itself first: what doesn't link shows after a third of the time.
+          python3 Build/mpvbuild build --slices ios 2>&1 | tee ../build-ios.log
           python3 Build/mpvbuild build --slices "$MPV_SLICES" 2>&1 | tee ../build.log
           echo "Build took $(( ($(date +%s) - START) / 60 )) min"
 
+
+      - name: What the compiler said
+        if: failure()
+        run: |
+          cd mpvui/.build/mpvbuild/logs 2>/dev/null || exit 0
+          grep -rlE "Undefined symbols|error:" . | while read -r f; do echo "== $f"; grep -nE -A60 "Undefined symbols|error:" "$f" | cut -c1-300 | head -150; done
+
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: mpvui/.build/mpvbuild/products
+          key: mpvbuild-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Collect artifact
         run: |
