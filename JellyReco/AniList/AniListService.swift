@@ -26,7 +26,7 @@ final class AniListService {
             grouping = nil
             ratedShows = nil
             turnedDownShows = nil
-            matcher.update(entries: entries)
+            matcher.update(entries: tasteEntries)
         }
     }
     /// Match % for any anime (AniReco's MatchEngine), for the Anime lists.
@@ -64,7 +64,13 @@ final class AniListService {
     @ObservationIgnored private var ratedShows: Set<Int>?
 
     /// Shows marked "Not for me" (AniList ids).
-    private(set) var dismissed: Set<Int> = [] { didSet { turnedDownShows = nil } }
+    private(set) var dismissed: Set<Int> = [] {
+        didSet {
+            guard dismissed != oldValue else { return }
+            turnedDownShows = nil
+            matcher.update(entries: tasteEntries)
+        }
+    }
     /// Their details, for the Not for me screen.
     private(set) var notForMeMedia: [Int: Media] = [:] { didSet { turnedDownShows = nil } }
 

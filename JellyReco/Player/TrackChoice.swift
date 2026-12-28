@@ -3,9 +3,10 @@ import Foundation
 /// Which sound track and subtitle a video starts with.
 ///
 /// Jellyfin picks both from the account's settings (languages, "Play default audio track", subtitle
-/// mode, remembered choices), and that's what plays. Two things come on top, both for sound: what you
-/// changed by hand goes on through the same show (subtitles too), and when your language isn't in the
-/// file, English is next, and only without English the file's default.
+/// mode, remembered choices), and that's what plays. Three things come on top: what you changed by hand goes on
+/// through the same show (sound and subtitles); when your language isn't in the file, English sound is next, and only
+/// without English the file's default; and the full dialogue plays instead of a subtitle that only has the signs and
+/// songs (many anime mark that one as default).
 /// The PC app has the same rules (src/core/tracks.ts); tools/track_cases.json checks both.
 enum TrackChoice {
     struct Tracks: Equatable {
@@ -64,6 +65,11 @@ enum TrackChoice {
                   (server.subtitle ?? -1) == smartSubtitle(subtitles, preferred, audio: language(server.audio)) {
             subtitle = smartSubtitle(subtitles, preferred, audio: language(audio))
         }
+        // Signs only are what's asked for with "Only forced", and with Smart when the sound is in your own language.
+        let own = config?.subtitleLanguagePreference ?? ""
+        let asked = config?.subtitleMode == "OnlyForced" || (config?.subtitleMode == "Smart" && !own.isEmpty && same(language(audio), own))
+        let byHand = hand.subtitle?.off == true || hand.subtitle.flatMap({ like(subtitles, $0, server.subtitle) }) != nil
+        if picked.subtitle == nil, !byHand, !asked { subtitle = withDialogue(subtitles, subtitle) }
         return Tracks(audio: audio, subtitle: subtitle)
     }
 
@@ -90,6 +96,28 @@ enum TrackChoice {
         return title.contains("comment") || title.contains("descri")
     }
 
+    private static func says(_ title: String?, _ words: String) -> Bool {
+        (title ?? "").range(of: words, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    private static let fullWords = #"dialog|\bfull\b"#
+
+    /// A subtitle with only a part of what's said: signs, songs, or the forced lines.
+    private static func partial(_ title: String?, forced: Bool) -> Bool {
+        if says(title, fullWords) { return false }
+        return forced || says(title, #"\b(signs?|songs?|karaoke|lyrics|forced|s\s?&\s?s)\b"#)
+    }
+    private static func partial(_ s: MediaStream) -> Bool { partial(s.title, forced: s.isForced ?? false) }
+
+    /// The dialogue in the same language, when `index` only has signs and songs and the file has both.
+    private static func withDialogue(_ subtitles: [MediaStream], _ index: Int?) -> Int? {
+        guard let now = subtitles.first(where: { $0.index == index }), partial(now) else { return index }
+        let full = subtitles.filter { same($0.language, now.language) && !partial($0) && !says($0.title, "comment") }
+        return ranked(full, [
+            { !($0.isHearingImpaired ?? false) && !says($0.title, #"\b(sdh|cc)\b"#) },
+            { says($0.title, fullWords) }, { $0.isDefault ?? false },
+        ]).first?.index ?? index
+    }
+
     /// Sorts by several yes/no questions, the first one that differs decides; otherwise the file's order.
     private static func ranked(_ list: [MediaStream], _ by: [(MediaStream) -> Bool]) -> [MediaStream] {
         list.enumerated().sorted { a, b in
@@ -105,6 +133,7 @@ enum TrackChoice {
     private static func like(_ list: [MediaStream], _ pick: Pick, _ server: Int?) -> MediaStream? {
         ranked(list.filter { same($0.language, pick.language) }, [
             { pick.title?.isEmpty == false && $0.title == pick.title },
+            { partial($0) == partial(pick.title, forced: pick.forced) },
             { ($0.isForced ?? false) == pick.forced },
             { $0.index == server },
             { $0.isDefault ?? false },
