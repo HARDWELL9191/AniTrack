@@ -164,11 +164,17 @@ export class Jellyfin {
 
   logout() { return this.post<void>("/Sessions/Logout"); }
   me() { return this.get<User>("/Users/Me"); }
+  private savingConfiguration: Promise<unknown> = Promise.resolve();
   /** Changes some of the account's settings. The server takes all of them at once, so the others are read
-   *  first: they may have been changed on another device since. */
+   *  first: they may have been changed on another device since. One save at a time (as Swiftfin does it): with two
+   *  at once, the slower one put the other's old value back. */
   async saveConfiguration(patch: Partial<UserConfiguration>) {
-    const me = await this.me();
-    await this.post("/Users/Configuration", { ...me.Configuration, ...patch }, { userId: me.Id });
+    const save = this.savingConfiguration.then(async () => {
+      const me = await this.me();
+      await this.post("/Users/Configuration", { ...me.Configuration, ...patch }, { userId: me.Id });
+    });
+    this.savingConfiguration = save.catch(() => {});
+    await save;
   }
 
   /** Tells the server what this client can do (remote control, media types). */

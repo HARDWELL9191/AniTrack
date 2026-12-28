@@ -1,5 +1,5 @@
 // "Not for me", Planning and removing from it, against a pretend AniList that keeps a list like the real
-// one: watched and Not for me is on both lists; removing a show takes every season off, "Not for me" only what was planned.
+// one: a show is one thing: whatever you do counts for all its seasons. Watched and Not for me is on both lists.
 // npx vite build --ssr tools/anilist_lists_check.ts --outDir <dir> && node <dir>/anilist_lists_check.js
 import { type Media, setAniListFetch } from "../src/core/anilist";
 import { Queries } from "../src/core/anilistQueries";
@@ -20,7 +20,7 @@ const season = (id: number, title: string, prequel?: number, sequel?: number): M
   id, title: { romaji: title, english: title, native: title }, format: "TV", episodes: 12, status: "FINISHED", type: "ANIME", genres: [], tags: [], synonyms: [],
   relations: { edges: [...(prequel ? [{ relationType: "PREQUEL", node: { id: prequel, type: "ANIME", format: "TV", episodes: 12 } }] : []), ...(sequel ? [{ relationType: "SEQUEL", node: { id: sequel, type: "ANIME", format: "TV", episodes: 12 } }] : [])] },
 } as unknown as Media);
-const media = new Map([season(1, "Quiet Harbor", undefined, 2), season(2, "Quiet Harbor Season 2", 1, 3), season(3, "Quiet Harbor Season 3", 2), season(10, "Paper Lanterns"), season(11, "Glass Orchard")].map((m) => [m.id, m]));
+const media = new Map([season(1, "Quiet Harbor", undefined, 2), season(2, "Quiet Harbor Season 2", 1, 3), season(3, "Quiet Harbor Season 3", 2), season(10, "Paper Lanterns"), season(11, "Glass Orchard"), { ...season(20, "Night Ferry"), format: "MOVIE", episodes: 1 } as Media].map((m) => [m.id, m]));
 
 interface Row { id: number; mediaId: number; status: string; score: number; progress: number; hidden: boolean; lists: string[] }
 let rows: Row[] = [];
@@ -67,8 +67,30 @@ check(await s.removeFromList(2), "removing a planned season says it worked"); aw
 check(status() === "", `every season of the show goes, watched ones too (${status()})`);
 put(1, "COMPLETED", 90, 12); put(2, "PLANNING"); put(3, "PLANNING"); await s.refreshList();
 s.turnDown(m(2)); console.log("     " + "Not for me on a planned season of a show you watched"); await pause(500);
-check(status() === "1:COMPLETED/90 2:NOT", `the watched season and its score stay, what was planned goes (${status()})`);
+check(status() === "1:COMPLETED/90+NOT", `the show is on both: Completed with its score, and Not for me; no season stays planned (${status()})`);
+s.title(m(2)); // (as its page does)
+check(s.notForMeTitles.length === 1 && [1, 2].every((x) => s.isNotForMe(x)), "one show on Not for me, whichever season you look at");
 await s.undoNotForMe(2); await pause(200);
+check(status() === "1:COMPLETED/90" && !s.notForMeTitles.length, `undone from any season: the whole show (${status()})`);
+put(2, "PLANNING"); put(3, "PLANNING"); await s.refreshList();
+s.turnDown(m(1)); await pause(500);
+check(status() === "1:COMPLETED/90+NOT", `the same from its watched season (${status()})`);
+await s.undoNotForMe(1); await pause(200);
+const hidden = (id: number) => { put(id, "PLANNING"); Object.assign(rows[rows.length - 1], { hidden: true, lists: ["Not for me"] }); };
+hidden(2); hidden(3); await s.refreshList(); await pause(150);
+check(s.notForMeTitles.length === 1 && s.notForMeTitles[0].id === 1 && s.isNotForMe(1), "seasons marked one by one before: one show on the page");
+await s.undoNotForMe(1); await pause(300);
+check(status() === "1:COMPLETED/90" && !s.notForMeTitles.length, `and one undo takes them all off (${status()})`);
+hidden(3); await s.refreshList(); await pause(150);
+check(await s.removeFromList(1), "removing a show that has a season on Not for me"); await pause(400);
+check(status() === "" && !s.notForMeTitles.length, `off every list (${status()})`);
+put(1, "COMPLETED", 90, 12); rows[0].lists = ["Not for me"]; await s.refreshList();
+await s.planToWatch(m(2)); await pause(500);
+check(status() === "1:COMPLETED/90 2:PLANNING 3:PLANNING" && !s.notForMeTitles.length, `planned again: the show leaves Not for me (${status()})`);
+rows = rows.filter((r) => r.mediaId === 1); await s.refreshList();
+s.turnDown(m(20)); await pause(300);
+check(status() === "1:COMPLETED/90 20:NOT" && s.notForMeTitles.some((x) => x.id === 20), `a movie is on the page too (${status()})`);
+await s.undoNotForMe(20); await pause(200);
 
 check(await s.planToWatch(m(10)), "Plan to watch"); await pause(200);
 check(status() === "10:PLANNING 1:COMPLETED/90", `it's on Planning (${status()})`);

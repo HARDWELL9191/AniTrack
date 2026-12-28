@@ -1,6 +1,6 @@
 1.1.6
 • My List, Not for me and Already seen no longer lose titles you added on another device.
-• Not for me now sticks for anime you had planned, and anime you watched and didn't like stay on both lists.
+• Not for me now counts for the whole anime, every season, and sticks for ones you had planned. Anime you watched and didn't like stay on both lists.
 • You can add a server or account without being signed out, and Cancel takes you back.
 • If an episode can't be opened you get a message with Try again, which keeps your spot, instead of an endless spinner.
 • With autoplay off, credits that are skipped by themselves don't start the next episode.
@@ -8,5 +8,6 @@
 • An episode or film you pick in the player continues where you left it.
 • The next episode starts sooner on slow connections, and For You is ready faster.
 • When your server doesn't answer, pages say so and have Try again, instead of loading forever.
+• Signing out also signs you out of AniList on that computer.
 • Linux: the video player and everything around it is now at its latest version.
 • Linux: text is spaced more evenly, like on Windows.

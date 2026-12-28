@@ -99,7 +99,7 @@ function TmdbSheet({ item, close }: { item: ExternalTitle; close: () => void }) 
   const st = model.storage;
   const ani = model.anilist;
   const onList = anilist ? ani.isPlanned(t.sourceId) : !!st?.hasTitle(t);
-  const out = anilist ? ani.dismissed.has(t.sourceId) : !!st?.notForMe.some((x) => titleId(x) === titleId(t));
+  const out = anilist ? ani.isNotForMe(t.sourceId) : !!st?.notForMe.some((x) => titleId(x) === titleId(t));
   const seen = anilist ? ani.entry(t.sourceId)?.status === "COMPLETED" : !!st?.seenElsewhere.some((x) => titleId(x) === titleId(t));
   const openUrl = async (url: string) => { const { openUrl: o } = await import("@tauri-apps/plugin-opener"); await o(url); };
   const meta = [metaLine(t), t.episodes && !isMovie(t) && !anilist ? `${t.episodes} episodes` : null, t.status].filter(Boolean).join(" · ");

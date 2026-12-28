@@ -128,6 +128,30 @@ export class AniListService {
     }
     return this.ratedShows.ids.has(m.id);
   }
+  private turnedDownShows: { from: ListEntry[]; dismissed: string; shows: Media[][]; ids: Set<number>; franchises: ListFranchises } | null = null;
+  /** The shows on Not for me: marking one season marks the whole show, whatever list its other seasons are on. */
+  private get turnedDown() {
+    const dismissed = [...this.dismissed].join();
+    if (this.turnedDownShows?.from !== this.entries || this.turnedDownShows.dismissed !== dismissed) {
+      const media = [...this.dismissed].filter((id) => !this.entry(id)).map((id) => this.notForMeMedia.get(id)).filter((m): m is Media => !!m);
+      const shows = groupSeasons([...this.entries.map((e) => e.media), ...media]).filter((g) => g.some((m) => this.dismissed.has(m.id)));
+      // Movies and specials aren't seasons of anything: each is its own.
+      const grouped = new Set(shows.flat().map((m) => m.id));
+      for (const id of this.dismissed) { const m = grouped.has(id) ? null : this.notForMeMedia.get(id) ?? this.entry(id)?.media; if (m) shows.push([m]); }
+      this.turnedDownShows = { from: this.entries, dismissed, shows, ids: new Set([...this.dismissed, ...shows.flat().map((m) => m.id)]), franchises: new ListFranchises(shows.flat()) };
+    }
+    return this.turnedDownShows;
+  }
+  /** Is this show (any of its seasons) on Not for me? */
+  isNotForMe(id: number) { return this.turnedDown.ids.has(id) || this.dismissedSeasons(id).length > 0; }
+  /** The show's seasons that are on Not for me themselves (AniList has one entry per season). */
+  private dismissedSeasons(id: number, media = this.mediaOf(id)): number[] {
+    const { shows, ids } = this.turnedDown;
+    let show = shows.find((g) => g.some((m) => m.id === id));
+    // A season that's on none of your lists: does it belong to one of them?
+    if (!show && media && !ids.has(id)) show = groupSeasons([...shows.flat(), media]).find((g) => g.some((m) => m.id === id));
+    return show ? show.map((m) => m.id).filter((x) => this.dismissed.has(x)) : this.dismissed.has(id) ? [id] : [];
+  }
   showCount(status: ListStatus) { return this.shows([status]).length; }
   /** Match % against your AniList list, for any anime. */
   private titleMedia = new Map<number, Media>();
@@ -136,7 +160,7 @@ export class AniListService {
   match(m: Media) { return this.matcher.match(this.entries, m); }
 
   private setEntries(list: ListEntry[]) {
-    this.grouped = null;
+    this.grouped = null; this.turnedDownShows = null;
     this.entries = list;
     this.byMedia = new Map();
     for (const e of list) if (!this.byMedia.has(e.mediaId)) this.byMedia.set(e.mediaId, e);
@@ -149,7 +173,7 @@ export class AniListService {
   }
 
   /** Your list as picks learn from it: something you watched and marked Not for me isn't a show you liked. */
-  private get tasteEntries() { return this.entries.some((e) => this.dismissed.has(e.mediaId)) ? this.entries.filter((e) => !this.dismissed.has(e.mediaId)) : this.entries; }
+  private get tasteEntries() { const { ids } = this.turnedDown; return ids.size ? this.entries.filter((e) => !ids.has(e.mediaId)) : this.entries; }
 
   private cacheKey(kind: string) { return `anilist-${kind}-${this.viewer?.id ?? 0}`; }
 
@@ -237,7 +261,7 @@ export class AniListService {
     this.changed();
   }
 
-  private async checkSeries() { if (await refreshSeries()) { this.grouped = null; this.changed(); } }
+  private async checkSeries() { if (await refreshSeries()) { this.grouped = null; this.turnedDownShows = null; this.changed(); } }
 
   async refreshList() {
     // Which seasons belong together (IMDb ids), checked online along with your list.
@@ -308,7 +332,7 @@ export class AniListService {
 
   private stillWanted(m: Media, library: AniListLibrary, owned: AniListOwnedIndex<Item>) {
     const s = this.host.settings();
-    if (this.entry(m.id) || this.franchises.contains(m) || this.dismissed.has(m.id)) return false;
+    if (this.entry(m.id) || this.franchises.contains(m) || this.turnedDown.ids.has(m.id) || this.turnedDown.franchises.contains(m)) return false;
     if (s.hideChinese && m.countryOfOrigin === "CN") return false;
     if (library === "movies" ? !isMovieMedia(m) : isMovieMedia(m) || isLaterSeason(m)) return false;
     if (!s.includeUnreleased && m.status === "NOT_YET_RELEASED") return false;
@@ -328,7 +352,7 @@ export class AniListService {
   private options(library: AniListLibrary, category: AnimeCategory | null) {
     const s = this.host.settings();
     return {
-      hideChinese: s.hideChinese, includeUnreleased: s.includeUnreleased, dismissed: this.dismissed, titleLanguage: this.language,
+      hideChinese: s.hideChinese, includeUnreleased: s.includeUnreleased, dismissed: this.turnedDown.ids, titleLanguage: this.language,
       useAI: s.useAI, category, movies: library === "movies", owned: this.ownedIndex(), embed, server: this.serverTaste,
     };
   }
@@ -462,7 +486,7 @@ export class AniListService {
 
   private removeKnownFromFeeds() {
     for (const [key, feed] of this.feeds) {
-      const keep = feed.picks.filter((p) => !this.entry(p.media.id) && !this.franchises.contains(p.media) && !this.dismissed.has(p.media.id));
+      const keep = feed.picks.filter((p) => !this.entry(p.media.id) && !this.franchises.contains(p.media) && !this.turnedDown.ids.has(p.media.id) && !this.turnedDown.franchises.contains(p.media));
       if (keep.length === feed.picks.length) continue;
       const next = { ...feed, picks: keep };
       this.feeds.set(key, next);
@@ -538,8 +562,10 @@ export class AniListService {
 
   /** "Add to My List": the show (every season) goes on your AniList Planning list. */
   async planToWatch(media: Media): Promise<boolean> {
+    const watched = this.dismissedSeasons(media.id, media).filter((id) => id !== media.id && this.entry(id));
     try {
       await this.saveEntry(media, "PLANNING");
+      for (const id of watched) await this.undoSeason(id); // planned again: the show leaves Not for me
       this.removeFromFeeds(media.id);
       this.updateOtherSeasons(media, { kind: "planned" });
       return true;
@@ -717,12 +743,14 @@ export class AniListService {
   async removeFromList(mediaId: number): Promise<boolean> {
     const entry = this.entry(mediaId);
     if (!entry) return false;
+    const onlyNotForMe = this.dismissedSeasons(mediaId).filter((id) => !this.entry(id));
     this.setEntries(this.entries.filter((e) => e.id !== entry.id));
     this.changed();
     try {
       await this.client.run(Queries.deleteEntry, { id: entry.id });
       this.gone([mediaId]);
       this.updateOtherSeasons(entry.media, { kind: "removed", whole: true });
+      for (const id of onlyNotForMe) await this.undoSeason(id);
       return true;
     } catch (e) {
       if (!this.entries.some((x) => x.id === entry.id)) this.setEntries([...this.entries, entry]);
@@ -828,14 +856,16 @@ export class AniListService {
     void this.syncNotForMe();
   }
 
-  /** "Not for me" on any anime. Planned: it moves from Planning to Not for me. Watched: it's on both lists. */
+  /** "Not for me" on any anime, for the whole show: every planned season leaves Planning; what you watched stays
+   *  on its list as well, with its score. On AniList the show's first season (as the lists show it) carries it. */
   turnDown(media: Media) {
-    const entry = this.entry(media.id);
-    if (entry?.status === "PLANNING") {
-      this.setEntries(this.entries.filter((e) => e.id !== entry.id));
-      this.updateOtherSeasons(media, { kind: "removed", whole: false });
-    }
-    this.dismiss(media);
+    const show = groupSeasons([...this.entries.map((e) => e.media).filter((m) => m.id !== media.id), media]).find((g) => g.some((m) => m.id === media.id));
+    const first = show?.[0] ?? media, entry = this.entry(first.id);
+    const planned = (show ?? [media]).some((x) => this.isPlanned(x.id));
+    if (entry?.status === "PLANNING") this.setEntries(this.entries.filter((e) => e.id !== entry.id));
+    if (planned) this.updateOtherSeasons(first, { kind: "removed", whole: false });
+    this.removeFromFeeds(media.id);
+    this.dismiss(first);
   }
 
   /** "Not for me" on a pick: off every feed now, onto AniList's private list in the background. */
@@ -850,7 +880,10 @@ export class AniListService {
     void this.syncNotForMe();
   }
 
-  async undoNotForMe(mediaId: number) {
+  /** The show (every season) can be picked again. */
+  async undoNotForMe(mediaId: number) { for (const id of this.dismissedSeasons(mediaId)) await this.undoSeason(id); }
+
+  private async undoSeason(mediaId: number) {
     this.loadNotForMe();
     this.dismissed.delete(mediaId);
     this.pendingNotForMe.delete(mediaId);
@@ -881,8 +914,8 @@ export class AniListService {
     return { lists: (s.customLists ?? []).filter((l) => l.enabled && l.name !== NOT_FOR_ME).map((l) => l.name), onlyNotForMe: s.status === "PLANNING" && s.hiddenFromStatusLists === true };
   }
 
-  /** The Not for me shows, for the Not for me page. */
-  get notForMeTitles(): Media[] { return [...this.dismissed].map((id) => this.notForMeMedia.get(id)).filter((m): m is Media => !!m).sort((a, b) => b.id - a.id); }
+  /** The Not for me shows, one title each (its first season), for the Not for me page. */
+  get notForMeTitles(): Media[] { return this.turnedDown.shows.map((g) => g[0]).sort((a, b) => b.id - a.id); }
 
   private async syncNotForMe() {
     if (!this.loggedIn || !this.pendingNotForMe.size || this.notForMeSyncing) return;
@@ -909,7 +942,7 @@ export class AniListService {
           // Undone, or planned again, while it went up: AniList gets that too.
           const back = this.entry(mediaId);
           await sleep(WRITE_SPACING);
-          if (back?.status === "PLANNING") await this.saveEntry(back.media, back.status, back.progress); else await this.undoNotForMe(mediaId);
+          if (back?.status === "PLANNING") await this.saveEntry(back.media, back.status, back.progress); else await this.undoSeason(mediaId);
         } catch { break; } // offline or rate limited: the rest goes up on the next refresh
       }
       if (this.viewer?.id === account) this.saveNotForMe();
@@ -952,7 +985,7 @@ export class AniListService {
     const collapsed = await SeasonRoots.collapse(recs, this.client);
     const owned = this.ownedIndex();
     const hideChinese = this.host.settings().hideChinese;
-    return collapsed.filter((m) => m.id !== mediaId && !this.entry(m.id) && !this.franchises.contains(m) && !this.dismissed.has(m.id)
+    return collapsed.filter((m) => m.id !== mediaId && !this.entry(m.id) && !this.franchises.contains(m) && !this.turnedDown.ids.has(m.id) && !this.turnedDown.franchises.contains(m)
       && m.isAdult !== true && !(hideChinese && m.countryOfOrigin === "CN") && !owned.contains(m)).map((m) => this.title(m));
   }
 

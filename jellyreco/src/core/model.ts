@@ -352,6 +352,8 @@ export class AppModel {
     const server = this.server;
     await this.player?.shutdown(); // while the server still takes where you stopped
     if (api && !expired) await api.logout().catch(() => {});
+    // Its AniList login goes with it (not when only the sign-in expired: you'll be back).
+    if (server && this.user && !expired) { const left = { ...this.anilistTokens }; delete left[`${server.id}|${this.user.Id}`]; this.anilistTokens = left; }
     if (server && this.user) server.accounts = server.accounts.filter((a) => a.userId !== this.user!.Id);
     this.api = null;
     this.user = null;

@@ -299,7 +299,7 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   const listItems: DropItem<string>[] = [
     ...LIST_STATUSES.map((s) => ({ value: s.status as string, label: `${s.label} (${count(s.status)})`, icon: s.icon, selected: !notForMe && s.status === status })),
     "divider",
-    { value: "notForMe", label: `Not for me (${ani.dismissed.size})`, icon: "thumbsDown", selected: notForMe },
+    { value: "notForMe", label: `Not for me (${ani.notForMeTitles.length})`, icon: "thumbsDown", selected: notForMe },
   ];
   const pickList = (v: string) => { setPicked(true); if (v === "notForMe") setNotForMe(true); else { setNotForMe(false); setStatus(v as ListStatus); } };
 
@@ -335,7 +335,7 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
       <div className="toolbar-row list-controls">
         <Dropdown label={filterLabel} icon="filter" align="left" title="Filter" items={filterItems} onPick={pickFilter} />
         <SearchField value={text} onChange={setText} placeholder="Filter this list" />
-        <Dropdown label={notForMe ? `Not for me (${ani.dismissed.size})` : `${current.label} (${count(status)})`} icon={notForMe ? "thumbsDown" : current.icon} title="Lists" items={listItems} onPick={pickList} />
+        <Dropdown label={notForMe ? `Not for me (${ani.notForMeTitles.length})` : `${current.label} (${count(status)})`} icon={notForMe ? "thumbsDown" : current.icon} title="Lists" items={listItems} onPick={pickList} />
       </div>
       {byRating && (
         <div className="rated-filter">
