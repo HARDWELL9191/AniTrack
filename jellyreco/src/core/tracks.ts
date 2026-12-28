@@ -1,9 +1,10 @@
 // Which sound track and subtitle a video starts with.
 //
 // Jellyfin picks both from the account's settings (languages, "Play default audio track", subtitle
-// mode, remembered choices), and that's what plays. Two things come on top, both for sound:
-//  - what you changed by hand goes on through the same show (subtitles too), and
-//  - when your language isn't in the file, English is next, and only without English the file's default.
+// mode, remembered choices), and that's what plays. Three things come on top:
+//  - what you changed by hand goes on through the same show (sound and subtitles),
+//  - when your language isn't in the file, English sound is next, and only without English the file's default, and
+//  - the full dialogue instead of a subtitle that only has the signs and songs (many anime mark that one as default).
 // The iPhone app has the same rules (JellyReco/Player/TrackChoice.swift); tools/track_cases.json
 // checks both.
 import type { MediaStream, UserConfiguration } from "./types";
@@ -26,10 +27,25 @@ const same = (a: string | null | undefined, b: string | null | undefined) => cod
 const ranked = (list: MediaStream[], ...by: ((s: MediaStream) => boolean | undefined)[]) =>
   [...list].sort((a, b) => { for (const f of by) { const d = Number(!!f(b)) - Number(!!f(a)); if (d) return d; } return 0; });
 
+/** A subtitle with only a part of what's said: signs, songs, or the forced lines. */
+function partial(s: MediaStream): boolean {
+  const title = s.Title ?? "";
+  if (/dialog|\bfull\b/i.test(title)) return false;
+  return !!s.IsForced || /\b(signs?|songs?|karaoke|lyrics|forced|s\s?&\s?s)\b/i.test(title);
+}
+
+/** The dialogue in the same language, when `index` only has signs and songs and the file has both. */
+function withDialogue(subs: MediaStream[], index: number | undefined): number | undefined {
+  const now = subs.find((s) => s.Index === index);
+  if (!now || !partial(now)) return index;
+  const full = subs.filter((s) => same(s.Language, now.Language) && !partial(s) && !/comment/i.test(s.Title ?? ""));
+  return ranked(full, (s) => !s.IsHearingImpaired && !/\b(sdh|cc)\b/i.test(s.Title ?? ""), (s) => /dialog|\bfull\b/i.test(s.Title ?? ""), (s) => s.IsDefault)[0]?.Index ?? index;
+}
+
 /** The track of `list` that's most like the one picked by hand; the server's own pick when that fits as well. */
 function like(list: MediaStream[], pick: HandPick, server: number | undefined): MediaStream | undefined {
   return ranked(list.filter((s) => same(s.Language, pick.language)),
-    (s) => !!pick.title && s.Title === pick.title, (s) => !!s.IsForced === !!pick.forced, (s) => s.Index === server, (s) => s.IsDefault)[0];
+    (s) => !!pick.title && s.Title === pick.title, (s) => partial(s) === partial({ Title: pick.title, IsForced: pick.forced } as MediaStream), (s) => !!s.IsForced === !!pick.forced, (s) => s.Index === server, (s) => s.IsDefault)[0];
 }
 
 /** What Jellyfin picks when no sound track is in the preferred language (MediaStreamSelector.cs). */
@@ -78,6 +94,9 @@ export function chooseTracks(
     && (server.sub ?? -1) === smartSubtitle(subs, config.SubtitleLanguagePreference, language(server.audio))) {
     sub = smartSubtitle(subs, config.SubtitleLanguagePreference, language(audio));
   }
+  // Signs only are what's asked for with "Only forced", and with Smart when the sound is in your own language.
+  const asked = config?.SubtitleMode === "OnlyForced" || (config?.SubtitleMode === "Smart" && !!config.SubtitleLanguagePreference && same(language(audio), config.SubtitleLanguagePreference));
+  if (picked.sub === undefined && !hand.sub?.off && !subByHand && !asked) sub = withDialogue(subs, sub);
   return { audio, sub };
 }
 

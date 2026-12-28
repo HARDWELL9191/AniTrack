@@ -17,7 +17,7 @@ let failed = 0;
 const check = (ok: boolean, what: string) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) { failed++; console.log(`::error::list check: ${what}`); } };
 
 const season = (id: number, title: string, prequel?: number, sequel?: number): Media => ({
-  id, title: { romaji: title, english: title, native: title }, format: "TV", episodes: 12, status: "FINISHED", type: "ANIME", genres: [], tags: [], synonyms: [],
+  id, title: { romaji: title, english: title, native: title }, format: "TV", episodes: 12, status: "FINISHED", type: "ANIME", genres: ["Drama"], tags: [], synonyms: [],
   relations: { edges: [...(prequel ? [{ relationType: "PREQUEL", node: { id: prequel, type: "ANIME", format: "TV", episodes: 12 } }] : []), ...(sequel ? [{ relationType: "SEQUEL", node: { id: sequel, type: "ANIME", format: "TV", episodes: 12 } }] : [])] },
 } as unknown as Media);
 const media = new Map([season(1, "Quiet Harbor", undefined, 2), season(2, "Quiet Harbor Season 2", 1, 3), season(3, "Quiet Harbor Season 3", 2), season(10, "Paper Lanterns"), season(11, "Glass Orchard"), { ...season(20, "Night Ferry"), format: "MOVIE", episodes: 1 } as Media].map((m) => [m.id, m]));
@@ -100,8 +100,10 @@ await s.refreshList(); await pause(150);
 check(!s.entry(10) && s.notForMeTitles.length === 1 && status() === "10:NOT 1:COMPLETED/90", "and stays there after a refresh");
 
 rows.find((r) => r.mediaId === 1)!.lists = ["Mine"];
+const before = s.match(m(11));
 s.turnDown(m(1)); await pause(300);
 check(status() === "10:NOT 1:COMPLETED/90+Mine+NOT", `watched, then Not for me: on both, with its score and your own lists (${status()})`);
+check(before !== null && s.match(m(11)) === null, "and it no longer counts as a show you liked");
 await s.refreshList(); await pause(150);
 check(s.entry(1)?.status === "COMPLETED" && s.notForMeTitles.some((x) => x.id === 1), "and still on both after a refresh");
 await s.rate(m(1), 3); await pause(200);

@@ -128,7 +128,7 @@ export class AniListService {
     }
     return this.ratedShows.ids.has(m.id);
   }
-  private turnedDownShows: { from: ListEntry[]; dismissed: string; shows: Media[][]; ids: Set<number>; franchises: ListFranchises } | null = null;
+  private turnedDownShows: { from: ListEntry[]; dismissed: string; shows: Media[][]; ids: Set<number>; franchises: ListFranchises; taste: ListEntry[] } | null = null;
   /** The shows on Not for me: marking one season marks the whole show, whatever list its other seasons are on. */
   private get turnedDown() {
     const dismissed = [...this.dismissed].join();
@@ -138,7 +138,9 @@ export class AniListService {
       // Movies and specials aren't seasons of anything: each is its own.
       const grouped = new Set(shows.flat().map((m) => m.id));
       for (const id of this.dismissed) { const m = grouped.has(id) ? null : this.notForMeMedia.get(id) ?? this.entry(id)?.media; if (m) shows.push([m]); }
-      this.turnedDownShows = { from: this.entries, dismissed, shows, ids: new Set([...this.dismissed, ...shows.flat().map((m) => m.id)]), franchises: new ListFranchises(shows.flat()) };
+      const ids = new Set([...this.dismissed, ...shows.flat().map((m) => m.id)]);
+      const taste = this.entries.some((e) => ids.has(e.mediaId)) ? this.entries.filter((e) => !ids.has(e.mediaId)) : this.entries;
+      this.turnedDownShows = { from: this.entries, dismissed, shows, ids, franchises: new ListFranchises(shows.flat()), taste };
     }
     return this.turnedDownShows;
   }
@@ -157,7 +159,7 @@ export class AniListService {
   private titleMedia = new Map<number, Media>();
   /** The AniList show behind a title (its match needs the full entry); saved titles are fetched once. */
   mediaOf(id: number): Media | undefined { return this.entry(id)?.media ?? this.titleMedia.get(id); }
-  match(m: Media) { return this.matcher.match(this.entries, m); }
+  match(m: Media) { return this.matcher.match(this.tasteEntries, m); }
 
   private setEntries(list: ListEntry[]) {
     this.grouped = null; this.turnedDownShows = null;
@@ -173,7 +175,7 @@ export class AniListService {
   }
 
   /** Your list as picks learn from it: something you watched and marked Not for me isn't a show you liked. */
-  private get tasteEntries() { const { ids } = this.turnedDown; return ids.size ? this.entries.filter((e) => !ids.has(e.mediaId)) : this.entries; }
+  private get tasteEntries() { return this.turnedDown.taste; }
 
   private cacheKey(kind: string) { return `anilist-${kind}-${this.viewer?.id ?? 0}`; }
 
