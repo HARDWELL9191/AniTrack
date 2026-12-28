@@ -216,6 +216,13 @@ console.log("\nLanguages from the Jellyfin account, from episode to episode");
   await from(3); await playing();
   check(label(p.state.audioOptions).startsWith("English") && p.state.playMethod === "Transcode", `converted: ${p.state.playMethod}, sound ${label(p.state.audioOptions)}`);
   await p.close();
+  const command = mpv.command.bind(mpv);
+  let refused = 0;
+  mpv.command = async (args: string[]) => { if (args[0] === "sub-add") { refused++; throw new Error("the server doesn't answer"); } return command(args); };
+  await from(3); await playing();
+  check(await until("the start is over", () => refused > 0 && (p as unknown as { reportedStart: boolean }).reportedStart, 15), "a subtitle that can't be loaded: it plays, and the server hears about it");
+  mpv.command = command;
+  await p.close();
   settings = { ...settings, ...none };
   await api.saveConfiguration(before);
 }

@@ -689,8 +689,12 @@ export class PlayerController {
     await this.engine.set("volume", String(this.state.volume)).catch(() => {});
     await this.engine.set("speed", String(this.getSettings().defaultSpeed)).catch(() => {});
     this.applyFit(this.state.videoFit);
-    await this.applyStartTracks();
-    if (token !== this.loadToken) return;
+    // A subtitle the server can't deliver is no reason to stop here: the title plays, and your place is kept.
+    await this.applyStartTracks().catch((e) => {
+      console.error("tracks", e);
+      if (token === this.loadToken && this.state.active) this.onError?.("Couldn't load the subtitles. You can pick them again in the player.");
+    });
+    if (token !== this.loadToken || !this.state.active) return;
     if (!this.reportedStart) {
       this.reportedStart = true;
       void api.reportStart(this.progressBody()).catch(() => {});
