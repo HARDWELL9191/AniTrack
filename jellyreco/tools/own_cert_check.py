@@ -29,8 +29,15 @@ shutil.copy(clip, at("clip.mkv"))
 open(at("page.html"), "w").write("<p>hello</p>")
 
 
+served = []   # what the server really handed out: the proof, whatever an app says
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
+
+    def do_GET(self):
+        served.append(f"{self.path} to {self.headers.get('User-Agent', '?')[:60]}")
+        super().do_GET()
 
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=work))
@@ -70,17 +77,22 @@ def untrust():
         subprocess.run(["sudo", "update-ca-certificates", "--fresh"], capture_output=True)
 
 
-before = look()
+rounds = [look() for _ in range(5)]   # (more than once: the refusal must hold every time)
+before, leaked = rounds[0], list(served)
 trust()
 try:
     after = look()
 finally:
     untrust()
-print("not trusted yet:", before)
+for r in rounds:
+    print("not trusted yet:", r)
 print("trusted by the system:", after)
-bad = [f"{k} opened a server the system doesn't trust" for k, v in before.items() if v.startswith("ok")]
+bad = [f"{k} opened a server the system doesn't trust" for r in rounds for k, v in r.items() if v.startswith("ok")]
+bad += [f"the server handed out {x} before it was trusted" for x in leaked]
 bad += [f"{k}: {v} with a certificate the system trusts" for k, v in after.items() if not v.startswith("ok")]
-if before.get("requests") != "untrusted":
+if "page.html" not in " ".join(served[len(leaked):]):
+    bad.append("the page was never asked for: this check proves nothing")
+if any(r.get("requests") != "untrusted" for r in rounds):
     bad.append(f"the reason wasn't recognised: {before.get('requests')}")
 for b in bad:
     print(f"::error::{b}")

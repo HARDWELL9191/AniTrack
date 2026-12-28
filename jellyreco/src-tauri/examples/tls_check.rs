@@ -32,6 +32,15 @@ fn page(url: &str) {
         gtk::main_quit();
         true
     });
+    // Anything else that stops it isn't "ok" either.
+    let stopped = failed.clone();
+    v.connect_load_failed(move |_, _, _, e| {
+        if !stopped.replace(true) {
+            println!("web view: failed ({e})");
+            gtk::main_quit();
+        }
+        true
+    });
     let seen = failed.clone();
     v.connect_load_changed(move |_, e| {
         if e == LoadEvent::Finished && !seen.get() {
