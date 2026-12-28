@@ -309,7 +309,7 @@ function PlaybackSettings() {
       <Group title="Next episode & skipping">
         <div className="toggle-row"><span>Up next</span><Segmented value={s.autoNext} options={[{ value: "smart", label: "At the credits" }, { value: "always", label: "At the end" }, { value: "off", label: "Off" }]} onChange={(v) => set("autoNext", v)} /></div>
         <Toggle label="Show the Up next card" detail="Off: the next episode follows at the end without announcing itself" checked={s.upNextCard} onChange={(v) => set("upNextCard", v)} />
-        <div className="slider-row"><div className="slider-head"><span>Countdown</span><span className="muted tabular">{s.upNextSeconds}s</span></div><Range min={3} max={30} value={s.upNextSeconds} onChange={(e) => set("upNextSeconds", Number(e.target.value))} /></div>
+        <div className="slider-row"><div className="slider-head"><span>Countdown</span><span className="muted tabular">{s.creditsCountdown}s</span></div><Range min={3} max={30} value={s.creditsCountdown} onChange={(e) => set("creditsCountdown", Number(e.target.value))} /></div>
         <div className="toggle-row"><span className="toggle-text"><span>"Are you still watching?"</span><small className="muted">Asks before the next episode when you haven't touched anything</small></span>
           <Select value={s.stillWatching} onChange={(e) => set("stillWatching", e.target.value as StillWatching)}>
             {(Object.keys(STILL_WATCHING) as StillWatching[]).map((k) => <option key={k} value={k}>{STILL_WATCHING[k].label}</option>)}

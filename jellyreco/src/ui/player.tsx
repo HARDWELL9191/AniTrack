@@ -347,7 +347,7 @@ export function PlayerOverlay() {
       {/* One card in this corner at a time, as on the iPhone: Up next plays the next episode anyway. */}
       {segment && segAction !== "none" && !st.error && !upNextShown(st) && !st.stillWatching && (
         <button className="skip-button lg" onClick={() => void p.skipSegment(segment)}>
-          {SEGMENT_LABEL[segment.Type] ?? "Skip"} <Icon name="nextFill" size={14} />
+          {p.leadsToNext(segment) ? "Next episode" : SEGMENT_LABEL[segment.Type] ?? "Skip"} <Icon name="nextFill" size={14} />
         </button>
       )}
       {st.stillWatching && <StillWatching p={p} next={st.upNext ?? st.queue[st.index + 1] ?? null} />}
@@ -570,12 +570,12 @@ function UpNext({ p, next, countdown }: { p: PlayerController; next: Item; count
     <div className="up-next lg">
       <Cover url={cardImage(model.api!, next, "landscape", 240)} width={200} height={112} radius={10} icon="tv" />
       <div className="up-next-text">
-        <small>Up next in {countdown}s</small>
+        <small>Next episode in {countdown}</small>
         <strong>{next.Type === "Episode" ? `${episodeCode(next)} · ${next.Name}` : next.Name}</strong>
         <span className="muted small clamp-3">{next.Overview}</span>
         <div className="row-line">
           <button className="glass-button prominent" onClick={() => void p.next()}><Icon name="playFill" size={14} /> Play now</button>
-          <button className="glass-button" onClick={() => p.dismissUpNext()}>Hide</button>
+          <button className="glass-button" onClick={() => p.dismissUpNext()}>Cancel</button>
         </div>
       </div>
     </div>

@@ -153,7 +153,7 @@ export interface Settings {
   upNextCard: boolean;
   seekLong: number; // seconds (J/L, Shift+arrows)
   autoNext: AutoNext;
-  upNextSeconds: number; // countdown before the next episode
+  creditsCountdown: number; // seconds the "Next episode" pop-up counts when the credits run to the end
   segmentActions: Record<SegmentType, SegmentAction>;
   /** Intro / recap / credits times from the open skip databases when the server has none. */
   skipDatabase: boolean;
@@ -283,7 +283,7 @@ export const DEFAULT_SETTINGS: Settings = {
   upNextCard: true,
   seekLong: 30,
   autoNext: "smart",
-  upNextSeconds: 10,
+  creditsCountdown: 30,
   segmentActions: { Intro: "ask", Outro: "ask", Recap: "ask", Preview: "ask", Commercial: "skip", Unknown: "none" },
   skipDatabase: true,
   subtitleStyle: DEFAULT_SUB_STYLE,
@@ -368,6 +368,12 @@ export function applyShared(s: Settings, phone: Record<string, unknown> | null):
   return out;
 }
 
+/** The countdown used to be 10 s (`upNextSeconds`): one you chose yourself carries over, the old default doesn't. */
+function countdown(saved: Record<string, unknown>, otherwise: number): number {
+  const n = saved.creditsCountdown ?? (saved.upNextSeconds === 10 ? undefined : saved.upNextSeconds);
+  return typeof n === "number" && n >= 3 && n <= 30 ? n : otherwise;
+}
+
 /** Server settings on top of this PC's (the server wins, except per-device keys). */
 export function mergeServerSettings(local: Settings, server: Record<string, unknown> | null): Settings {
   if (!server) return local;
@@ -379,6 +385,7 @@ export function mergeServerSettings(local: Settings, server: Record<string, unkn
   const m = merged as unknown as Settings;
   return {
     ...m,
+    creditsCountdown: countdown(server, local.creditsCountdown),
     homeSections: "homeSections" in server ? withNewRows(server, m.homeSections) : m.homeSections,
     landing: m.landing && typeof m.landing === "object" ? m.landing : {},
     resumeBehavior: m.resumeBehavior === "start" ? "start" : "resume",   // the old "ask" choice resumes
@@ -395,6 +402,7 @@ export function loadSettings(): Settings {
     return {
       ...structuredClone(DEFAULT_SETTINGS),
       ...saved,
+      creditsCountdown: countdown(saved as Record<string, unknown>, DEFAULT_SETTINGS.creditsCountdown),
       ...(saved.homeSections ? { homeSections: withNewRows(saved as Record<string, unknown>, saved.homeSections) } : {}),
       resumeBehavior: saved.resumeBehavior === "start" ? "start" : "resume",   // the old "ask" choice resumes
       // The old on/off "Motion interpolation" toggle: on stays on, off (the default) becomes automatic.

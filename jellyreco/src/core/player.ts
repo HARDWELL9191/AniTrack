@@ -804,7 +804,9 @@ export class PlayerController {
     if (a !== null && b !== null && pos >= b) void this.seek(a);
     // Media segments
     const seg = st.segments.find((x) => pos >= ticksToSeconds(x.StartTicks) && pos < ticksToSeconds(x.EndTicks) - 0.5) ?? null;
-    if (seg?.Id !== st.activeSegment?.Id) this.state = { ...this.state, activeSegment: seg };
+    // Credits that run to the end: the "Next episode" pop-up is there for them, once, and no skip button.
+    const offered = seg && seg.Id === this.creditsToEnd()?.Id ? null : seg;
+    if (offered?.Id !== st.activeSegment?.Id) this.state = { ...this.state, activeSegment: offered };
     if (seg && !this.skippedSegments.has(seg.Id)) {
       const action = s.segmentActions[seg.Type] ?? "none";
       if (action === "skip" || (action === "skipOnce" && !this.skippedSegments.has(`type:${seg.Type}`))) {
@@ -818,12 +820,12 @@ export class PlayerController {
 
   /**
    * Up next, the same as on the iPhone:
-   * - Credits that run to the end of the file ("At the credits"): at their start, with the countdown
-   *   setting, then the next episode.
+   * - Credits that run to the end of the file ("At the credits"): at their start, 30 s unless you set
+   *   another countdown (or what's left of the episode), then the next episode. No skip button.
    * - Otherwise 30 s before the end, or once credits with more of the episode after them (anime: a
    *   scene or the preview after the ending song) are over if that's later. The card then counts
    *   down to the end of the file and the next episode starts when this one ends, so nothing is cut.
-   * Going back before that point (a seek) takes the card away again without counting as a Hide.
+   * Going back before that point (a seek) takes the card away again without counting as a Cancel.
    */
   private updateUpNext(pos: number) {
     const st = this.state;
@@ -836,18 +838,24 @@ export class PlayerController {
       if (left !== st.upNextCountdown) this.patch({ upNextCountdown: left });
       return;
     }
-    if (!eligible || this.upNextDismissed || st.upNextCountdown !== null) return;
-    const creditsToEnd = s.autoNext === "smart"
-      ? st.segments.find((x) => x.Type === "Outro" && st.duration - ticksToSeconds(x.EndTicks) <= 5 && ticksToSeconds(x.EndTicks) > ticksToSeconds(x.StartTicks))
-      : undefined;
-    if (creditsToEnd) {
-      if (pos >= ticksToSeconds(creditsToEnd.StartTicks) && st.duration - pos > 0.5) this.startCountdown();
+    const credits = this.creditsToEnd();
+    if (this.countdownTimer && (!credits || pos < ticksToSeconds(credits.StartTicks) - 1)) this.clearUpNext(); // back before the credits: it comes again when they do
+    if (!eligible || this.upNextDismissed || st.upNextCountdown !== null || st.stillWatching) return;
+    if (credits) {
+      if (pos >= ticksToSeconds(credits.StartTicks) && st.duration - pos > 0.5) this.startCountdown();
       return;
     }
     if (at !== null && pos >= at && st.duration - pos > 0.5) {
       this.countdownUntilEnd = true;
       this.patch({ upNextCountdown: Math.max(0, Math.ceil((st.duration - pos) / Math.max(0.25, st.speed || 1))) });
     }
+  }
+
+  /** Credits with nothing of the episode after them, when the pop-up takes you on from there. */
+  private creditsToEnd(): MediaSegment | undefined {
+    const st = this.state, s = this.getSettings();
+    if (!st.upNext || st.item?.Type !== "Episode" || s.autoNext !== "smart" || !s.upNextCard || !(st.duration > 0)) return undefined;
+    return st.segments.find((x) => x.Type === "Outro" && st.duration - ticksToSeconds(x.EndTicks) <= 5 && ticksToSeconds(x.EndTicks) > ticksToSeconds(x.StartTicks));
   }
 
   /** When the counting-to-the-end card comes up (null: credits that run to the end handle it). */
@@ -862,12 +870,15 @@ export class PlayerController {
     return Math.max(creditsEnd, st.duration - UP_NEXT_LEAD_SECONDS);
   }
 
+  /** Skipping these goes to the next episode: credits with nothing after them. */
+  leadsToNext(seg: MediaSegment) { return seg.Type === "Outro" && this.state.duration - ticksToSeconds(seg.EndTicks) <= 5 && !!this.state.upNext; }
+
   async skipSegment(seg: MediaSegment, auto = false) {
     const end = ticksToSeconds(seg.EndTicks);
     this.skippedSegments.add(seg.Id);
     // Credits running to the end: go straight to the next episode.
     // (Skipped by themselves with autoplay off: only to the end of this one.)
-    if (seg.Type === "Outro" && this.state.duration - end <= 5 && this.state.upNext && !(auto && this.getSettings().autoNext === "off")) {
+    if (this.leadsToNext(seg) && !(auto && this.getSettings().autoNext === "off")) {
       if (auto && this.askStillWatching(this.state.upNext, () => this.next())) { await this.engine.set("pause", "yes"); return; }
       return this.next();
     }
@@ -897,17 +908,19 @@ export class PlayerController {
     }
   }
 
+  private secondsToEnd() { const st = this.state; return Math.max(0, Math.ceil((st.duration - st.position) / Math.max(0.25, st.speed || 1))); }
+
   private startCountdown() {
-    const s = this.getSettings();
-    this.patch({ upNextCountdown: s.upNextSeconds });
+    // "Are you still watching?" comes instead of the pop-up, as on the iPhone.
+    if (this.askStillWatching(this.state.upNext, () => this.next())) { void this.engine.set("pause", "yes"); return; }
+    this.patch({ upNextCountdown: Math.min(this.getSettings().creditsCountdown, this.secondsToEnd()) });
     this.countdownTimer = setInterval(() => {
-      const c = (this.state.upNextCountdown ?? 0) - 1;
       if (this.state.paused) return;
-      if (c <= 0) {
-        this.clearUpNext();
-        if (this.askStillWatching(this.state.upNext, () => this.next())) void this.engine.set("pause", "yes");
-        else void this.next();
-      } else this.patch({ upNextCountdown: c });
+      // Short credits: never more than what's left of the episode.
+      const left = this.secondsToEnd(), c = Math.max(0, Math.min((this.state.upNextCountdown ?? 0) - 1, left));
+      if (c > 0 || left <= 1) { this.patch({ upNextCountdown: c }); return; } // at the very end, the end of the file starts it
+      this.clearUpNext();
+      void this.next();
     }, 1000);
   }
 
@@ -1108,7 +1121,6 @@ export class PlayerController {
       await this.engine.command(["seek", String(local), "absolute+exact"]);
     } else await this.engine.command(["seek", String(target), "absolute+exact"]);
     this.state = { ...this.state, position: target };
-    if (st.upNextCountdown !== null && st.duration - target > 30) this.clearUpNext();
     this.emit();
     this.reportProgress("TimeUpdate");
   }

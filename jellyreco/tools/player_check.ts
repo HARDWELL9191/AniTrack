@@ -300,6 +300,37 @@ console.log("\nThe queue, quick choices and failures");
   const here = p.state.position; await p.seekBy(10); p.sync = null;
   check(group.length === 1 && near(group[0], here + 10, 3), `skipping 10 s in a group asks the group (${group.map((x) => x.toFixed(1))})`);
   await p.close();
+  // The "Next episode" pop-up, the same as on the iPhone (TracksHost in its UI tests).
+  settings = { ...settings, segmentActions: { ...DEFAULT_SETTINGS.segmentActions, Outro: "ask" }, creditsCountdown: DEFAULT_SETTINGS.creditsCountdown };
+  check(DEFAULT_SETTINGS.creditsCountdown === 30, "it counts 30 seconds");
+  const through = async (from: number, to: number) => {
+    (api as any).segments = async (id: string) => ({ Items: id === eps[0].Id ? [{ Id: "credits", ItemId: id, Type: "Outro", StartTicks: from * 1e7, EndTicks: to * 1e7 }] : [] });
+    await p.playItem(eps[0], { startSeconds: from - 8 }); await at(eps[0]); await sleep(1500);
+    await p.seek(from + 0.5);
+    let cards = 0, up = false, skip = false, last = 0, offered: string | undefined;
+    for (let i = 0; i < 900 && p.state.item?.Id === eps[0].Id && p.state.active; i++) {
+      const now = p.state.upNextCountdown !== null;
+      if (now && !up) { cards++; offered = p.state.upNext?.Id; }
+      up = now;
+      if (p.state.activeSegment) skip = true;
+      last = Math.max(last, p.state.position);
+      await sleep(100);
+    }
+    await at(eps[1]);
+    const next = p.state.item?.Id === eps[1].Id && offered === eps[1].Id;
+    await p.close();
+    return { cards, skip, last, next };
+  };
+  const length = (eps[0].RunTimeTicks ?? 0) / 1e7;
+  settings = { ...settings, creditsCountdown: 5 };
+  const r1 = await through(length - 25, length);
+  check(r1.cards === 1 && !r1.skip && r1.next && r1.last < length - 10, `credits to the end: one pop-up, no skip button, then the next episode (${JSON.stringify(r1)})`);
+  settings = { ...settings, creditsCountdown: 30 };
+  const r2 = await through(length - 7, length);
+  check(r2.cards === 1 && !r2.skip && r2.next && r2.last > length - 3, `short credits: it counts what's left (${JSON.stringify(r2)})`);
+  const r3 = await through(length - 20, length - 10);
+  check(r3.cards === 1 && r3.skip && r3.next && r3.last > length - 3, `more after the credits: a skip button, and one pop-up before the end (${JSON.stringify(r3)})`);
+  (api as any).segments = segments;
   settings = { ...settings, segmentActions: { ...DEFAULT_SETTINGS.segmentActions } };
 }
 
