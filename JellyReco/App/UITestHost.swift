@@ -767,7 +767,7 @@ private struct OneShowHost: View {
                     ListEntry(id: -m.id, mediaId: m.id, status: s, score: s == .COMPLETED ? 90 : nil, progress: nil, updatedAt: 1, media: m, createdAt: 1)
                 }
                 let a = model.anilist
-                func shown() -> String { a.notForMeTitles.map { String($0.id % 10) }.sorted().joined(separator: ",") }
+                @MainActor func shown() -> String { a.notForMeTitles.map { String($0.id % 10) }.sorted().joined(separator: ",") }
                 var out: [String] = []
                 // Watched the first season, marked on the second.
                 a.injectForTesting(entries: [entry(all[0], .COMPLETED), entry(all[1], .PLANNING)])
