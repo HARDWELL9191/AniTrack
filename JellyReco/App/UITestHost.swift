@@ -654,6 +654,15 @@ private struct ListsScreensHost: View {
                         Shelf(title: "Continue watching", items: serverEpisodes, landscape: true)
                         Shelf(title: "Latest", items: serverItems)
                     }
+                case "lists-pick-tmdb":
+                    // The pick card for movies and TV shows.
+                    if let longTitle {
+                        ScrollView {
+                            ExternalPickCard(pick: ExternalPick(title: longTitle, score: 1, match: 87, because: ["Arrival"], highlights: ["Drama"]),
+                                             position: 3, total: 40, noun: "movies", onNext: {}, onHandled: {}, onDetails: {})
+                                .padding(.horizontal)
+                        }
+                    }
                 case "lists-detail":
                     // The details sheet for an anime from your lists (its wide AniList banner must not widen the sheet).
                     Button("Open details") { shownDetail = longTitle }
@@ -748,12 +757,13 @@ private struct ListsScreensHost: View {
             guard let m = found?.page.media.first else { status = "FAIL: long title not found"; return }
             longTitle = model.anilist.title(for: m)
         }
+        if mode == "lists-pick-tmdb" { longTitle = model.anilist.title(for: media[10]) }
         if let m = media.dropFirst(10).first {
             pick = Recommendation(media: m, score: 1, match: 87, because: [media[2].displayTitle(.english), media[5].displayTitle(.english)],
                                   sharedHighlights: Array((m.genres ?? []).prefix(3)))
             #if DEBUG
             // Not on a list yet, so the card has its "Plan to watch".
-            if mode == "lists-pick" { model.anilist.injectForTesting(entries: entries.filter { $0.mediaId != m.id }) }
+            if mode.hasPrefix("lists-pick") { model.anilist.injectForTesting(entries: entries.filter { $0.mediaId != m.id }) }
             #endif
         }
         status = "ready"

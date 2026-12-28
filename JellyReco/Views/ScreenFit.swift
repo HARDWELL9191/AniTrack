@@ -22,9 +22,6 @@ enum ScreenFit {
         return scale
     }
 
-    /// How far a button's text may shrink to stay on one line: a little further on a narrower screen (iOS' text sizes go in steps).
-    static var minimumTextScale: CGFloat { scale == 1 ? 0.8 : 0.7 }
-
     /// A width or height made for the largest iPhone, on this one.
     static func x(_ size: CGFloat) -> CGFloat { scale == 1 ? size : (size * scale).rounded() }
 
@@ -55,10 +52,11 @@ enum ScreenFit {
         return points < 0.5 ? 0 : Int(points.rounded(.up))
     }
 
+    /// Never below iOS' "small" (15 points instead of 17) unless you chose less yourself, so it stays readable.
     /// The accessibility sizes stay as they are: whoever picked one needs it.
     static func smaller(_ chosen: UIContentSizeCategory, by steps: Int) -> UIContentSizeCategory {
         let sizes: [UIContentSizeCategory] = [.extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge]
         guard let at = sizes.firstIndex(of: chosen) else { return chosen }
-        return sizes[max(0, at - steps)]
+        return sizes[max(min(at, 1), at - steps)]
     }
 }

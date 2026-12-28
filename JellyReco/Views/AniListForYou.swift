@@ -199,55 +199,39 @@ struct AniListPickCard: View {
             aiExplanation
 
             GlassEffectContainer(spacing: 10) {
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        if anilist.isLoggedIn && anilist.entry(for: rec.id) == nil {
-                            Button {
-                                Task { await addToPlanning() }
-                            } label: {
-                                Label(added ? "Added" : "Plan to watch", systemImage: added ? "checkmark" : "bookmark.fill")
-                                    .frame(maxWidth: .infinity)
+                let canPlan = anilist.isLoggedIn && anilist.entry(for: rec.id) == nil
+                ButtonGrid {
+                    if canPlan {
+                        Button {
+                            Task { await addToPlanning() }
+                        } label: {
+                            GridButtonLabel(added ? "Added" : "Plan to watch", added ? "checkmark" : "bookmark.fill")
+                        }
+                        .buttonStyle(.glassProminent)
+                        .disabled(isAdding || added)
+                    }
+                    Button(action: onDetails) { GridButtonLabel("Details", "info.circle") }
+                        .buttonStyle(.glass)
+                        .fullButtonRow(!canPlan)
+                    Button(role: .destructive, action: onDismiss) {
+                        GridButtonLabel("Not for me", "hand.thumbsdown")
+                            .foregroundStyle(.red)   // glass buttons don't tint destructive ones
+                    }
+                    .buttonStyle(.glass)
+                    .fullButtonRow(!anilist.isLoggedIn)
+                    if anilist.isLoggedIn {
+                        Button {
+                            Task {
+                                // Only counts as handled if AniList saved it (else it stays put).
+                                if await anilist.markCompleted(rec.media) { onWatched() }
                             }
-                            .buttonStyle(.glassProminent)
-                            .disabled(isAdding || added)
-                        }
-                        Button(action: onDetails) {
-                            Label("Details", systemImage: "info.circle").frame(maxWidth: .infinity)
-                        }
+                        } label: { GridButtonLabel("Already watched", "eye.fill") }
                         .buttonStyle(.glass)
                     }
-                    HStack(spacing: 10) {
-                        Button(role: .destructive, action: onDismiss) {
-                            Label("Not for me", systemImage: "hand.thumbsdown")
-                                .foregroundStyle(.red)   // glass buttons don't tint destructive ones
-                                .frame(maxWidth: .infinity)
-                        }
+                    Button { showMoreLikeThis = true } label: { GridButtonLabel("More like this", "square.stack.3d.up") }
                         .buttonStyle(.glass)
-                        if anilist.isLoggedIn {
-                            Button {
-                                Task {
-                                    // Only counts as handled if AniList saved it (else it stays put).
-                                    if await anilist.markCompleted(rec.media) { onWatched() }
-                                }
-                            } label: {
-                                Label("Already watched", systemImage: "eye.fill")
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(ScreenFit.minimumTextScale)
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.glass)
-                        }
-                    }
-                    HStack(spacing: 10) {
-                        Button { showMoreLikeThis = true } label: {
-                            Label("More like this", systemImage: "square.stack.3d.up").frame(maxWidth: .infinity)
-                        }
+                    Button(action: onNext) { GridButtonLabel("Another pick", "shuffle") }
                         .buttonStyle(.glass)
-                        Button(action: onNext) {
-                            Label("Another pick", systemImage: "shuffle").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass)
-                    }
                 }
                 .controlSize(.large)
             }

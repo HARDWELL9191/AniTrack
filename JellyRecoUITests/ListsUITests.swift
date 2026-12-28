@@ -6,8 +6,9 @@ final class ListsUITests: XCTestCase {
 
     /// AniList allows a number of requests per minute, and GitHub's Macs share it with others: when it doesn't
     /// answer, the test waits a minute and asks again. Any other failure stays one.
-    private func launch(_ mode: String) -> XCUIApplication {
+    private func launch(_ mode: String, textSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
+        if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launchEnvironment["JELLYRECO_UITEST"] = mode
         let done = NSPredicate(format: "label == 'LISTS ready' OR label BEGINSWITH 'LISTS FAIL'")
         for attempt in 1...4 {
@@ -237,18 +238,31 @@ final class ListsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Latest 1.10.0.0 · you have 1.9.0.0"].exists)
     }
 
-    func testPickCard() {
-        let app = launch("lists-pick")
-        XCTAssertTrue(app.buttons["Plan to watch"].exists)
-        shot(app, "anime-pick-card")
-        // Smaller on this narrower screen, laid out like on the largest iPhone: every text on one line, the buttons one size.
-        let names = ["Plan to watch", "Details", "Not for me", "Already watched", "More like this", "Another pick"]
-        let frames = names.map { app.buttons[$0].firstMatch.frame }
-        print("RESULT pick buttons \(app.frame.width): \(zip(names, frames).map { "\($0) \($1.width.rounded())x\($1.height.rounded())" }.joined(separator: ", "))")
-        for f in frames {
-            XCTAssertGreaterThan(f.height, 30)
-            XCTAssertLessThan(f.height, 54)
-            XCTAssertEqual(f.height, frames[0].height, accuracy: 4)
+    /// The buttons of a pick card: one size, every text whole and on one line, on every iPhone and text size.
+    private func checkPickButtons(_ mode: String, _ names: [String], textSize: String? = nil) {
+        let app = launch(mode, textSize: textSize)
+        let what = mode + (textSize == nil ? "" : "-large-text")
+        app.swipeUp()   // small screens: the last row is further down
+        sleep(1)
+        shot(app, "pick-\(what)")
+        let buttons = names.map { app.buttons[$0].firstMatch }
+        for (n, b) in zip(names, buttons) { XCTAssertTrue(b.exists, "\(n) is there") }
+        let frames = buttons.map(\.frame)
+        print("RESULT pick buttons \(what) \(app.frame.width): \(zip(names, frames).map { "\($0) \($1.width.rounded())x\($1.height.rounded())" }.joined(separator: ", "))")
+        for (n, f) in zip(names, frames) {
+            XCTAssertEqual(f.height, frames[0].height, accuracy: 1, "\(n): one height")
+            XCTAssertEqual(f.width, frames[0].width, accuracy: 1, "\(n): one width")
+            XCTAssertGreaterThan(f.height, 40)
+            XCTAssertLessThan(f.height, textSize == nil ? 56 : 70, "\(n): one line")
+            XCTAssertGreaterThanOrEqual(f.minX, 0)
+            XCTAssertLessThanOrEqual(f.maxX, app.frame.width)
         }
     }
+
+    private let animeButtons = ["Plan to watch", "Details", "Not for me", "Already watched", "More like this", "Another pick"]
+    private let movieButtons = ["Add to My List", "Details", "Not for me", "Already seen", "More like this", "Another pick"]
+
+    func testPickCard() { checkPickButtons("lists-pick", animeButtons) }
+    func testPickCardMovies() { checkPickButtons("lists-pick-tmdb", movieButtons) }
+    func testPickCardLargeText() { checkPickButtons("lists-pick", animeButtons, textSize: "UICTContentSizeCategoryXXXL") }
 }

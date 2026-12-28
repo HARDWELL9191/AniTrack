@@ -6,6 +6,11 @@ on:
     paths-ignore:
       - "README.md"
   workflow_dispatch:
+    inputs:
+      pick_cards:
+        description: "Only the pick card's buttons, on four iPhone sizes, released version against this one"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,6 +22,7 @@ env:
 
 jobs:
   build:
+    if: ${{ !inputs.pick_cards }}
     # GitHub's Xcode 27 image (macOS 27, Apple Silicon) — iOS 27 SDK.
     runs-on: xcode-27
     env:
@@ -151,6 +157,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-logs:ci-logs-build
 
   uitest:
+    if: ${{ !inputs.pick_cards }}
     # Runs real screens in the iOS Simulator and taps them like a finger (screenshots kept).
     # On Xcode 26 until GitHub fixes the xcode-27 image (20261216.0451, actions/runner-images#15553):
     # its simulator overloads the runner by itself. Still that image on 25 Dec 2026. Checked 24 Dec without JellyReco installed: load
@@ -240,6 +247,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-uitest
 
   samples:
+    if: ${{ !inputs.pick_cards }}
     # Test files are made on Linux (ffmpeg installs in seconds there; Homebrew builds it from source on new macOS).
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -258,6 +266,7 @@ jobs:
           if-no-files-found: error
 
   jellyfin-subs:
+    if: ${{ !inputs.pick_cards }}
     # A real Jellyfin server serves the zlib-compressed PGS track the way the app asks for it.
     needs: samples
     runs-on: ubuntu-latest
@@ -295,6 +304,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-jellyfin
 
   formats:
+    if: ${{ !inputs.pick_cards }}
     needs: [samples, jellyfin-subs]
     # Plays generated test files (HEVC 10-bit, AV1, VP9, DTS, TrueHD, E-AC3, FLAC, Opus, ASS,
     # VobSub, WebVTT, mov_text, AVI, WMV, TS, M2TS…) with the exact libmpv build the app ships.
@@ -458,3 +468,53 @@ jobs:
           git init -q && git checkout -q -b altstore
           git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "JellyReco ${JR_VERSION} (${JR_BUILD})"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" altstore:altstore
+
+  pick-cards:
+    # By hand only: screenshots of the pick card on small and large iPhones, before and after.
+    if: ${{ inputs.pick_cards }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: new
+      - uses: actions/checkout@v7
+        with:
+          ref: jellyfin
+          path: old
+      - name: Build both, run on four sizes
+        run: |
+          brew install xcodegen >/dev/null
+          # The released app with the new tests (they fail on it where a button is off: that's the point).
+          cp new/JellyRecoUITests/ListsUITests.swift old/JellyRecoUITests/ListsUITests.swift
+          cp new/JellyReco/App/UITestHost.swift old/JellyReco/App/UITestHost.swift
+          RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['isAvailable'] and 'iOS' in r['identifier']][-1])")
+          xcrun simctl list devicetypes | grep iPhone
+          mkdir -p out
+          ANY=$(xcrun simctl create any com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$RT")
+          for v in old new; do
+            (cd $v && xcodegen generate >/dev/null && xcodebuild build-for-testing -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$ANY" \
+              -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO > ../out/build-$v.log 2>&1)
+            grep -E "error:|\*\* " out/build-$v.log | sort -u | head -20
+            grep -q "TEST BUILD SUCCEEDED" out/build-$v.log || exit 1
+          done
+          for t in iPhone-SE-3rd-generation iPhone-16e iPhone-17-Pro iPhone-17-Pro-Max; do
+            ID=$(xcrun simctl create "$t" "com.apple.CoreSimulator.SimDeviceType.$t" "$RT") || { echo "::warning::no $t"; continue; }
+            xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b | tail -1
+            for v in old new; do
+              (cd $v && xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$ID" \
+                -only-testing:JellyRecoUITests/ListsUITests/testPickCard -only-testing:JellyRecoUITests/ListsUITests/testPickCardMovies \
+                -only-testing:JellyRecoUITests/ListsUITests/testPickCardLargeText -derivedDataPath build -resultBundlePath "$RUNNER_TEMP/$v-$t.xcresult" \
+                CODE_SIGNING_ALLOWED=NO > ../out/$v-$t.log 2>&1)
+              echo "== $v $t" | tee -a out/result.txt
+              grep -E "RESULT|error:|Test Case.*(passed|failed)" out/$v-$t.log | tee -a out/result.txt
+              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$v-$t.xcresult" --output-path out/shots-$v-$t | tail -1
+            done
+            xcrun simctl shutdown "$ID"
+          done
+      - name: Publish the screenshots to the ci-logs-pick-cards branch
+        if: always()
+        run: |
+          cd out && git init -q && git checkout -q -b ci && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "pick cards ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci:ci-logs-pick-cards

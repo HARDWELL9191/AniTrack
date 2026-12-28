@@ -610,52 +610,33 @@ struct ExternalPickCard: View {
             aiExplanation
 
             GlassEffectContainer(spacing: 10) {
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        Button {
-                            Task {
-                                let adding = !model.isOnMyList(t)
-                                await model.toggleMyList(t)
-                                if adding { onHandled() }   // planned = handled: next pick slides in
-                            }
-                        } label: {
-                            Label(model.isOnMyList(t) ? "On My List" : "Add to My List",
-                                  systemImage: model.isOnMyList(t) ? "bookmark.fill" : "bookmark")
-                                .lineLimit(1).minimumScaleFactor(ScreenFit.minimumTextScale)
-                                .frame(maxWidth: .infinity)
+                ButtonGrid {
+                    Button {
+                        Task {
+                            let adding = !model.isOnMyList(t)
+                            await model.toggleMyList(t)
+                            if adding { onHandled() }   // planned = handled: next pick slides in
                         }
-                        .buttonStyle(.tintedGlass)
-                        Button(action: onDetails) {
-                            Label("Details", systemImage: "info.circle").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass)
+                    } label: {
+                        GridButtonLabel(model.isOnMyList(t) ? "On My List" : "Add to My List", model.isOnMyList(t) ? "bookmark.fill" : "bookmark")
                     }
-                    HStack(spacing: 10) {
-                        Button(role: .destructive) {
-                            onHandled()
-                            Task { await model.markExternalNotForMe(t) }
-                        } label: {
-                            Label("Not for me", systemImage: "hand.thumbsdown").foregroundStyle(.red).frame(maxWidth: .infinity)
-                        }
+                    .buttonStyle(.tintedGlass)
+                    Button(action: onDetails) { GridButtonLabel("Details", "info.circle") }
                         .buttonStyle(.glass)
-                        Button {
-                            onHandled()
-                            Task { await model.markSeenElsewhere(t) }
-                        } label: {
-                            Label("Already seen", systemImage: "eye.fill").lineLimit(1).minimumScaleFactor(ScreenFit.minimumTextScale).frame(maxWidth: .infinity)
-                        }
+                    Button(role: .destructive) {
+                        onHandled()
+                        Task { await model.markExternalNotForMe(t) }
+                    } label: { GridButtonLabel("Not for me", "hand.thumbsdown").foregroundStyle(.red) }
+                    .buttonStyle(.glass)
+                    Button {
+                        onHandled()
+                        Task { await model.markSeenElsewhere(t) }
+                    } label: { GridButtonLabel("Already seen", "eye.fill") }
+                    .buttonStyle(.glass)
+                    Button { showMoreLike = true } label: { GridButtonLabel("More like this", "square.stack.3d.up") }
                         .buttonStyle(.glass)
-                    }
-                    HStack(spacing: 10) {
-                        Button { showMoreLike = true } label: {
-                            Label("More like this", systemImage: "square.stack.3d.up").frame(maxWidth: .infinity)
-                        }
+                    Button(action: onNext) { GridButtonLabel("Another pick", "shuffle") }
                         .buttonStyle(.glass)
-                        Button(action: onNext) {
-                            Label("Another pick", systemImage: "shuffle").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass)
-                    }
                 }
                 .controlSize(.large)
             }
@@ -781,16 +762,14 @@ struct ExternalDetailSheet: View {
                         .padding(.horizontal)
 
                     GlassEffectContainer(spacing: 10) {
-                        HStack(spacing: 10) {
+                        ButtonGrid {
                             Button { Task { await model.toggleMyList(title) } } label: {
-                                Label(model.isOnMyList(title) ? "On My List" : "Add to My List",
-                                      systemImage: model.isOnMyList(title) ? "bookmark.fill" : "bookmark").frame(maxWidth: .infinity)
+                                GridButtonLabel(model.isOnMyList(title) ? "On My List" : "Add to My List",
+                                                model.isOnMyList(title) ? "bookmark.fill" : "bookmark")
                             }
                             .buttonStyle(.tintedGlass)
-                            Button { showMoreLike = true } label: {
-                                Label("More like this", systemImage: "square.stack.3d.up").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.glass)
+                            Button { showMoreLike = true } label: { GridButtonLabel("More like this", "square.stack.3d.up") }
+                                .buttonStyle(.glass)
                         }
                         .controlSize(.large)
                     }
