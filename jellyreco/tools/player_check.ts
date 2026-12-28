@@ -240,6 +240,36 @@ check(p.state.item?.Id === film.Id, "none when continuing in the middle");
 await p.close();
 api.intros = realIntros;
 
+console.log("\nWatching something again");
+{
+  settings = { ...settings, ...none, stillWatching: "disabled", enableThemeSongs: false };
+  const raw = api as any;
+  console.log(`     Jellyfin ${(await raw.get("/System/Info/Public")).Version}`);
+  // The server only remembers a place in videos of 5 minutes and more: these are a minute long.
+  const config = await raw.get("/System/Configuration");
+  await raw.post("/System/Configuration", { ...config, MinResumeDurationSeconds: 5 });
+  for (const e of eps) await api.setPlayed(e.Id, true);
+  const on = async (i: Item) => until(i.Name ?? "", () => p.state.item?.Id === i.Id && !p.state.loading && p.state.position > 0, 30);
+  await p.playItem(eps[1], { startSeconds: 25 }); await on(eps[1]); await sleep(4000);
+  const left = p.state.position; await p.close(); await sleep(2000);
+  // Marked as watched, as Jellyfin 12 leaves it (older servers take the mark away at the start).
+  const kept = (await api.itemFull(eps[1].Id)).UserData;
+  console.log(`     after stopping: watched ${kept?.Played}, at ${((kept?.PlaybackPositionTicks ?? 0) / 1e7).toFixed(1)}`);
+  await api.updateUserData(eps[1].Id, { Played: true, PlaybackPositionTicks: kept?.PlaybackPositionTicks });
+  for (const [what, item] of [["the episode", eps[1]], ["Play on its show", show], ["Play on its season", (await api.seasons(show.Id)).Items[0]]] as [string, Item][]) {
+    const now = await api.itemFull(item.Id);
+    await p.playItem(now, { resume: true }); await on(eps[1]); await sleep(1000);
+    check(p.state.item?.Id === eps[1].Id && near(p.state.position, left + 1, 5), `${what} goes on where it was stopped (${p.state.item?.Name} at ${p.state.position.toFixed(1)}, stopped at ${left.toFixed(1)}, watched ${now.UserData?.Played})`);
+    await p.close(); await sleep(1500);
+    await api.updateUserData(eps[1].Id, { Played: true, PlaybackPositionTicks: kept?.PlaybackPositionTicks });
+  }
+  await p.playItem(eps[1], { startSeconds: 58 }); await until("its end", () => p.state.item?.Id !== eps[1].Id || !p.state.active, 30); await p.close(); await sleep(2000);
+  const done = (await api.itemFull(eps[1].Id)).UserData;
+  check(!!done?.Played && !done.PlaybackPositionTicks, "watched to its end: from the beginning next time");
+  for (const e of eps) await api.setPlayed(e.Id, false);
+  await raw.post("/System/Configuration", config);
+}
+
 console.log("\nThe queue, quick choices and failures");
 {
   settings = { ...settings, ...none, stillWatching: "disabled", enableThemeSongs: false };

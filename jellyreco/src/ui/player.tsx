@@ -775,7 +775,7 @@ function EpisodesPanel({ st, p, close }: { st: PlayerState; p: PlayerController;
               <div className="episode-thumb">
                 <Cover url={cardImage(model.api!, e, "landscape", 200)} width={170} height={96} radius={8} icon="tv" style={model.settings.blurUnwatched && !e.UserData?.Played ? { filter: "blur(8px)" } : undefined} />
                 {e.UserData?.Played && <span className="episode-watched"><Icon name="check" size={12} strokeWidth={3} /></span>}
-                {(e.UserData?.PlayedPercentage ?? 0) > 0 && !e.UserData?.Played && <div className="card-progress"><div style={{ width: `${e.UserData!.PlayedPercentage}%` }} /></div>}
+                {(e.UserData?.PlayedPercentage ?? 0) > 0 && <div className="card-progress"><div style={{ width: `${e.UserData!.PlayedPercentage}%` }} /></div>}
                 {e.Id === item.Id && <span className="episode-now">Playing</span>}
               </div>
               <div className="episode-text">

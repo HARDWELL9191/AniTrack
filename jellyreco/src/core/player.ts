@@ -8,7 +8,7 @@ import { ApiError, appFetch, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
 import { DEFAULT_SETTINGS, STILL_WATCHING, SUBTITLE_COLORS, subtitleFont, type Settings, type SubtitleStyle } from "./settings";
 import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo, UserConfiguration } from "./types";
-import { isSpecialsSeason, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
+import { isSpecialsSeason, rewatching, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
 import { aniListLibrary } from "./anilist";
 import { supToMatroska } from "./pgs";
@@ -297,7 +297,8 @@ export class PlayerController {
         const r = await api.episodes(item.SeriesId ?? item.ParentId ?? "", { seasonId: item.Id, limit: 2000 });
         const eps = r.Items.filter((e) => e.LocationType !== "Virtual");
         if (shuffle) return { queue: shuffled(eps), index: 0 };
-        const index = Math.max(0, eps.findIndex((e) => !e.UserData?.Played));
+        const again = rewatching(eps);
+        const index = again ? eps.indexOf(again) : Math.max(0, eps.findIndex((e) => !e.UserData?.Played));
         return { queue: eps, index };
       }
       case "Episode": {

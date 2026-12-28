@@ -10,6 +10,17 @@ export const isSpecialsSeason = (s: { Type?: string | null; IndexNumber?: number
 /** An episode in season 0 (a special, OP/ED, recap…). */
 export const isSpecialEpisode = (e: { Type?: string | null; ParentIndexNumber?: number | null }) => e.Type === "Episode" && e.ParentIndexNumber === 0;
 /**
+ * The episode played last, when it's one you're partway through watching again (Jellyfin 12 keeps its
+ * watched mark meanwhile, so it doesn't count as started otherwise).
+ */
+export function rewatching<T extends { UserData?: { Played?: boolean | null; PlaybackPositionTicks?: number | null; LastPlayedDate?: string | null } | null }>(eps: T[]): T | undefined {
+  const when = (e: T) => Date.parse(e.UserData?.LastPlayedDate ?? "") || 0;
+  let last: T | undefined;
+  for (const e of eps) if (when(e) > (last ? when(last) : 0)) last = e;
+  return last?.UserData?.Played && (last.UserData.PlaybackPositionTicks ?? 0) > 0 ? last : undefined;
+}
+
+/**
  * Where Play starts a show: where you were, else Season 1. Never a special while regular episodes
  * are left: Jellyfin's Next Up can hand back a special (one that aired before season 1, when the
  * server shows specials within seasons). A special you're partway through is resumed.
@@ -17,7 +28,7 @@ export const isSpecialEpisode = (e: { Type?: string | null; ParentIndexNumber?: 
  */
 const isSpecialEp = (e: { Type?: string | null; ParentIndexNumber?: number | null }) => isSpecialEpisode(e);
 
-export function startEpisode<T extends { Id: string; Type?: string | null; ParentIndexNumber?: number | null; SeasonId?: string | null; UserData?: { Played?: boolean | null; PlaybackPositionTicks?: number | null } | null }>(
+export function startEpisode<T extends { Id: string; Type?: string | null; ParentIndexNumber?: number | null; SeasonId?: string | null; UserData?: { Played?: boolean | null; PlaybackPositionTicks?: number | null; LastPlayedDate?: string | null } | null }>(
   eps: T[],
   nextUp: T | undefined,
   specialsSeasonIds: ReadonlySet<string> = new Set(),
@@ -27,6 +38,8 @@ export function startEpisode<T extends { Id: string; Type?: string | null; Paren
   const isSpecialEpisode = (e: T) => isSpecialEp(e) || (!!e.SeasonId && specialsSeasonIds.has(e.SeasonId));
   const played = (e: T) => !!e.UserData?.Played;
   const partway = (e: T) => (e.UserData?.PlaybackPositionTicks ?? 0) > 0 && !played(e);
+  const again = rewatching(eps);
+  if (again) return again;
   if (nextUp && !isSpecialEpisode(nextUp)) return eps.find((e) => e.Id === nextUp.Id) ?? nextUp;
   if (nextUp && partway(nextUp)) return eps.find((e) => e.Id === nextUp.Id) ?? nextUp;
   const regular = eps.filter((e) => !isSpecialEpisode(e));
