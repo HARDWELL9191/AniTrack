@@ -1,4 +1,3 @@
-1.1.7
-• Subtitles start with the full dialogue when a file also has a signs-only track, also when that one is marked as default.
-• Dialogue you pick by hand carries on in the next episodes, even when it's named differently there.
-• Anime you put on Not for me no longer count towards your match %.
+1.1.8
+• Next episode: one pop-up instead of two. When an episode ends with its credits it counts 30 seconds, then the next episode plays.
+• Skip credits only shows when there's more of the episode after them.

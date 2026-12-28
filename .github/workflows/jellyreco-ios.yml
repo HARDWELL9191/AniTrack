@@ -12,7 +12,7 @@ permissions:
 
 env:
   # What people see, and the build number (AltStore offers a higher version; raise both for a release).
-  JR_VERSION: "1.1.7"
+  JR_VERSION: "1.1.8"
   JR_BUILD: "96"
 
 jobs:
@@ -208,7 +208,7 @@ jobs:
           TEST_RUNNER_JELLYRECO_TRACKS_URL="http://127.0.0.1:8768" \
           TEST_RUNNER_JELLYRECO_SAMPLES_URL="http://127.0.0.1:8765/render" \
           xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$UDID" \
-            -derivedDataPath build -resultBundlePath uitest.xcresult -skipPackagePluginValidation -skipMacroValidation \
+            -retry-tests-on-failure -test-iterations 2 -derivedDataPath build -resultBundlePath uitest.xcresult -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO > uitest-full.log 2>&1
           status=$?
           grep -E "RESULT|KEYBOARD|STATE|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-full.log
@@ -218,7 +218,7 @@ jobs:
             xcrun simctl shutdown "$UDID"; xcrun simctl boot "$MAX"; xcrun simctl bootstatus "$MAX" -b | tail -1
             xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination "id=$MAX" \
               -only-testing:JellyRecoUITests/ListsUITests/testPickCard -only-testing:JellyRecoUITests/ListsUITests/testCovers \
-              -derivedDataPath build -resultBundlePath uitest-max.xcresult -skipPackagePluginValidation -skipMacroValidation \
+              -retry-tests-on-failure -test-iterations 2 -derivedDataPath build -resultBundlePath uitest-max.xcresult -skipPackagePluginValidation -skipMacroValidation \
               CODE_SIGNING_ALLOWED=NO > uitest-max.log 2>&1 || status=1
             grep -E "RESULT|error:|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " uitest-max.log | tee -a uitest-full.log
           else

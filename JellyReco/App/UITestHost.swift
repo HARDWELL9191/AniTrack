@@ -308,9 +308,16 @@ private struct TracksHost: View {
         status = "cancelling"
         let cancelled = await afterCancel(e1, then: e2, client: client, autoplay: true)
         let off = await afterCancel(e1, then: e2, client: client, autoplay: false)
+        status = "credits"
+        let usual = model.settings.nextUpCountdown
+        model.settings.nextUpCountdown = 5
+        let credits = await throughCredits(e1, then: [e2, e3], client: client, from: 10, to: 30)
+        model.settings.nextUpCountdown = usual
+        let short = await throughCredits(e1, then: [e2, e3], client: client, from: 23, to: 30)
+        let scene = await throughCredits(e1, then: [e2, e3], client: client, from: 8, to: 18)
         status = "renderer"
         let renderer = await afterMetal(e1, then: e2, client: client)
-        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " ")) cancelled \(cancelled) off \(off) renderer \(renderer)"
+        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " ")) cancelled \(cancelled) off \(off) usual=\(usual) credits \(credits) short \(short) scene \(scene) renderer \(renderer)"
     }
 
     /// An episode that went to the Metal renderer: the next one starts on Apple's video layer again.
@@ -326,6 +333,30 @@ private struct TracksHost: View {
         await c.playNext(auto: true)
         let tracks = await playing(c, next.id)
         let result = "\(during) then=\(name(c))/\(c.player.state == .playing) \(tracks)"
+        await c.stop()
+        return result
+    }
+
+    /// Into the credits: how many times does the pop-up come, is there a skip button, and what plays next?
+    private func throughCredits(_ episode: BaseItem, then queue: [BaseItem], client: JellyfinClient, from: Double, to: Double) async -> String {
+        let c = PlaybackController(request: PlaybackRequest(item: episode, startSeconds: 0, queue: queue), model: model, client: client)
+        controller = c
+        await c.start()
+        for _ in 0..<200 where !(c.player.state == .playing && c.durationSeconds > 0) { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(1))
+        c.setCreditsForTesting(from: from, to: to)
+        c.seek(to: from + 0.5)
+        var cards = 0, up = false, skip = false, last = 0.0, offered = ""
+        for _ in 0..<400 where c.item.id == episode.id {
+            let now = c.upNextCountdown != nil
+            if now && !up { cards += 1; offered = c.upNext?.id ?? "" }
+            up = now
+            if c.activeSegment != nil { skip = true }
+            if c.item.id == episode.id, c.currentSeconds > last { last = c.currentSeconds }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        for _ in 0..<100 where c.player.state != .playing { try? await Task.sleep(for: .milliseconds(100)) }
+        let result = "cards=\(cards) offered=\(offered) skip=\(skip) early=\(last < 24) then=\(c.item.id)/\(c.player.state == .playing)"
         await c.stop()
         return result
     }

@@ -122,7 +122,9 @@ final class AppSettings {
     var jumpForward: Int { didSet { save(jumpForward, "jumpForward") } }
     var defaultSpeed: Double { didSet { save(defaultSpeed, "defaultSpeed") } }
     var autoPlayNext: Bool { didSet { save(autoPlayNext, "autoPlayNext") } }
-    var nextUpCountdown: Int { didSet { save(nextUpCountdown, "nextUpCountdown") } }
+    /// Seconds the "Next episode" pop-up counts when the credits run to the end (saved as "creditsCountdown": "nextUpCountdown"
+    /// was 10 until it became 30).
+    var nextUpCountdown: Int { didSet { save(nextUpCountdown, "creditsCountdown") } }
     var stillWatchingAfter: Int { didSet { save(stillWatchingAfter, "stillWatchingAfter") } }   // episodes, 0 = off
     /// What to do in each media segment, as in the desktop client: "ask" (skip button),
     /// "skip" (automatically), "skipOnce" (the first time in a playback), "none".
@@ -248,7 +250,9 @@ final class AppSettings {
         jumpForward = i("jumpForward", 10)
         defaultSpeed = db("defaultSpeed", 1.0)
         autoPlayNext = b("autoPlayNext", true)
-        nextUpCountdown = i("nextUpCountdown", 10)
+        // One you chose yourself before carries over; the old default doesn't.
+        let earlier = i("nextUpCountdown", 10)
+        nextUpCountdown = i("creditsCountdown", earlier == 10 ? 30 : earlier)
         stillWatchingAfter = i("stillWatchingAfter", 0)
         do {
             // Desktop defaults; earlier builds' toggles carry over.
@@ -320,7 +324,7 @@ final class AppSettings {
         "showPlayedIndicator", "showFavoriteIndicator", "nextUpRewatching", "nextUpMaxDays", "libraryLayout",
         "libraryPosterStyle", "gridColumns", "rememberLayoutPerLibrary", "showLetterPicker", "showRandomButton",
         "layoutOverrides", "hideSpoilers", "hardwareDecoding", "resumeOffset", "jumpBackward", "jumpForward",
-        "defaultSpeed", "autoPlayNext", "nextUpCountdown", "stillWatchingAfter", "timestampStyle",
+        "defaultSpeed", "autoPlayNext", "creditsCountdown", "stillWatchingAfter", "timestampStyle",
         "showChaptersOnSlider", "trickplayPreviews", "startInLandscape", "pipAutomatically", "backgroundAudio",
         "subtitleSize", "subtitleColor", "subtitleBackground", "subtitleBold", "subtitlePosition",
         "stereoDownmix", "transcodeFallback", "segmentActions", "onlineSkipDatabase", "defaultAspect",
@@ -330,7 +334,7 @@ final class AppSettings {
     ]
 
     /// What versions before `segmentActions` and `subtitleASSMode` saved: still read, no longer written.
-    private static let oldKeys: Set<String> = ["showSkipButtons", "autoSkipIntro", "autoSkipRecap", "autoSkipOutro", "overrideASSStyles"]
+    private static let oldKeys: Set<String> = ["showSkipButtons", "autoSkipIntro", "autoSkipRecap", "autoSkipOutro", "overrideASSStyles", "nextUpCountdown"]
 
     /// Current synced settings as JSON.
     func exportJSON() -> String? {
@@ -410,7 +414,7 @@ final class AppSettings {
     func resetPlayer() {
         for key in [
             "hardwareDecoding", "resumeOffset", "jumpBackward", "jumpForward", "defaultSpeed", "autoPlayNext",
-            "nextUpCountdown", "stillWatchingAfter", "timestampStyle", "showChaptersOnSlider",
+            "nextUpCountdown", "creditsCountdown", "stillWatchingAfter", "timestampStyle", "showChaptersOnSlider",
             "trickplayPreviews", "startInLandscape", "pipAutomatically", "backgroundAudio", "subtitleSize",
             "subtitleColor", "subtitleBackground", "subtitleBold", "subtitlePosition", "stereoDownmix",
             "segmentActions", "defaultAspect", "subtitleASSMode", "subtitleOutlineSize", "onlineSkipDatabase",

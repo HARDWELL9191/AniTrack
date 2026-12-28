@@ -91,6 +91,8 @@ final class PlaybackController {
     /// The Up Next card is up before the end of the file: it counts the time left in the episode and
     /// the next one starts when this one ends (the countdown setting is for credits that run to the end).
     @ObservationIgnored private var countdownUntilEnd = false
+    /// The card counts from the start of credits that run to the end: where they start.
+    @ObservationIgnored private var creditsCountdownFrom: Double?
     /// Seconds before the end the card shows when there are no credits that run to the end.
     static let upNextLeadSeconds = 30.0
     @ObservationIgnored private var stopped = false
@@ -253,6 +255,7 @@ final class PlaybackController {
         upNextCountdown = nil
         countdownDismissed = false
         countdownUntilEnd = false
+        creditsCountdownFrom = nil
         askStillWatching = false
         upNext = queue.first
         hasPlayed = false
@@ -1536,6 +1539,13 @@ final class PlaybackController {
 
     // MARK: Segments (intro / recap / credits)
 
+    #if DEBUG
+    func setCreditsForTesting(from start: Double, to end: Double) {
+        let json = #"{"Id":"credits","ItemId":"\#(item.id)","Type":"Outro","StartTicks":\#(Int(start * 1e7)),"EndTicks":\#(Int(end * 1e7))}"#
+        segments = (try? JSONCoding.decoder.decode(MediaSegment.self, from: Data(json.utf8))).map { [$0] } ?? []
+    }
+    #endif
+
     private func updateSegments() {
         let now = currentSeconds
         let current = segments.first { seg in
@@ -1551,21 +1561,26 @@ final class PlaybackController {
                 return
             }
         }
+        // Credits that run to the end: the "Next episode" pop-up is there for them, once, and no skip button.
+        // (Skip credits is for credits with more of the episode after them.)
+        let credits = current.flatMap { $0.type == "Outro" && durationSeconds > 0 && runsToEnd($0) && upNext != nil && settings.autoPlayNext ? $0 : nil }
         let shown = current.flatMap { seg in
-            skippedSegments.contains(seg.id) || settings.segmentAction(seg.type) == "none" ? nil : seg
+            credits != nil || skippedSegments.contains(seg.id) || settings.segmentAction(seg.type) == "none" ? nil : seg
         }
         if shown != activeSegment { activeSegment = shown }   // every tick otherwise redraws the controls
-        // Credits that run to the end, with another episode queued: offer it now (Netflix-style).
-        // An ending with more of the episode after it (anime: a scene or the preview after the
-        // ending song) only gets its skip button; the next episode is offered when the file ends.
-        if let current, current.type == "Outro", runsToEnd(current), upNext != nil, settings.autoPlayNext, upNextCountdown == nil, !askStillWatching, !countdownDismissed {
-            beginCountdown()
+        // The pop-up counts once from the start of the credits, then the next episode plays. An ending with more of
+        // the episode after it (anime: a scene or the preview after the ending song) only gets its skip button;
+        // the next episode is offered before the end of the file.
+        if let credits, upNextCountdown == nil, !askStillWatching, !countdownDismissed {
+            beginCreditsCountdown(from: Fmt.seconds(credits.startTicks))
+        } else if let start = creditsCountdownFrom, now < start - 1 {
+            clearCountdown()   // you went back before the credits: it comes again when they do
         }
         updateUpNextBeforeEnd()
     }
 
     /// Where the Up Next card comes up before the end of the file (nil: not before the end).
-    /// - Credits that run to the end: at their start (updateSegments), with the countdown setting.
+    /// - Credits that run to the end: at their start (updateSegments), 30 s unless you set another countdown.
     /// - Credits with more of the episode after them (anime: a scene or the preview): once they're
     ///   over or skipped, and at the earliest 30 s before the end, so a longer scene isn't cut short.
     /// - No credits known (the databases don't have every episode): 30 s before the end.
@@ -1584,18 +1599,19 @@ final class PlaybackController {
     /// go back before that (a seek), without counting that as a cancel.
     private func updateUpNextBeforeEnd() {
         guard upNext != nil, settings.autoPlayNext, !askStillWatching, let at = upNextShowsAt else {
-            if countdownUntilEnd { clearUntilEndCountdown() }
+            if countdownUntilEnd { clearCountdown() }
             return
         }
         let now = currentSeconds
         if countdownUntilEnd {
-            if now < at - 1 { clearUntilEndCountdown() }
+            if now < at - 1 { clearCountdown() }
             return
         }
         guard upNextCountdown == nil, !countdownDismissed, now >= at, now < durationSeconds - 0.5 else { return }
         // "Are you still watching?" waits for the end of the file instead of stopping it early.
         if settings.stillWatchingAfter > 0 && autoplayStreak >= settings.stillWatchingAfter { return }
         countdownTask?.cancel()
+        creditsCountdownFrom = nil
         countdownUntilEnd = true
         upNextCountdown = secondsToEnd
         countdownTask = Task { [weak self] in
@@ -1612,9 +1628,10 @@ final class PlaybackController {
         return max(0, Int(left.rounded(.up)))
     }
 
-    private func clearUntilEndCountdown() {
+    private func clearCountdown() {
         countdownTask?.cancel()
         countdownUntilEnd = false
+        creditsCountdownFrom = nil
         upNextCountdown = nil
     }
 
@@ -1653,25 +1670,19 @@ final class PlaybackController {
 
     // MARK: Next episode
 
+    /// The end of the file: whatever pop-up there was has been, and the next episode starts now, without another
+    /// one. (Cancel only took the card away, like on the PC.)
     private func handleEnded() async {
-        guard upNext != nil else { return }
-        // The card has been counting down the end of the file: the next episode starts now.
-        if countdownUntilEnd, upNextCountdown != nil {
-            countdownUntilEnd = false
-            await playNext(auto: true)
+        guard upNext != nil, settings.autoPlayNext, !askStillWatching else { return }
+        if upNextCountdown == nil, settings.stillWatchingAfter > 0, autoplayStreak >= settings.stillWatchingAfter {
+            askStillWatching = true
+            pause()
             return
         }
-        guard settings.autoPlayNext, !askStillWatching, upNextCountdown == nil else { return }
-        // Cancel only takes the card away, like Hide on the PC: at the end the next episode starts, without
-        // another countdown (or "Are you still watching?" comes, as always).
-        if countdownDismissed, settings.stillWatchingAfter == 0 || autoplayStreak < settings.stillWatchingAfter {
-            await playNext(auto: true)
-        } else {
-            beginCountdown()
-        }
+        await playNext(auto: true)
     }
 
-    private func beginCountdown() {
+    private func beginCreditsCountdown(from start: Double) {
         if settings.stillWatchingAfter > 0 && autoplayStreak >= settings.stillWatchingAfter {
             askStillWatching = true
             pause()
@@ -1679,24 +1690,27 @@ final class PlaybackController {
         }
         countdownTask?.cancel()
         countdownUntilEnd = false
-        upNextCountdown = settings.nextUpCountdown
+        creditsCountdownFrom = start
+        upNextCountdown = min(settings.nextUpCountdown, secondsToEnd)
         countdownTask = Task { [weak self] in
             while let self, let left = self.upNextCountdown, left > 0 {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 if Task.isCancelled { return }
-                if self.player.isPaused, self.player.state != .ended { continue }   // paused: it waits with you
-                self.upNextCountdown = left - 1
+                if self.player.isPaused { continue }   // paused: it waits with you
+                // Short credits: never more than what's left of the episode.
+                self.upNextCountdown = max(0, min(left - 1, self.secondsToEnd))
             }
             // Cleared without a cancel (a new file opened): not a finished countdown.
-            guard !Task.isCancelled, self?.upNextCountdown != nil else { return }
-            await self?.playNext(auto: true)
+            guard let self, !Task.isCancelled, self.upNextCountdown != nil, !self.opening else { return }
+            if self.secondsToEnd <= 1 { return }   // the end of the file starts it (handleEnded)
+            // In a task of its own: playNext cancels this one, and everything it asks the server for went with it.
+            // The next episode never opened, and the one after it was offered at the end instead.
+            Task { await self.playNext(auto: true) }
         }
     }
 
     func cancelCountdown() {
-        countdownTask?.cancel()
-        countdownUntilEnd = false
-        upNextCountdown = nil
+        clearCountdown()
         countdownDismissed = true   // the credits play on; the next episode starts at the end (handleEnded)
     }
 
@@ -1707,9 +1721,7 @@ final class PlaybackController {
     }
 
     func playNext(auto: Bool) async {
-        countdownTask?.cancel()
-        countdownUntilEnd = false
-        upNextCountdown = nil
+        clearCountdown()
         guard let next = queue.first else { return }
         autoplayStreak = auto ? autoplayStreak + 1 : 0
         endSession()
@@ -1748,9 +1760,7 @@ final class PlaybackController {
 
     func playPrevious() async {
         guard let previous = previousEpisode else { return }
-        countdownTask?.cancel()
-        countdownUntilEnd = false
-        upNextCountdown = nil
+        clearCountdown()
         endSession()
         queue.insert(item, at: 0)
         request.audioIndex = nil
@@ -1767,9 +1777,7 @@ final class PlaybackController {
         // The queue first: until the new file opens, this one keeps playing and reporting.
         let after = await model.episodesAfter(episode)
         guard !stopped else { return }
-        countdownTask?.cancel()
-        countdownUntilEnd = false
-        upNextCountdown = nil
+        clearCountdown()
         endSession()
         queue = after
         request.audioIndex = nil
