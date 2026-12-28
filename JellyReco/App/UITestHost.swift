@@ -315,9 +315,11 @@ private struct TracksHost: View {
         model.settings.nextUpCountdown = usual
         let short = await throughCredits(e1, then: [e2, e3], client: client, from: 23, to: 30)
         let scene = await throughCredits(e1, then: [e2, e3], client: client, from: 8, to: 18)
+        status = "rewatch"
+        let again = await watchedAgain(e1, others: [e2, e3], client: client)
         status = "renderer"
         let renderer = await afterMetal(e1, then: e2, client: client)
-        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " ")) cancelled \(cancelled) off \(off) usual=\(usual) credits \(credits) short \(short) scene \(scene) renderer \(renderer)"
+        status = "READY \(seen.joined(separator: " ")) byhand \(byHand) told \(told.joined(separator: " ")) cancelled \(cancelled) off \(off) usual=\(usual) credits \(credits) short \(short) scene \(scene) again \(again) renderer \(renderer)"
     }
 
     /// An episode that went to the Metal renderer: the next one starts on Apple's video layer again.
@@ -335,6 +337,37 @@ private struct TracksHost: View {
         let result = "\(during) then=\(name(c))/\(c.player.state == .playing) \(tracks)"
         await c.stop()
         return result
+    }
+
+    /// A watched episode stopped partway (Jellyfin 12 keeps it marked as watched): it goes on from there, and
+    /// Play on its show or season picks it. One watched to its end starts from the beginning.
+    private func watchedAgain(_ episode: BaseItem, others: [BaseItem], client: JellyfinClient) async -> String {
+        func seen(_ item: BaseItem, at seconds: Double, daysAgo: Double) -> BaseItem {
+            var item = item
+            var data = UserItemData()
+            data.played = true
+            data.playbackPositionTicks = Fmt.ticks(seconds)
+            data.lastPlayedDate = Date().addingTimeInterval(-daysAgo * 86_400)
+            item.userData = data
+            return item
+        }
+        func start(_ item: BaseItem) async -> Int {
+            let c = PlaybackController(request: PlaybackRequest(item: item), model: model, client: client)
+            controller = c
+            await c.start()
+            for _ in 0..<200 where !(c.player.state == .playing && c.durationSeconds > 0) { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .seconds(1))
+            let at = c.currentSeconds
+            await c.stop()
+            return Int(at)
+        }
+        let partway = seen(episode, at: 18, daysAgo: 0)
+        let whole = seen(others[0], at: 0, daysAgo: 1), older = seen(others[1], at: 10, daysAgo: 9)
+        func pick(_ eps: [BaseItem]) -> String {
+            AppModel.startEpisode(eps, nextUp: others[0], played: { $0.isPlayed }, isSpecial: { _ in false })?.id ?? "none"
+        }
+        let on = await start(partway), over = await start(seen(episode, at: 0, daysAgo: 0))
+        return "on=\((10...24).contains(on)) over=\(over < 8) show=\(pick([partway, whole, older])) next=\(pick([seen(episode, at: 0, daysAgo: 0), whole, older]))"
     }
 
     /// Into the credits: how many times does the pop-up come, is there a skip button, and what plays next?

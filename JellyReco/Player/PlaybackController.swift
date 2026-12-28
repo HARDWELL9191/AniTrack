@@ -268,7 +268,9 @@ final class PlaybackController {
         let resumeSeconds: Double = {
             if let start { return start }
             let ticks = model.userData(for: target)?.playbackPositionTicks ?? target.resumeTicks
-            guard ticks > 0, !(model.userData(for: target)?.played ?? false) else { return 0 }
+            // Watched before or not: Jellyfin 12 keeps the watched mark while you watch something again, and
+            // puts the position back to 0 when it's watched through.
+            guard ticks > 0 else { return 0 }
             return max(0, Fmt.seconds(ticks) - Double(settings.resumeOffset))
         }()
         openedAt = resumeSeconds

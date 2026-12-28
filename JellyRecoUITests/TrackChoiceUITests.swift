@@ -26,6 +26,8 @@ final class TrackChoiceUITests: XCTestCase {
         XCTAssertTrue(state.label.contains("short cards=1 offered=e2 skip=false early=false then=e2/true"), state.label)
         // More of the episode after the credits: a skip button for them, and one pop-up before the end.
         XCTAssertTrue(state.label.contains("scene cards=1 offered=e2 skip=true early=false then=e2/true"), state.label)
+        // Watched before and stopped partway: it goes on from there, also with Play on the show.
+        XCTAssertTrue(state.label.contains("again on=true over=true show=e1 next=e2"), state.label)
         // An episode on the Metal renderer: only that one, the next is back on Apple's video layer, with
         // the tracks picked by hand above (same account, same show).
         XCTAssertTrue(state.label.contains("renderer metal/true then=native/true e2=fre/off"), state.label)

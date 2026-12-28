@@ -1019,9 +1019,18 @@ final class AppModel {
                                  isSpecial: { $0.isSpecialEpisode || $0.seasonId.map(specialsSeasons.contains) == true })
     }
 
+    /// The episode played last, when it's one you're partway through watching again (Jellyfin 12 keeps its
+    /// watched mark meanwhile, so it doesn't count as started otherwise).
+    static func rewatching(_ eps: [BaseItem]) -> BaseItem? {
+        let last = eps.filter { $0.userData?.lastPlayedDate != nil }
+            .max { $0.userData!.lastPlayedDate! < $1.userData!.lastPlayedDate! }
+        return last.flatMap { $0.isPlayed && $0.resumeTicks > 0 ? $0 : nil }
+    }
+
     /// The rule behind seriesStart (episodes in Jellyfin's order).
     static func startEpisode(_ eps: [BaseItem], nextUp: BaseItem?, played: (BaseItem) -> Bool,
                              isSpecial: (BaseItem) -> Bool) -> BaseItem? {
+        if let again = rewatching(eps) { return again }
         if let n = nextUp, !isSpecial(n) { return n }
         if let n = nextUp, n.resumeTicks > 0, !played(n) { return n }
         let regular = eps.filter { !isSpecial($0) }
@@ -1042,7 +1051,7 @@ final class AppModel {
         let eps = (try? await client.episodes(seriesId: seriesId, seasonId: item.kind == .season ? item.id : nil)) ?? []
         // A whole show starts with its seasons, not its specials (Jellyfin lists season 0 first).
         let main = eps.filter { !$0.isSpecialEpisode }
-        return main.first { !$0.isPlayed } ?? eps.first { !$0.isPlayed } ?? main.first ?? eps.first
+        return Self.rewatching(eps) ?? main.first { !$0.isPlayed } ?? eps.first { !$0.isPlayed } ?? main.first ?? eps.first
     }
 
     /// The next episodes (up to 50), fetched from this episode on instead of the whole series.

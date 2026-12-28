@@ -543,7 +543,7 @@ struct ItemDetailView: View {
             case .season:
                 selectedSeason = full.id
                 await loadEpisodes(force: true)
-                nextUp = episodes.first { !model.isPlayed($0) } ?? episodes.first
+                nextUp = AppModel.rewatching(episodes) ?? episodes.first { !model.isPlayed($0) } ?? episodes.first
             case .boxSet, .folder, .playlist:
                 var q = JellyfinClient.ItemQuery()
                 q.parentId = full.id

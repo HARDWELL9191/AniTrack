@@ -1,3 +1,4 @@
 1.1.8
 • Next episode: one pop-up instead of two. When an episode ends with its credits it counts 30 seconds, then the next episode plays.
 • Skip credits only shows when there's more of the episode after them.
+• Rewatching an episode or movie continues where you stopped, also when it's already marked as watched.
