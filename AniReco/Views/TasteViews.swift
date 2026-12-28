@@ -82,7 +82,7 @@ struct MoreLikeThisSheet: View {
                                            description: Text(error ?? "Fans haven't linked shows to this one yet."))
                 }
                 // A show you plan, watch or dismiss here leaves the list right away.
-                ForEach(items.filter { model.entry(for: $0.id) == nil && !model.settings.dismissedPicks.contains($0.id) }) { item in
+                ForEach(items.filter { model.entry(for: $0.id) == nil && !model.turnedDown.contains($0) }) { item in
                     MediaRowLink(media: item)
                 }
             }
@@ -115,7 +115,7 @@ struct MoreLikeThisSheet: View {
             items = await SeasonRoots.collapse(recs, client: model.client)
                 .filter { $0.id != media.id }
                 .filter { model.entry(for: $0.id) == nil && $0.isAdult != true && !$0.isMovie }
-                .filter { !model.franchises.contains($0) && !model.settings.dismissedPicks.contains($0.id) }
+                .filter { !model.franchises.contains($0) && !model.turnedDown.contains($0) }
                 .filter { !(model.settings.hideChinese && $0.countryOfOrigin == "CN") }
                 .sorted { (model.matcher.match(for: $0) ?? 0) > (model.matcher.match(for: $1) ?? 0) }
             isLoading = false

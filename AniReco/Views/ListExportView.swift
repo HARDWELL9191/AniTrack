@@ -121,7 +121,7 @@ struct ListExportSheet: View {
 
     private func count(_ choice: Choice) -> Int {
         if let status = choice.status { return model.entries.filter { $0.status == status }.count }
-        return model.settings.dismissedPicks.count
+        return model.notForMeCount
     }
 
     // MARK: Building
@@ -181,10 +181,9 @@ struct ListExportSheet: View {
         }
 
         // "Not for me": shows only (no score or progress); details may still be loading for a few.
-        let ids = model.settings.dismissedPicks
-        let known = ids.compactMap { model.notForMeMedia[$0] }
+        let known = model.notForMeTitles
             .sorted { $0.displayTitle(lang).localizedCompare($1.displayTitle(lang)) == .orderedAscending }
-        let unknown = ids.filter { model.notForMeMedia[$0] == nil }.sorted()
+        let unknown = model.turnedDown.unknown.sorted()
         let columns: [XLSXWriter.Column] = [
             .init(title: "Title", width: 42), .init(title: "Other title", width: 36),
             .init(title: "Episodes", width: 10), .init(title: "Format", width: 10),

@@ -29,9 +29,13 @@ final class AniListClient {
 
     var token: String?
 
+    /// A pretend AniList (tools/lists_test); never set in the app.
+    static var testServer: AnyClass?
+
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
+        if let pretend = AniListClient.testServer { config.protocolClasses = [pretend] }
         return URLSession(configuration: config)
     }()
 
@@ -338,6 +342,13 @@ enum Queries {
         id
         mediaId
       }
+    }
+    """
+
+    /// What an entry is there for, before it's taken off Not for me.
+    static let entryState = """
+    query ($id: Int) {
+      MediaList(id: $id) { id status hiddenFromStatusLists customLists(asArray: true) }
     }
     """
 

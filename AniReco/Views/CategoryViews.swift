@@ -167,7 +167,7 @@ struct CategoryBrowseView: View {
     var body: some View {
         // "Not for me" shows leave the page right away (they're also left out of new pages);
         // a search here still finds them.
-        let visible = search.isEmpty ? items.filter { !model.settings.dismissedPicks.contains($0.id) } : items
+        let visible = search.isEmpty ? items.filter { !model.turnedDown.contains($0) } : items
         List {
             ForEach(visible) { media in
                 MediaRowLink(media: media)

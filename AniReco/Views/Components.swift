@@ -363,8 +363,9 @@ struct HorizontalMediaSection: View {
         // A show marked "Not for me" (e.g. from its long-press menu) leaves the row right away.
         // "Hide Chinese animation" applies the moment it's switched on (saved shelves too).
         let hideCN = model.settings.hideChinese
+        let down = model.turnedDown
         let shown = items.filter {
-            !model.settings.dismissedPicks.contains($0.id) && !(hideCN && $0.countryOfOrigin == "CN")
+            !down.contains($0) && !(hideCN && $0.countryOfOrigin == "CN")
         }
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.title3.weight(.bold)).padding(.horizontal)

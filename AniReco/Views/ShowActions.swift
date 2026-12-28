@@ -83,7 +83,7 @@ struct ShowActionsMenu: ViewModifier {
             if let pushDetail {
                 Button("Details", systemImage: "info.circle") { pushDetail(media.id) }
             }
-            if entry == nil && !model.settings.dismissedPicks.contains(media.id) {
+            if entry == nil && !model.turnedDown.contains(media) {
                 Button("Not for me", systemImage: "hand.thumbsdown", role: .destructive) {
                     withAnimation(.snappy) { model.dismissPick(media.id, media: media) }
                 }

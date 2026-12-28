@@ -15,7 +15,7 @@ permissions:
 
 env:
   # What people see: raise it for every release (AltStore compares it).
-  ANIRECO_VERSION: "1.1.0"
+  ANIRECO_VERSION: "1.1.1"
 
 jobs:
   build:
@@ -52,6 +52,13 @@ jobs:
         run: |
           swiftc AniReco/Models/Models.swift AniReco/Models/AnimeSeriesData.swift AniReco/Services/AnimeSeries.swift AniReco/Services/DiskCache.swift tools/showgroups/main.swift -o showgroups
           ./showgroups || { sleep 30; ./showgroups; }
+
+      - name: Test the lists (the app's own code, a pretend AniList)
+        run: |
+          swiftc -swift-version 5 AniReco/App/AppModel.swift AniReco/App/AppSettings.swift AniReco/App/AgeRatings.swift AniReco/Models/*.swift \
+            AniReco/Services/{AniListClient,AnimeSeries,Auth,DiskCache,Kitsu,MatchEngine,PickExplainer,Recommender,SemanticEngine}.swift \
+            tools/lists_test/main.swift -o lists_test
+          ./lists_test
 
       - name: Use custom icon if provided
         run: |

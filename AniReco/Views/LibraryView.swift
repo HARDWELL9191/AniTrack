@@ -68,7 +68,7 @@ struct LibraryView: View {
     /// Shows you marked "Not for me", filtered like the other lists.
     private var notForMeItems: [Media] {
         let lang = model.settings.titleLanguage
-        var list = model.settings.dismissedPicks.compactMap { model.notForMeMedia[$0] }
+        var list = model.notForMeTitles
         let text = filter.trimmingCharacters(in: .whitespaces)
         if !text.isEmpty {
             list = list.filter { m in
@@ -205,7 +205,7 @@ struct LibraryView: View {
                     userPickedStatus = true
                     showingNotForMe = true
                 } label: {
-                    Label("Not for me (\(model.settings.dismissedPicks.count))",
+                    Label("Not for me (\(model.notForMeCount))",
                           systemImage: showingNotForMe ? "checkmark" : "hand.thumbsdown")
                 }
             } label: {
@@ -214,7 +214,7 @@ struct LibraryView: View {
                     // themselves don't add height, so no list's icon makes the button taller.
                     if showingNotForMe {
                         Image(systemName: "hand.thumbsdown").frame(height: 0)
-                        Text("Not for me (\(model.settings.dismissedPicks.count))")
+                        Text("Not for me (\(model.notForMeCount))")
                     } else {
                         Image(systemName: status.symbol).frame(height: 0)
                         Text("\(status.label) (\(model.showCount(of: status)))")

@@ -165,7 +165,7 @@ struct MediaDetailView: View {
                     .filter { $0.id != media.id }
                     .filter { $0.isAdult != true && !$0.isMovie && !(model.settings.hideChinese && $0.countryOfOrigin == "CN") && !$0.isLaterSeason }
                     .filter { model.entry(for: $0.id) == nil && !model.franchises.contains($0) }   // planned/watched stay out
-                    .filter { !model.settings.dismissedPicks.contains($0.id) }
+                    .filter { !model.turnedDown.contains($0) }
                     .sorted { (model.matcher.match(for: $0) ?? 0) > (model.matcher.match(for: $1) ?? 0) }
                 if !recs.isEmpty {
                     HorizontalMediaSection(title: "More like this · best match first", items: recs)

@@ -193,7 +193,7 @@ extension HomeView {
                  suggestions: Bool = true) -> some View {
         let shown = suggestions
             ? items.filter {
-                model.entry(for: $0.id) == nil && !model.settings.dismissedPicks.contains($0.id)
+                model.entry(for: $0.id) == nil && !model.turnedDown.contains($0)
                     && !(model.settings.hideChinese && $0.countryOfOrigin == "CN")   // applies at once
             }
             : items

@@ -58,7 +58,7 @@ struct SettingsView: View {
                         Task { await model.generateRecommendations(force: true) }
                     }
                     .disabled(model.isLoadingFeed(nil))
-                    Button("Reset \"Not for me\" (\(settings.dismissedPicks.count))") {
+                    Button("Reset \"Not for me\" (\(model.notForMeCount))") {
                         model.resetDismissedPicks()
                     }
                     .disabled(settings.dismissedPicks.isEmpty || model.isResettingNotForMe)

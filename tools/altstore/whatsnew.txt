@@ -1,2 +1,4 @@
-• Animations run at your iPhone's full refresh rate (up to 120 Hz).
-• Not for me: sorting works there too.
+• Anime you watched and didn't like is now on both Completed and Not for me, like in JellyReco.
+• Undoing or resetting Not for me keeps what you watched, with your score.
+• Not for me counts for the whole show, every season, and lists it once.
+• Shows on Not for me no longer count towards your taste.
