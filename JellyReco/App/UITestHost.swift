@@ -345,6 +345,9 @@ private struct TracksHost: View {
         for _ in 0..<200 where !(c.player.state == .playing && c.durationSeconds > 0) { try? await Task.sleep(for: .milliseconds(100)) }
         try? await Task.sleep(for: .seconds(1))
         c.setCreditsForTesting(from: from, to: to)
+        // These clips are 30 s long, so the pop-up for episodes without known credits (30 s before the end) is
+        // already up: it goes away now that the credits are known. Only then the counting starts.
+        for _ in 0..<50 where c.upNextCountdown != nil { try? await Task.sleep(for: .milliseconds(100)) }
         c.seek(to: from + 0.5)
         var cards = 0, up = false, skip = false, last = 0.0, offered = ""
         for _ in 0..<400 where c.item.id == episode.id {

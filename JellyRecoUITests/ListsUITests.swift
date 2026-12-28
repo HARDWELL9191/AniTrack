@@ -4,16 +4,23 @@ import XCTest
 final class ListsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
+    /// AniList allows a number of requests per minute, and GitHub's Macs share it with others: when it doesn't
+    /// answer, the test waits a minute and asks again. Any other failure stays one.
     private func launch(_ mode: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["JELLYRECO_UITEST"] = mode
-        app.launch()
-        let state = app.staticTexts["lists-state"]
-        XCTAssertTrue(state.waitForExistence(timeout: 30))
         let done = NSPredicate(format: "label == 'LISTS ready' OR label BEGINSWITH 'LISTS FAIL'")
-        expectation(for: done, evaluatedWith: state)
-        waitForExpectations(timeout: 90)
-        print("RESULT lists \(mode): \(state.label)")
+        for attempt in 1...4 {
+            app.launch()
+            let state = app.staticTexts["lists-state"]
+            XCTAssertTrue(state.waitForExistence(timeout: 30))
+            expectation(for: done, evaluatedWith: state)
+            waitForExpectations(timeout: 90)
+            print("RESULT lists \(mode): \(state.label)")
+            guard state.label.contains("AniList didn't answer"), attempt < 4 else { break }
+            app.terminate()
+            sleep(65)
+        }
         sleep(3)
         return app
     }
