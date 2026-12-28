@@ -77,6 +77,8 @@ function Get-WebView([string]$type) {
   if (-not $app) { return }
   $all = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'")
   $browser = $all | Where-Object { $_.ParentProcessId -eq $app.Id } | Select-Object -First 1
+  # Restarted fast, the app gets the web view process the one before it started (same data folder, still open).
+  if (-not $browser) { $browser = $all | Where-Object { $_.CommandLine -match 'com\.jelly\.jellyreco' -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1 }
   if (-not $browser) { return }
   if ($type -eq 'browser') { return $browser }
   $all | Where-Object { $_.ParentProcessId -eq $browser.ProcessId -and $_.CommandLine -match "--type=$type" }
@@ -85,7 +87,10 @@ function Stop-WebView([string]$type) {
   # (Right after a restart the old app may still be closing: look again for a moment.)
   $targets = @(); $end = (Get-Date).AddSeconds(20)
   while ((Get-Date) -lt $end) { $targets = @(Get-WebView $type); if ($targets.Count) { break }; Wait-Seconds 0.3 }
-  if ($targets.Count -eq 0) { Fail "No WebView2 $type process found" }
+  if ($targets.Count -eq 0) {
+    Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' or Name='jellyreco.exe'" | ForEach-Object { Write-Host "$($_.Name) $($_.ProcessId), started by $($_.ParentProcessId): $("$($_.CommandLine)".Substring(0, [Math]::Min(300, "$($_.CommandLine)".Length)))" }
+    Fail "No WebView2 $type process found"
+  }
   $targets | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 
