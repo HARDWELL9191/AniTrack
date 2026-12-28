@@ -11,6 +11,7 @@ struct MediaStream {
     var title: String?
     var isDefault: Bool?
     var isForced: Bool?
+    var isHearingImpaired: Bool? = nil
     var isExternal: Bool?
     var isTextSubtitleStream: Bool? = nil
     var supportsExternalStream: Bool? = nil
@@ -41,7 +42,7 @@ let cases = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLW
 for c in cases {
     let streams = (c["streams"] as! [Json]).map {
         MediaStream(type: $0["Type"] as? String, index: $0["Index"] as! Int, language: $0["Language"] as? String, title: $0["Title"] as? String,
-                    isDefault: $0["IsDefault"] as? Bool, isForced: $0["IsForced"] as? Bool, isExternal: $0["IsExternal"] as? Bool)
+                    isDefault: $0["IsDefault"] as? Bool, isForced: $0["IsForced"] as? Bool, isHearingImpaired: $0["IsHearingImpaired"] as? Bool, isExternal: $0["IsExternal"] as? Bool)
     }
     let config = (c["config"] as? Json).map {
         UserConfiguration(audioLanguagePreference: $0["AudioLanguagePreference"] as? String, playDefaultAudioTrack: $0["PlayDefaultAudioTrack"] as? Bool,
