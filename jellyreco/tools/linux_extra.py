@@ -68,17 +68,6 @@ static const char *jr_trust_store_file(void)
     f.write_text(s)
 
 
-def newer_meson(wheel):
-    """For a part that needs a newer Meson than the machine's: "version sha256" of its package on PyPI."""
-    version, sha = wheel.split()
-    folder = work / f"meson-{version}"
-    if not folder.exists():
-        run(sys.executable, "-m", "venv", str(folder), cwd=work)
-        (folder / "wanted.txt").write_text(f"meson=={version} --hash=sha256:{sha}\n")
-        run(str(folder / "bin/pip"), "install", "-q", "--disable-pip-version-check", "--require-hashes", "--only-binary", ":all:", "-r", str(folder / "wanted.txt"), cwd=work)
-    return str(folder / "bin/meson")
-
-
 def build(p):
     src, options, jobs = source(p), p.get("options", []), f"-j{os.cpu_count()}"
     if "patch" in p: globals()[p["patch"]](src)
@@ -93,10 +82,9 @@ def build(p):
         env["PATH"] = f"{work}/bin:{env['PATH']}"
     before = {f.name for f in (base / "lib").glob("*.so*")}
     if p["build"] == "meson":
-        meson = newer_meson(p["meson"]) if "meson" in p else "meson"
-        run(meson, "setup", "build", f"--prefix={base}", "--libdir=lib", "--buildtype=release", "-Ddefault_library=shared", "--wrap-mode=nofallback", *options, cwd=src)
-        run(meson, "compile", "-C", "build", cwd=src)
-        run(meson, "install", "-C", "build", "--quiet", cwd=src)
+        run("meson", "setup", "build", f"--prefix={base}", "--libdir=lib", "--buildtype=release", "-Ddefault_library=shared", "--wrap-mode=nofallback", *options, cwd=src)
+        run("meson", "compile", "-C", "build", cwd=src)
+        run("meson", "install", "-C", "build", "--quiet", cwd=src)
     elif p["build"] == "cmake":
         run("cmake", "-S", p.get("folder", "."), "-B", "build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={base}", "-DCMAKE_INSTALL_LIBDIR=lib", "-DBUILD_SHARED_LIBS=ON", *options, cwd=src)
         run("cmake", "--build", "build", cwd=src)
