@@ -109,6 +109,19 @@ final class ListsUITests: XCTestCase {
         shot(app, "finished-5-settings")
     }
 
+    /// All seasons are one show on Not for me; undo from any season takes the whole show off.
+    func testNotForMeIsTheWholeShow() {
+        let app = XCUIApplication()
+        app.launchEnvironment["JELLYRECO_UITEST"] = "one-show"
+        app.launch()
+        let state = app.staticTexts["one-show-state"]
+        XCTAssertTrue(state.waitForExistence(timeout: 30))
+        expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)
+        waitForExpectations(timeout: 20)
+        print("RESULT one show: \(state.label)")
+        XCTAssertEqual(state.label, "READY marked=1 kept=true undone= old=1,5 oldUndone=5")
+    }
+
     /// Not for me: by type, with that type's categories; Already seen isn't in it.
     func testNotForMe() {
         let app = launch("lists-turned-down")

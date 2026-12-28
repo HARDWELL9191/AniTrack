@@ -351,7 +351,6 @@ struct HomeSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var sections: [HomeSection] = HomeSection.defaults
     @State private var loaded = false
-    @State private var saving = false
     @State private var allViews: [BaseItem] = []
 
     private let choices: [HomeSection] = [.libraryTiles, .libraryButtons, .resume, .nextUp, .latestMedia, .liveTV,
@@ -416,7 +415,7 @@ struct HomeSettingsView: View {
         }
         .navigationTitle("Home")
         .toolbar { EditButton() }
-        .overlay(alignment: .top) { if saving { ProgressView().padding() } }
+        .overlay(alignment: .top) { if !model.pendingConfig.isEmpty { ProgressView().padding() } }
         .task {
             guard !loaded, let client = model.client else { return }
             sections = HomeSection.sections(from: await client.loadWebUserSettings())
@@ -430,33 +429,21 @@ struct HomeSettingsView: View {
     private func norm(_ id: String) -> String { id.lowercased().replacingOccurrences(of: "-", with: "") }
 
     private func excludeBinding(_ key: String, list: [String]?, id: String) -> Binding<Bool> {
-        Binding(get: { !(list ?? []).contains { norm($0) == norm(id) } }, set: { show in
-            var new = (list ?? []).filter { norm($0) != norm(id) }
+        func now() -> [String] { model.pendingConfig[key] as? [String] ?? list ?? [] }
+        return Binding(get: { !now().contains { norm($0) == norm(id) } }, set: { show in
+            var new = now().filter { norm($0) != norm(id) }
             if !show { new.append(id) }
             saveConfig(key, new)
         })
     }
 
     private func configBool(_ path: KeyPath<UserConfiguration, Bool?>, key: String) -> Binding<Bool> {
-        Binding(get: { config?[keyPath: path] ?? false }, set: { saveConfig(key, $0) })
+        Binding(get: { model.pendingConfig[key] as? Bool ?? config?[keyPath: path] ?? false }, set: { saveConfig(key, $0) })
     }
 
-    private func saveConfig(_ key: String, _ value: Any) {
-        Task {
-            saving = true
-            defer { saving = false }
-            do {
-                try await model.client?.updateUserConfiguration([key: value])
-                await model.refreshSession()
-            } catch { model.report(error) }
-        }
-    }
+    private func saveConfig(_ key: String, _ value: Any) { model.saveAccountSetting(key, value) }
 
-    private func saveWeb(_ changes: [String: String]) {
-        Task {
-            do { try await model.client?.saveWebUserSettings(changes) } catch { model.report(error) }
-        }
-    }
+    private func saveWeb(_ changes: [String: String]) { model.saveHomeSections(changes) }
 }
 
 // MARK: - Playback (your Jellyfin account's playback settings, plus this app's)
@@ -465,7 +452,6 @@ struct PlaybackSettingsView: View {
     @Environment(AppModel.self) private var model
     struct Lang: Hashable { let code: String; let name: String }
     @State private var languages: [Lang] = []
-    @State private var saving = false
     private let subtitleModes = [("Default", "Default"), ("Smart", "Smart"), ("OnlyForced", "Only forced"),
                                  ("Always", "Always"), ("None", "None")]
     private var config: UserConfiguration? { model.user?.configuration }
@@ -483,13 +469,13 @@ struct PlaybackSettingsView: View {
                     Text("Any").tag("")
                     ForEach(languages, id: \.self) { Text($0.name).tag($0.code) }
                 }
-                MenuPickerRow(title: "Subtitles", selection: Binding(get: { config?.subtitleMode ?? "Default" }, set: { saveConfig("SubtitleMode", $0) })) {
+                MenuPickerRow(title: "Subtitles", selection: Binding(get: { model.pendingConfig["SubtitleMode"] as? String ?? config?.subtitleMode ?? "Default" }, set: { saveConfig("SubtitleMode", $0) })) {
                     ForEach(subtitleModes, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 Toggle("Remember my audio choices per show", isOn: configBool(\.rememberAudioSelections, key: "RememberAudioSelections", fallback: true))
                 Toggle("Remember my subtitle choices per show", isOn: configBool(\.rememberSubtitleSelections, key: "RememberSubtitleSelections", fallback: true))
                 Toggle("Play the next episode automatically", isOn: Binding(
-                    get: { config?.enableNextEpisodeAutoPlay ?? s.autoPlayNext },
+                    get: { model.pendingConfig["EnableNextEpisodeAutoPlay"] as? Bool ?? config?.enableNextEpisodeAutoPlay ?? s.autoPlayNext },
                     set: { v in s.autoPlayNext = v; saveConfig("EnableNextEpisodeAutoPlay", v) }))
             } header: { Text("Languages (your Jellyfin account)") } footer: {
                 Text("Smart: subtitles on when the audio isn't in your language. These are your account's settings on the server, the same as in Jellyfin web.")
@@ -534,29 +520,20 @@ struct PlaybackSettingsView: View {
             }
         }
         .navigationTitle("Playback")
-        .overlay(alignment: .top) { if saving { ProgressView().padding() } }
+        .overlay(alignment: .top) { if !model.pendingConfig.isEmpty { ProgressView().padding() } }
         .task { await loadLanguages() }
     }
 
     private func configString(_ path: KeyPath<UserConfiguration, String?>, key: String) -> Binding<String> {
         // "" = any, as jellyfin-web saves it.
-        Binding(get: { config?[keyPath: path] ?? "" }, set: { saveConfig(key, $0) })
+        Binding(get: { model.pendingConfig[key] as? String ?? config?[keyPath: path] ?? "" }, set: { saveConfig(key, $0) })
     }
 
     private func configBool(_ path: KeyPath<UserConfiguration, Bool?>, key: String, fallback: Bool) -> Binding<Bool> {
-        Binding(get: { config?[keyPath: path] ?? fallback }, set: { saveConfig(key, $0) })
+        Binding(get: { model.pendingConfig[key] as? Bool ?? config?[keyPath: path] ?? fallback }, set: { saveConfig(key, $0) })
     }
 
-    private func saveConfig(_ key: String, _ value: Any) {
-        Task {
-            saving = true
-            defer { saving = false }
-            do {
-                try await model.client?.updateUserConfiguration([key: value])
-                await model.refreshSession()
-            } catch { model.report(error) }
-        }
-    }
+    private func saveConfig(_ key: String, _ value: Any) { model.saveAccountSetting(key, value) }
 
     /// The server's language list (three-letter codes, as Jellyfin stores them), like jellyfin-web.
     private func loadLanguages() async {

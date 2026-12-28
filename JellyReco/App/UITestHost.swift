@@ -73,6 +73,14 @@ struct UITestHost: View {
                         .encoding: (try? JSONSerialization.jsonObject(with: Data(Self.encodingJSON.utf8)) as? [String: Any]) ?? [:],
                     ])
                 }
+            } else if ready, mode == "account-switch" {
+                MainTabView().overlay(alignment: .top) {
+                    Button("Other account") { model.leaveAccountForTesting() }.font(.caption)
+                }
+            } else if mode == "quick-settings" {
+                QuickSettingsHost()
+            } else if mode == "one-show" {
+                OneShowHost()
             } else if ready, mode == "dashboard" {
                 NavigationStack { AdminDashboardView() }
             } else if ready, mode == "plugins" {
@@ -712,3 +720,69 @@ private struct IdentifyTestHost: View {
 }
 #endif
 #endif
+
+#if DEBUG
+/// Two switches flipped quickly on the real Home settings page, with a server that takes its time.
+private struct QuickSettingsHost: View {
+    @Environment(AppModel.self) private var model
+    @State private var state = "starting"
+
+    var body: some View {
+        NavigationStack { if model.client != nil { HomeSettingsView() } }
+            .overlay(alignment: .bottom) { Text(state).font(.system(size: 7)).accessibilityIdentifier("settings-state") }
+            .task {
+                guard let base = URL(string: "http://127.0.0.1:8765/slow") else { return }
+                model.injectClientForTesting(JellyfinClient(baseURL: base, token: "t", userId: "u1"), user: UserDto(id: "u1", name: "Tester"))
+                while !Task.isCancelled {
+                    if let (data, _) = try? await URLSession.shared.data(from: base.appendingPathComponent("state")),
+                       let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let config = all["config"] as? [String: Any] {
+                        let hidden = (config["MyMediaExcludes"] as? [String] ?? []).sorted().joined(separator: ",")
+                        state = "saves=\(all["saves"] ?? 0) together=\(all["together"] ?? 0) hidden=[\(hidden)] "
+                            + (model.pendingConfig.isEmpty ? "idle" : "saving")
+                    }
+                    try? await Task.sleep(for: .milliseconds(700))
+                }
+            }
+    }
+}
+
+/// A show is one thing on Not for me, whichever season it was marked on (made-up shows, no account).
+private struct OneShowHost: View {
+    @Environment(AppModel.self) private var model
+    @State private var state = "starting"
+
+    private func media(_ id: Int, _ title: String, prequel: Int? = nil, format: String = "TV") -> String {
+        let link = prequel.map { "{\"relationType\":\"PREQUEL\",\"node\":{\"id\":\($0),\"type\":\"ANIME\",\"format\":\"TV\",\"title\":{}}}" } ?? ""
+        return "{\"id\":\(id),\"title\":{\"romaji\":\"\(title)\",\"english\":\"\(title)\"},\"format\":\"\(format)\",\"status\":\"FINISHED\",\"episodes\":12,\"seasonYear\":\(2010 + id % 10),\"relations\":{\"edges\":[\(link)]}}"
+    }
+
+    var body: some View {
+        Text(state).font(.footnote).padding().accessibilityIdentifier("one-show-state")
+            .task {
+                let json = "[" + [media(99_000_001, "Quiet Harbor"), media(99_000_002, "Quiet Harbor Season 2", prequel: 99_000_001),
+                                  media(99_000_003, "Quiet Harbor Season 3", prequel: 99_000_002), media(99_000_005, "Night Ferry", format: "MOVIE")].joined(separator: ",") + "]"
+                let all: [Media]
+                do { all = try JSONDecoder().decode([Media].self, from: Data(json.utf8)) } catch { state = "FAIL \(error)"; return }
+                func entry(_ m: Media, _ s: ListStatus) -> ListEntry {
+                    ListEntry(id: -m.id, mediaId: m.id, status: s, score: s == .COMPLETED ? 90 : nil, progress: nil, updatedAt: 1, media: m, createdAt: 1)
+                }
+                let a = model.anilist
+                func shown() -> String { a.notForMeTitles.map { String($0.id % 10) }.sorted().joined(separator: ",") }
+                var out: [String] = []
+                // Watched the first season, marked on the second.
+                a.injectForTesting(entries: [entry(all[0], .COMPLETED), entry(all[1], .PLANNING)])
+                a.turnDown(all[1])
+                out.append("marked=\(shown()) kept=\(a.entry(for: all[0].id)?.status == .COMPLETED)")
+                await a.undoNotForMe(all[1].id)
+                out.append("undone=\(shown())")
+                // Every season marked by itself (as older versions did), and a movie.
+                a.injectNotForMeForTesting(Array(all[1...]))
+                out.append("old=\(shown())")
+                await a.undoNotForMe(all[0].id)
+                out.append("oldUndone=\(shown())")
+                state = "READY " + out.joined(separator: " ")
+            }
+    }
+}
+#endif
+

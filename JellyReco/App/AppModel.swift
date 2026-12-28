@@ -274,7 +274,59 @@ final class AppModel {
     /// Everything that belongs to the signed-in account, cleared on every account change (sign in,
     /// switch, sign out), so a new account never shows (or saves into its storage) the previous
     /// account's My List, Not for me, hidden picks or a half-finished save.
+    // MARK: Account settings (Jellyfin saves them all together)
+
+    /// Changed here, not back from the server yet: the switches show these.
+    private(set) var pendingConfig: [String: Any] = [:]
+    @ObservationIgnored private var configQueue: [String: Any] = [:]
+    @ObservationIgnored private var configSave: Task<Void, Never>?
+    @ObservationIgnored private var homeSave: Task<Void, Never>?
+
+    /// Saves one of the account's Jellyfin settings. One save at a time, the last choice wins (as Swiftfin does it):
+    /// two at once, and the slower one put the other's old value back.
+    func saveAccountSetting(_ key: String, _ value: Any) {
+        pendingConfig[key] = value
+        configQueue[key] = value
+        guard configSave == nil else { return }
+        let account = accountGeneration
+        configSave = Task {
+            repeat {
+                while !configQueue.isEmpty {
+                    let changes = configQueue
+                    configQueue = [:]
+                    do { try await client?.updateUserConfiguration(changes) } catch { if account == accountGeneration { report(error) } }
+                    guard account == accountGeneration else { return }
+                }
+                await refreshTask?.value   // one that began before the save has the old settings
+                guard account == accountGeneration else { return }
+                await refreshSession()
+                guard account == accountGeneration else { return }
+            } while !configQueue.isEmpty
+            pendingConfig = [:]
+            configSave = nil
+        }
+    }
+
+    /// Jellyfin web's home sections, one save after the other too.
+    func saveHomeSections(_ changes: [String: String]) {
+        let before = homeSave, client = self.client, account = accountGeneration
+        homeSave = Task {
+            await before?.value
+            do { try await client?.saveWebUserSettings(changes) } catch { if account == accountGeneration { report(error) } }
+        }
+    }
+
+    /// Goes up with every change of account: its open pages belong to it, and close.
+    private(set) var accountGeneration = 0
+
     private func resetAccountState() {
+        accountGeneration += 1
+        // What was still waiting goes to the account it was meant for.
+        if !configQueue.isEmpty {
+            let rest = configQueue, running = configSave, old = client
+            Task { await running?.value; try? await old?.updateUserConfiguration(rest) }
+        }
+        configQueue = [:]; pendingConfig = [:]; configSave = nil
         refreshTask?.cancel(); refreshTask = nil
         flushTask?.cancel(); flushTask = nil
         settingsSyncTask?.cancel(); settingsSyncTask = nil
@@ -610,6 +662,8 @@ final class AppModel {
 
     #if DEBUG
     /// UI tests only: a made-up My List (never saved).
+    func leaveAccountForTesting() { resetAccountState() }
+    func injectClientForTesting(_ c: JellyfinClient, user: UserDto) { client = c; self.user = user }
     func injectMyListForTesting(_ list: [MyListEntry]) { myList = list }
     func injectTurnedDownForTesting(notForMe: [ExternalTitle], seen: [ExternalTitle]) { externalNotForMe = notForMe; externalSeen = seen }
     #endif

@@ -25,6 +25,7 @@ final class AniListService {
             franchises = ListFranchises(entries.map(\.media))
             grouping = nil
             ratedShows = nil
+            turnedDownShows = nil
             matcher.update(entries: entries)
         }
     }
@@ -63,9 +64,9 @@ final class AniListService {
     @ObservationIgnored private var ratedShows: Set<Int>?
 
     /// Shows marked "Not for me" (AniList ids).
-    private(set) var dismissed: Set<Int> = []
+    private(set) var dismissed: Set<Int> = [] { didSet { turnedDownShows = nil } }
     /// Their details, for the Not for me screen.
-    private(set) var notForMeMedia: [Int: Media] = [:]
+    private(set) var notForMeMedia: [Int: Media] = [:] { didSet { turnedDownShows = nil } }
 
     @ObservationIgnored private var accountKey: String?
     @ObservationIgnored private var forceRebuild: Set<String> = []
@@ -243,6 +244,7 @@ final class AniListService {
         guard await AnimeSeries.refresh() else { return }
         grouping = nil
         ratedShows = nil
+        turnedDownShows = nil
         seriesVersion += 1
     }
 
@@ -366,6 +368,47 @@ final class AniListService {
         return ratedShows?.contains(media.id) ?? false
     }
 
+    private struct TurnedDown {
+        /// The shows with a season on Not for me, each earliest season first.
+        var shows: [[Media]] = []
+        var ids: Set<Int> = []
+        var franchises = ListFranchises()
+    }
+    @ObservationIgnored private var turnedDownShows: TurnedDown?
+    /// The shows on Not for me: marking one season marks the whole show, whatever list its other seasons are on.
+    private var turnedDown: TurnedDown {
+        _ = seriesVersion
+        let (out, list) = (dismissed, entries)
+        _ = notForMeMedia.count
+        if let turnedDownShows { return turnedDownShows }
+        var result = TurnedDown(ids: out)
+        if !out.isEmpty {
+            let hidden = out.filter { entry(for: $0) == nil }.compactMap { notForMeMedia[$0] }
+            result.shows = ShowGroups.group(list.map(\.media) + hidden).filter { show in show.contains { out.contains($0.id) } }
+            // Movies and specials aren't seasons of anything: each is its own.
+            let grouped = Set(result.shows.joined().map(\.id))
+            for id in out where !grouped.contains(id) {
+                if let m = notForMeMedia[id] ?? entry(for: id)?.media { result.shows.append([m]) }
+            }
+            result.ids.formUnion(result.shows.joined().map(\.id))
+            result.franchises = ListFranchises(Array(result.shows.joined()))
+        }
+        turnedDownShows = result
+        return result
+    }
+
+    /// The show's seasons that are on Not for me themselves (AniList has one entry per season).
+    private func dismissedSeasons(_ id: Int, media: Media? = nil) -> [Int] {
+        let down = turnedDown
+        var show = down.shows.first { $0.contains { $0.id == id } }
+        // A season that's on none of your lists: does it belong to one of them?
+        if show == nil, !down.ids.contains(id), let media = media ?? entry(for: id)?.media ?? titleCache[id]?.media {
+            show = ShowGroups.group(Array(down.shows.joined()) + [media]).first { $0.contains { $0.id == id } }
+        }
+        guard let show else { return dismissed.contains(id) ? [id] : [] }
+        return show.map(\.id).filter { dismissed.contains($0) }
+    }
+
     func showCount(of status: ListStatus) -> Int { shows(in: [status]).count }
 
     private func makeGrouping() -> Grouping {
@@ -447,7 +490,7 @@ final class AniListService {
         let s = model?.settings
         return Recommender.Options(hideChinese: s?.anilistHideChinese ?? true,
                                    includeUnreleased: s?.anilistIncludeUnreleased ?? false,
-                                   dismissed: dismissed,
+                                   dismissed: turnedDown.ids,
                                    titleLanguage: language,
                                    useOnDeviceAI: s?.useOnDeviceAI ?? true,
                                    category: category,
@@ -472,7 +515,7 @@ final class AniListService {
     /// right for the library (Anime: shows, Anime Movies: movies) and allowed by your settings.
     private func stillWanted(_ media: Media, _ library: AniListLibrary, owned: AniListOwnedIndex) -> Bool {
         if entry(for: media.id) != nil || franchises.contains(media) { return false }
-        if dismissed.contains(media.id) { return false }
+        if turnedDown.ids.contains(media.id) || turnedDown.franchises.contains(media) { return false }
         if (model?.settings.anilistHideChinese ?? true) && media.countryOfOrigin == "CN" { return false }
         if library == .movies ? !media.isMovie : (media.isMovie || media.isLaterSeason) { return false }
         if !(model?.settings.anilistIncludeUnreleased ?? false) && media.status == "NOT_YET_RELEASED" { return false }
@@ -481,7 +524,10 @@ final class AniListService {
     }
 
     /// Your list as picks learn from it: something you watched and marked Not for me isn't a show you liked.
-    private var tasteEntries: [ListEntry] { entries.filter { !dismissed.contains($0.mediaId) } }
+    private var tasteEntries: [ListEntry] {
+        let ids = turnedDown.ids
+        return ids.isEmpty ? entries : entries.filter { !ids.contains($0.mediaId) }
+    }
 
     private func feedCacheName(_ key: String) -> String { cacheName("feed-\(Self.safe(key))") }
 
@@ -621,8 +667,11 @@ final class AniListService {
     }
 
     private func removeKnownFromFeeds() {
+        let down = turnedDown
         for (key, value) in feeds {
-            let known = value.picks.filter { entry(for: $0.id) != nil || franchises.contains($0.media) || dismissed.contains($0.id) }.map(\.id)
+            let known = value.picks.filter {
+                entry(for: $0.id) != nil || franchises.contains($0.media) || down.ids.contains($0.id) || down.franchises.contains($0.media)
+            }.map(\.id)
             guard !known.isEmpty else { continue }
             for id in known { feeds[key]?.remove(id) }
             if let updated = feeds[key] { DiskCache.saveInBackground(updated, name: feedCacheName(key)) }
@@ -719,8 +768,10 @@ final class AniListService {
     /// "Add to My List": the show (every season) goes on your AniList Planning list.
     @discardableResult
     func planToWatch(_ media: Media) async -> Bool {
+        let watched = dismissedSeasons(media.id, media: media).filter { $0 != media.id && entry(for: $0) != nil }
         do {
             try await save(media: media, status: .PLANNING, progress: nil, scoreRaw: nil)
+            for id in watched { await undoSeason(id) }   // planned again: the show leaves Not for me
             removeFromFeeds(media.id)
             updateOtherSeasons(of: media, .planned)
             return true
@@ -931,11 +982,13 @@ final class AniListService {
     /// one thing here (as AniReco's "Remove").
     func removeFromList(_ mediaId: Int) async {
         guard let entry = entry(for: mediaId) else { return }
+        let onlyNotForMe = dismissedSeasons(mediaId).filter { self.entry(for: $0) == nil }
         entries.removeAll { $0.id == entry.id }
         do {
             _ = try await client.run(Queries.deleteEntry, variables: ["id": entry.id], as: DeleteEntryData.self)
             gone([mediaId])
             updateOtherSeasons(of: entry.media, .removed(whole: true))
+            for id in onlyNotForMe { await undoSeason(id) }
         } catch {
             if !entries.contains(where: { $0.id == entry.id }) { entries.append(entry) }
             model?.errorMessage = "Couldn't update your AniList: \(error.localizedDescription)"
@@ -1060,13 +1113,16 @@ final class AniListService {
 
     private var notForMeKey: String { "anilist-notForMe-\(viewer?.id ?? 0)" }
 
-    /// "Not for me" on any anime. Planned: it moves from Planning to Not for me. Watched: it's on both lists.
+    /// "Not for me" on any anime, for the whole show: every planned season leaves Planning; what you watched
+    /// stays on its list as well, with its score. On AniList the show's first season (as the lists show it) carries it.
     func turnDown(_ media: Media) {
-        if let entry = entry(for: media.id), entry.status == .PLANNING {
-            entries.removeAll { $0.id == entry.id }
-            updateOtherSeasons(of: media, .removed(whole: false))
-        }
-        dismiss(media)
+        let show = ShowGroups.group(entries.map(\.media).filter { $0.id != media.id } + [media]).first { $0.contains { $0.id == media.id } } ?? [media]
+        let first = show.first ?? media
+        let planned = show.contains { isPlanned($0.id) }
+        if let entry = entry(for: first.id), entry.status == .PLANNING { entries.removeAll { $0.id == entry.id } }
+        if planned { updateOtherSeasons(of: first, .removed(whole: false)) }
+        removeFromFeeds(media.id)
+        dismiss(first)
     }
 
     /// Off every feed now, onto AniList's private list in the background.
@@ -1084,8 +1140,13 @@ final class AniListService {
         removeFromFeeds(media.id)
     }
 
-    /// Brings one show back: it can be picked again (and leaves AniList's "Not for me" list).
+    /// Brings one show back, every season: it can be picked again (and leaves AniList's "Not for me" list).
     func undoNotForMe(_ mediaId: Int) async {
+        ensureNotForMeLoaded()
+        for id in dismissedSeasons(mediaId) { await undoSeason(id) }
+    }
+
+    private func undoSeason(_ mediaId: Int) async {
         ensureNotForMeLoaded()
         dismissed.remove(mediaId)
         pendingNotForMe.remove(mediaId)
@@ -1121,9 +1182,9 @@ final class AniListService {
         saveNotForMeState()
     }
 
-    /// The "Not for me" shows, newest knowledge first (for the Not for me screen).
+    /// The "Not for me" shows, one title each (its first season), for the Not for me screen.
     var notForMeTitles: [Media] {
-        dismissed.compactMap { notForMeMedia[$0] }.sorted { $0.id > $1.id }
+        turnedDown.shows.compactMap(\.first).sorted { $0.id > $1.id }
     }
 
     private func ensureNotForMeLoaded() {
@@ -1199,7 +1260,7 @@ final class AniListService {
                     if let back = entry(for: mediaId), back.status == .PLANNING {
                         try await save(media: back.media, status: back.status, progress: back.progress, scoreRaw: nil)
                     } else {
-                        await undoNotForMe(mediaId)
+                        await undoSeason(mediaId)
                     }
                 } catch {
                     break   // offline or rate limited: the rest goes up on the next refresh
@@ -1245,9 +1306,10 @@ final class AniListService {
         let recs = (d.recommendations?.nodes ?? []).compactMap(\.mediaRecommendation)
         let collapsed = await SeasonRoots.collapse(recs, client: client)
         let owned = ownedIndex()
+        let down = turnedDown
         let hideChinese = model?.settings.anilistHideChinese ?? true
         return collapsed.filter { m in
-            m.id != mediaId && entry(for: m.id) == nil && !franchises.contains(m) && !dismissed.contains(m.id)
+            m.id != mediaId && entry(for: m.id) == nil && !franchises.contains(m) && !down.ids.contains(m.id) && !down.franchises.contains(m)
                 && m.isAdult != true && !(hideChinese && m.countryOfOrigin == "CN") && !owned.contains(m)
         }
     }

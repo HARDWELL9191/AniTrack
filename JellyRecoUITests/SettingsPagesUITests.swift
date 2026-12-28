@@ -36,6 +36,40 @@ final class SettingsPagesUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
     }
 
+    /// Switches flipped while the one before is still being saved: every one of them stays.
+    func testQuickSwitchesAllStay() {
+        let app = launch("quick-settings")
+        let state = app.staticTexts["settings-state"]
+        XCTAssertTrue(state.waitForExistence(timeout: 30))
+        let shows = app.switches["Shows"].firstMatch, films = app.switches["Films"].firstMatch
+        XCTAssertTrue(reveal(app, films), "the libraries are listed")
+        for s in [shows, films] { s.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
+        XCTAssertEqual(shows.value as? String, "0", "the first switch stays off while it's saved")
+        XCTAssertEqual(films.value as? String, "0")
+        shot(app, "quick-switches")
+        expectation(for: NSPredicate(format: "label CONTAINS 'hidden=[lib0,lib1] idle'"), evaluatedWith: state)
+        waitForExpectations(timeout: 40)
+        print("RESULT quick switches: \(state.label)")
+        XCTAssertTrue(state.label.contains("together=1"), "one save at a time")
+        XCTAssertEqual(shows.value as? String, "0")
+        XCTAssertEqual(films.value as? String, "0")
+    }
+
+    /// Another account: a page opened by the previous one closes.
+    func testAnotherAccountClosesPages() {
+        let app = launch("account-switch")
+        let tab = app.tabBars.buttons["Library"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 30))
+        tab.tap()
+        app.buttons["Not for me"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Not for me"].waitForExistence(timeout: 5))
+        shot(app, "account-1-page-open")
+        app.buttons["Other account"].tap()
+        XCTAssertTrue(app.navigationBars["Not for me"].waitForNonExistence(timeout: 5), "the page is closed")
+        XCTAssertTrue(app.buttons["Movie list"].firstMatch.waitForExistence(timeout: 5), "back at the library")
+        shot(app, "account-2-after")
+    }
+
     func testTranscodingQuickSyncLikeJellyfin() {
         let app = launch("transcoding")
         XCTAssertTrue(app.navigationBars["Transcoding"].waitForExistence(timeout: 30), "page")

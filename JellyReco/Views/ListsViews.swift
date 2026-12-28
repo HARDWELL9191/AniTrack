@@ -544,13 +544,13 @@ struct AnimeListsView: View {
                 userPickedStatus = true
                 showingNotForMe = true
             } label: {
-                Label("Not for me (\(anilist.dismissed.count))", systemImage: showingNotForMe ? "checkmark" : "hand.thumbsdown")
+                Label("Not for me (\(anilist.notForMeTitles.count))", systemImage: showingNotForMe ? "checkmark" : "hand.thumbsdown")
             }
         } label: {
             HStack(spacing: 6) {
                 if showingNotForMe {
                     Image(systemName: "hand.thumbsdown").frame(height: 0)
-                    Text("Not for me (\(anilist.dismissed.count))")
+                    Text("Not for me (\(anilist.notForMeTitles.count))")
                 } else {
                     Image(systemName: status.symbol).frame(height: 0)
                     Text("\(status.label) (\(count(status)))")

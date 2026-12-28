@@ -110,6 +110,8 @@ struct MainTabView: View {
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) { SettingsView() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        // Another account: the pages open in the tabs were the previous one's.
+        .id(model.accountGeneration)
     }
 }
 
