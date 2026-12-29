@@ -172,6 +172,7 @@ p.applyFit("cover"); await sleep(300);
 check((await mpv.get("stretch-image-subs-to-screen")) === "yes", "Fill keeps picture subtitles on the screen");
 p.applyFit("contain"); await sleep(300);
 check((await mpv.get("stretch-image-subs-to-screen")) === "no", "and Fit has them on the picture again");
+check((await mpv.get("hr-seek-framedrop")) === "no", "an exact jump decodes every frame (some films mark needed ones as not needed)");
 await p.seek(p.state.duration - 2);
 check(await until("episode 2", () => p.state.item?.Id === eps[1].Id && p.state.position > 0, 30), "the next episode follows");
 // Two episodes and an hour without touching anything.

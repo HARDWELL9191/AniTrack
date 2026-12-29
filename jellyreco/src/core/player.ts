@@ -1562,6 +1562,9 @@ export function mpvOptions(s: Settings): Record<string, string> {
     // Starting (resume) lands on the nearest keyframe, so it starts at once instead of decoding up to
     // the exact second first; seeking with the controls is still exact ("+exact" on those seeks).
     "hr-seek": "no",
+    // Decode every frame on an exact jump. mpv otherwise skips those the file marks as not needed; some films mark
+    // frames others do need, and the picture then stood still until the next keyframe, seconds later.
+    "hr-seek-framedrop": "no",
     // Subtitles: embedded fonts (ASS in MKV) are used automatically.
     "embeddedfonts": "yes",
     "sub-auto": "no",

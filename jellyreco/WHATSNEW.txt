@@ -1,2 +1,2 @@
-1.1.11
-• Fill: Blu-ray subtitles no longer disappear when a 16:9 video fills an ultrawide screen.
+1.1.12
+• Jumping in some movies no longer freezes the picture for a few seconds.
