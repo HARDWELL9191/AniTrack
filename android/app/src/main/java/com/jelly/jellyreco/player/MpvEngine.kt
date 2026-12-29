@@ -48,6 +48,9 @@ class MpvEngine(private val context: Context) : Engine, SurfaceHolder.Callback, 
             "tls-verify" to "yes", "cache" to "yes", "demuxer-max-bytes" to "96MiB", "demuxer-max-back-bytes" to "32MiB",
             "keep-open" to "yes", "idle" to "yes", "force-window" to "no", "save-position-on-quit" to "no", "ytdl" to "no",
             "sub-bold" to "yes", "sub-color" to "#FFFFFF", "sub-outline-size" to "3", "sub-use-margins" to "yes",
+            "sub-shadow-offset" to "1", "sub-font-size" to "52", "demuxer-readahead-secs" to "30", "network-timeout" to "30",
+            // As on the iPhone: subtitles on HDR video are white, not grey.
+            "sub-hdr-peak" to "sdr", "image-subs-hdr-peak" to "sdr",
             "audio-file-auto" to "no", "sub-auto" to "no", "sid" to "no", "input-default-bindings" to "no", "osc" to "no",
         )) MPVLib.setOptionString(k, v)
         cacert()?.let { MPVLib.setOptionString("tls-ca-file", it) }

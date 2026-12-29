@@ -85,6 +85,9 @@ class AppTest {
         shot("not-found"); throw AssertionError("can't tap $what")
     }
 
+    /** Its HEVC decoder can't do 10 bits ("Decoder failed: c2.goldfish.hevc.decoder"): the backup player is right to take over there. */
+    private val emulator = android.os.Build.HARDWARE.let { "ranchu" in it || "goldfish" in it }
+
     @Test fun a1_plainFilePlaysOnMedia3WithTheRightTracks() {
         val (a, s) = file("plain.mkv")
         assertEquals("Media3", a.model.engine.value!!.name)
@@ -95,7 +98,8 @@ class AppTest {
         val now = a.model.engine.value!!.state.value
         assertEquals("Full dialogue", now.subtitles.first { it.id == now.subtitleId }.stream.title)
         device.waitForIdle(); Thread.sleep(4_500); shot("player-video")
-        device.click(device.displayWidth / 2, device.displayHeight / 3); assertNotNull(device.wait(Until.findObject(By.desc("Subtitles")), 5_000)); shot("player-controls")
+        // At the end of the video the controls are up already: a tap there would hide them.
+        if (device.findObject(By.desc("Subtitles")) == null) { device.click(device.displayWidth / 2, device.displayHeight / 3); device.wait(Until.findObject(By.desc("Subtitles")), 5_000) }; shot("player-controls")
         tap(By.desc("Subtitles")); assertNotNull(device.wait(Until.findObject(By.text("Off")), 5_000)); shot("player-subtitles")
         tap(By.text("Off")); Thread.sleep(600)
         assertEquals(null, a.model.engine.value!!.state.value.subtitleId)
@@ -108,6 +112,7 @@ class AppTest {
         shot("player-more")
         device.findObject(By.text("Aspect Ratio")).click(); device.wait(Until.findObject(By.text("Fill")), 5_000)!!.click(); Thread.sleep(700); shot("player-fill")
         more(); device.wait(Until.findObject(By.text("Playback Info")), 5_000)!!.click(); assertNotNull(device.wait(Until.findObject(By.textContains("Media3 ")), 5_000)); shot("player-info")
+        tap(By.desc("Close Playback Info")); Thread.sleep(400)   // it lies over the More button
         more(); device.wait(Until.findObject(By.text("Lock Controls")), 5_000)!!.click(); Thread.sleep(600)
         assertEquals(null, device.findObject(By.desc("More")))
         device.click(device.displayWidth / 2, device.displayHeight / 3); device.wait(Until.findObject(By.text("Unlock Controls")), 5_000)!!.click()
@@ -173,7 +178,7 @@ class AppTest {
         val list = java.net.URL("$host/list.txt").readText().trim().lines(); val bad = ArrayList<String>()
         for (f in list) {
             runCatching { file("more/$f", 1.5) }.onSuccess { (a, s) -> println("$f: ${a.model.engine.value!!.name}")
-                if ("dolbyvision_8" in f && a.model.engine.value!!.name != "Media3") bad += "$f isn't on Media3"
+                if ("dolbyvision_8" in f && a.model.engine.value!!.name != "Media3" && !emulator) bad += "$f isn't on Media3"
                 if (s.width == 0) bad += "$f has no picture" }.onFailure { bad += "$f: ${it.message}" }
             close()
         }

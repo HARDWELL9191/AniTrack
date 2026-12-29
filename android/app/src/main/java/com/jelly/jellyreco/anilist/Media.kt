@@ -56,7 +56,7 @@ data class Media(
         return p.any { Seasons.isSeason(it.node?.format, it.node?.episodes) } || (p.isNotEmpty() && (Seasons.hasMarker(title) || Seasons.endsWithNumber(title)))
     }
 
-    private companion object { val ENTITIES = listOf("&quot;" to "\"", "&amp;" to "&", "&#039;" to "'", "&apos;" to "'", "&lt;" to "<", "&gt;" to ">", "&mdash;" to "—", "&ndash;" to "–", "&hellip;" to "…") }
+    companion object { private val ENTITIES = listOf("&quot;" to "\"", "&amp;" to "&", "&#039;" to "'", "&apos;" to "'", "&lt;" to "<", "&gt;" to ">", "&mdash;" to "—", "&ndash;" to "–", "&hellip;" to "…") }
 }
 
 @Serializable
