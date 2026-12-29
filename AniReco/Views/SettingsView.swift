@@ -106,6 +106,12 @@ struct SettingsView: View {
                     Text("AniReco is an unofficial client and isn't affiliated with AniList.co.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+
+                Section("Credits") {
+                    credit("AniList", "https://anilist.co", "Anime details, covers, your lists and what fans recommend.")
+                    credit("Kitsu", "https://kitsu.app", "Age ratings, episodes and their pictures.")
+                    credit("Anime season list", "https://github.com/Fribb/anime-lists", "Contains information from Fribb/anime-lists, which is made from anime-offline-database (manami-project), available under the ODbL 1.0, and Anime-Lists/anime-lists. AniReco's shortened copy is available under the ODbL 1.0 too.")
+                }
             }
             .navigationTitle("Profile")
             // Large title on the same row as the toolbar buttons (no empty row above it).
@@ -124,6 +130,15 @@ struct SettingsView: View {
             }
             .confirmationDialog("Log out of AniReco?", isPresented: $confirmLogout, titleVisibility: .visible) {
                 Button("Log out", role: .destructive) { model.logOut() }
+            }
+        }
+    }
+
+    private func credit(_ name: String, _ url: String, _ text: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                Text(verbatim: text).font(.footnote).foregroundStyle(Color.secondary)
             }
         }
     }

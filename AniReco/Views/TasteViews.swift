@@ -99,7 +99,7 @@ struct MoreLikeThisSheet: View {
         }
         .pushDetailAction($path)
         .environment(\.cardSheetsAllowed, false)
-        // "Already watched" from a menu in here: the rating prompt opens over this sheet.
+        // "Watched" from a menu in here: the rating prompt opens over this sheet.
         .sheet(item: Binding(get: { model.sheetRatePrompt }, set: { model.sheetRatePrompt = $0 })) { media in
             RatePromptView(media: media)
                 .presentationDetents([.height(360)])

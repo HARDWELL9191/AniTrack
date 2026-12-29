@@ -58,7 +58,7 @@ final class AppModel {
 
     /// When set, a quick "how did you like it?" sheet appears (scores sharpen picks the most).
     var ratePrompt: Media?
-    /// The same prompt when "Already watched" is used inside a sheet ("More like this"):
+    /// The same prompt when "Watched" is used inside a sheet ("More like this"):
     /// shown by that sheet, since nothing can open on top of it from the main screen.
     var sheetRatePrompt: Media?
     /// "More like this" / "Why would I like this?" opened from a card's long-press menu.

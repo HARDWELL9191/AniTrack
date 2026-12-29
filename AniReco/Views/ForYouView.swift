@@ -266,7 +266,7 @@ struct PickCard: View {
                                     if await model.markCompleted(rec.media) { onWatched() }
                                 }
                             } label: {
-                                Label("Already watched", systemImage: "eye.fill")
+                                Label("Watched", systemImage: "eye.fill")
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
                                     .frame(maxWidth: .infinity)

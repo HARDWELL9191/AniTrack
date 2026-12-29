@@ -1,0 +1,18 @@
+Copyright (c) 2026 HARDWELL9191
+
+JellyReco and AniReco: the source code in this repository that isn't marked otherwise.
+
+You may read it, and build, change and run it for your own use. That includes putting your own version of the
+LGPL parts (mpv, FFmpeg and others) into the apps, and reverse engineering the apps to debug such changes.
+Publishing the apps or changed versions of them under these names or with their icons needs permission.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+What others made keeps its own licence:
+- mpv, FFmpeg and the libraries around them: LGPL and others. The apps list every part with its licence (Settings,
+  About), and the branch third-party-sources has the source of the LGPL parts as used in each version.
+- MPVUI (Vendor/MPVUI on the iPhone branches) and the Tauri plugins (jellyreco/src-tauri/vendor): see the licence files there.
+- The patches for mpv and FFmpeg (libmpv/patches on the libmpv-build branch): the licence of the project they change.
+- The anime season list (AnimeSeriesData.swift, animeSeries.ts): a shortened copy of Fribb/anime-lists, made from
+  anime-offline-database and Anime-Lists/anime-lists. Available under the Open Database License (ODbL) 1.0.

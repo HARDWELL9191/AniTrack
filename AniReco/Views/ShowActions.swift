@@ -32,7 +32,7 @@ enum CardSheet: Identifiable {
 
 // MARK: - Long-press menu
 
-/// Long-press any show card: Plan to watch, Details, Not for me, Already watched,
+/// Long-press any show card: Plan to watch, Details, Not for me, Watched,
 /// More like this, Why would I like this?. A normal tap still opens the details page.
 struct ShowActionsMenu: ViewModifier {
     @Environment(AppModel.self) private var model
@@ -89,7 +89,7 @@ struct ShowActionsMenu: ViewModifier {
                 }
             }
             if model.canEdit && entry?.status != .COMPLETED {
-                Button("Already watched", systemImage: "eye.fill") {
+                Button("Watched", systemImage: "eye.fill") {
                     // Inside a sheet the sheet itself shows the rating prompt.
                     Task { await model.markCompleted(media, inSheet: !sheetsAllowed) }
                 }
