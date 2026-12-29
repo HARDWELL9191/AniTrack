@@ -15,17 +15,18 @@ final class ZoomUITests: XCTestCase {
     func testSubtitlesStayInPlaceInFill() throws {
         guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
         let folder = base.replacingOccurrences(of: "/render", with: "/render_zoom")
-        for (file, pip) in [("zoom_pgs_219.mkv", false), ("zoom_pgs_219.mkv", true), ("zoom_pgs_169.mkv", true),
-                            ("zoom_text_219.mkv", false), ("zoom_text_169.mkv", true)] {
+        for (file, pip, seek) in [("zoom_pgs_219.mkv", false, false), ("zoom_pgs_169.mkv", false, false), ("zoom_text_219.mkv", false, false),
+                                  ("zoom_pgs_219.mkv", false, true), ("zoom_pgs_219.mkv", true, true), ("zoom_text_169.mkv", true, true)] {
             let app = XCUIApplication()
             app.launchEnvironment["JELLYRECO_UITEST"] = "zoom"
             app.launchEnvironment["JELLYRECO_SAMPLE"] = "\(folder)/\(file)"
             app.launchEnvironment["JELLYRECO_PIP"] = pip ? "1" : "0"
+            app.launchEnvironment["JELLYRECO_SEEK"] = seek ? "1" : "0"
             app.launch()
             let state = app.staticTexts["zoom-state"]
-            wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 110)
+            wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 150)
             let label = state.label
-            print("RESULT zoom \(file) pip=\(pip): \(label)")
+            print("RESULT zoom \(file) pip=\(pip) seek=\(seek): \(label)")
             app.terminate()
             var boxes: [String: (sub: Box, video: Box)] = [:]
             for part in label.split(separator: " ") {

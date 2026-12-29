@@ -458,11 +458,12 @@ private struct ZoomHost: View {
         p.seek(to: .seconds(1))
         // (The simulator needs a while until the first line is really on the layer.)
         for _ in 0..<300 where Self.subtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
-        p.seek(to: .seconds(1))
-        var seen: [String] = []
+        if env["JELLYRECO_SEEK"] == "1" { p.seek(to: .seconds(1)) }
+        var seen: [String] = [], missing = ""
         func note(_ name: String) async {
             try? await Task.sleep(for: .milliseconds(1500))
             for _ in 0..<30 where Self.subtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            if Self.subtitle() == nil { missing += " \(name)@\(p.position.components.seconds)s:\(Self.states())" }
             seen.append("\(name)=\(Self.subtitle().map(Self.text) ?? "none")/\(Self.picture().map(Self.text) ?? "none")")
         }
         await note("fit"); let screen = Self.text(Self.window?.bounds ?? .zero)
@@ -470,7 +471,16 @@ private struct ZoomHost: View {
         c.setFill(false); await note("back")
         await turn(landscape: false); await note("tallfit")
         c.setFill(true); await note("tallfill")
-        status = "READY screen=\(screen) drawn=\(Self.drawnBy) " + seen.joined(separator: " ")
+        status = "READY screen=\(screen) drawn=\(Self.drawnBy) " + seen.joined(separator: " ") + (missing.isEmpty ? "" : " | missing:" + missing)
+    }
+
+    /// Why no line was found: what each layer says about itself.
+    private static func states() -> String {
+        layers().map { l in
+            let v = l.sampleBufferRenderer, t = l.controlTimebase.map { String(format: "%.1f", CMTimebaseGetTime($0).seconds) } ?? "-"
+            let pb = v.displayedPixelBuffer()
+            return "[status\(v.status.rawValue) ready=\(v.isReadyForMoreMediaData) flush=\(v.requiresFlushToResumeDecoding) time=\(t) frame=\(pb.map { "\(CVPixelBufferGetWidth($0))x\(CVPixelBufferGetHeight($0))" } ?? "none") size=\(Int(l.bounds.width))x\(Int(l.bounds.height))]"
+        }.joined()
     }
 
     private func turn(landscape: Bool) async {
