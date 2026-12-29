@@ -143,7 +143,7 @@ jobs:
         env: { TOKEN: "${{ github.token }}", V: "${{ matrix.android }}" }
         run: |
           cd shots; tail -c 3000000 log.txt > l && mv l log.txt
-          git init -q -b "ci-logs-android-$V"; git add -A; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Test run ${{ github.run_id }}"
+          git init -q -b "ci-logs-android-$V"; git add -A; git -c user.name=ci -c user.email=ci@local commit -qm "Test run ${{ github.run_id }}"
           git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "ci-logs-android-$V"
 
   publish:
