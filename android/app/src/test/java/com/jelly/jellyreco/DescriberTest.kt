@@ -27,7 +27,7 @@ class DescriberTest {
     }
 
     @Test fun keptOnTheDisk() {
-        val f = File.createTempFile("v", ".bin").apply { delete() }; fun v(x: Float) = FloatArray(VectorFile.SIZE) { x + it }
+        val f = File.createTempFile("vectors", ".bin").apply { delete() }; fun v(x: Float) = FloatArray(VectorFile.SIZE) { x + it }
         VectorFile(f).add(mapOf(1L to v(1f))); VectorFile(f).add(mapOf(-2L to v(2f), 3L to v(3f))); assertEquals(setOf(1L, -2L, 3L), VectorFile(f).all.keys); assertArrayEquals(v(2f), VectorFile(f).all[-2L], 0f)
         // Cut off in the middle of the last one: that one goes, and the next is read right.
         RandomAccessFile(f, "rw").use { it.setLength(it.length() - 100) }; VectorFile(f).apply { assertEquals(setOf(1L, -2L), all.keys); add(mapOf(4L to v(4f))) }; assertArrayEquals(v(4f), VectorFile(f).all[4L], 0f)

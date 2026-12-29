@@ -35,11 +35,12 @@ class AdminTest {
 
     /** With every kind of hardware, every dropdown has choices and nothing breaks. */
     @Test fun everyPageDraws() {
+        var seen = 0
         for (hw in listOf("", "none", "amf", "nvenc", "qsv", "vaapi", "rkmpp", "videotoolbox", "v4l2m2m")) {
             val e = ConfigEditor(); Store.entries.forEach { e.values[it] = JsonObject(emptyMap()) }; e.set(Store.encoding, "HardwareAccelerationType", JsonPrimitive(hw))
-            for (p in pages) { assertTrue(p.title, p.sections.isNotEmpty()); for (s in p.sections) { s.show?.invoke(e); for (f in s.fields) { f.show?.invoke(e); when (val k = f.kind) { is Select -> if (e.lists.isEmpty() && k.options(e).isEmpty()) assertTrue("${p.title}: ${f.label}", p.context.isNotEmpty()); is Switches -> k.list(e); else -> {} } } } }
+            for (p in pages) { assertTrue(p.title, p.sections.isNotEmpty()); for (s in p.sections) { if (s.show?.invoke(e) != false) seen++; for (f in s.fields) { if (f.show?.invoke(e) != false) seen++; when (val k = f.kind) { is Select -> if (e.lists.isEmpty() && k.options(e).isEmpty()) assertTrue("${p.title}: ${f.label}", p.context.isNotEmpty()); is Switches -> seen += k.list(e).size; else -> {} } } } }
         }
-        assertEquals(1, ServerSettings.trickplay.stores.size); assertTrue(pages.sumOf { p -> p.sections.sumOf { it.fields.size } } > 120)
+        assertTrue(seen > 1000); assertEquals(1, ServerSettings.trickplay.stores.size); assertTrue(pages.sumOf { p -> p.sections.sumOf { it.fields.size } } > 120)
     }
 
     @Test fun hardwareSwitches() {
