@@ -188,7 +188,7 @@ fun LibraryScreen(library: Item, sort: LibrarySort) {
                     MenuTitle("Layout"), MenuItem("Grid", R.drawable.ic_grid_view, checked = !list) { set.setLayout("grid", library.id) }, MenuItem("List", R.drawable.ic_view_list, checked = list) { set.setLayout("list", library.id) },
                     MenuTitle("Posters"), MenuItem("Portrait", checked = set.libraryPosterStyle == "portrait") { set.libraryPosterStyle = "portrait" }, MenuItem("Landscape", checked = set.libraryPosterStyle == "landscape") { set.libraryPosterStyle = "landscape" },
                 )
-            }, Modifier.size(48.dp).semantics { contentDescription = "Sort and layout" }) { Icon(R.drawable.ic_sort) }
+            }, Modifier.size(44.dp).semantics { contentDescription = "Sort and layout" }) { Icon(R.drawable.ic_sort, size = 24.dp, color = LocalPalette.current.accent) }
         }) { padding ->
             Refreshable({ s.reload(m) }, padding.calculateTopPadding()) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {

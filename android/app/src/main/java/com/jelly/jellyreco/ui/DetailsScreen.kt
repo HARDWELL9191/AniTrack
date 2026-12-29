@@ -145,7 +145,7 @@ fun DetailsScreen(item: Item) {
                     i.links.orEmpty().filter { it.name != null && it.url != null }.distinctBy { it.name }.forEach { l -> add(MenuItem(l.name!!, R.drawable.ic_public) { openLink(context, l.url!!) }) }
                     if (m.admin) add(MenuItem("Refresh metadata", R.drawable.ic_refresh) { m.scope.launch { try { m.client?.refreshMetadata(i.id) } catch (e: ServerProblem) { m.report(e) } } })
                 }
-            }, Modifier.size(48.dp).semantics { contentDescription = "More" }) { Icon(R.drawable.ic_more_horiz) }
+            }, Modifier.size(44.dp).semantics { contentDescription = "More" }) { Icon(R.drawable.ic_more_horiz, size = 24.dp, color = LocalPalette.current.accent) }
         }) { padding ->
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 item(key = "header") { Header(i) }
