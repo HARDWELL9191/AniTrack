@@ -1,6 +1,6 @@
 name: libmpv build
 
-# Builds MPVUI's native Libmpv.xcframework (GPL libmpv + FFmpeg) from source at the
+# Builds MPVUI's native Libmpv.xcframework (LGPL libmpv + FFmpeg) from source at the
 # pinned MPVUI release's recipe, with the mpv / FFmpeg versions in libmpv/sources.json and the
 # patches in libmpv/patches (MPVUI's Apple patches moved to those versions, then JellyReco's own).
 # The libraries around them (HarfBuzz, dav1d, …) are built first, at the versions in
@@ -193,6 +193,16 @@ jobs:
           done
           BIN=$(find check/Libmpv.xcframework/ios-arm64 -type f \( -name Libmpv -o -name '*.a' \) | head -1)
           xcrun nm -gU "$BIN" 2>/dev/null | awk '$2=="T"{print $3}' | sort -u > out/ios-arm64-exported-T.txt
+          # No GPL parts: mpv carries its build options; FFmpeg's setup is in the build folder, and its GPL-only
+          # logo remover (in every build before jr-28) must be gone.
+          strings -a "$BIN" > /tmp/strings.txt
+          grep -m1 -o -- "-Dgpl=[a-z]*" /tmp/strings.txt
+          grep -q -- "-Dgpl=false" /tmp/strings.txt && ! grep -qiE -- "-Dgpl=true|remove logo from input" /tmp/strings.txt \
+            || { echo "::error::The library still has GPL parts"; exit 1; }
+          n=0; for c in $(find mpvui/.build/mpvbuild -name config.h -path "*fmpeg*"); do
+            grep -qE "^#define CONFIG_GPL 1|^#define CONFIG_NONFREE 1" "$c" && { echo "::error::GPL FFmpeg: $c"; exit 1; }
+            n=$((n + 1)); grep -E "FFMPEG_LICENSE|CONFIG_GPL |CONFIG_LGPLV3 " "$c"
+          done; echo "$n FFmpeg setups looked at"
           echo "Exported T symbols (ios-arm64): $(wc -l < out/ios-arm64-exported-T.txt)"
           grep -c '^_mpv_' out/ios-arm64-exported-T.txt || true
 

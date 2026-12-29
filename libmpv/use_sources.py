@@ -57,16 +57,30 @@ for dep in dependencies:
     else:
         print(dep["id"], dep["version"], "(as MPVUI has it)")
 assert not unused, unused
-# FFmpeg without what's left out.
-recipe = root / "Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift"
-text = recipe.read_text()
-for old, new in (('''            "libuavs3d",
+# FFmpeg without what's left out, and both without their GPL parts: that makes the library LGPL
+# (version 3 or later, for GMP and Nettle). Upstream's own switches. It takes away FFmpeg's delogo filter
+# (never used) and, in mpv, nothing an iPhone has.
+code = root / "Build/Sources/MPVBuildCore"
+
+
+def change(file, *changes):
+    text = (code / file).read_text()
+    for old, new in changes:
+        assert text.count(old) == 1, (file, old)
+        text = text.replace(old, new)
+    (code / file).write_text(text)
+
+
+change("Recipes/NativeRecipe.swift", ('''            "libuavs3d",
             "libsmbclient"
 ''', '''            "libuavs3d"
 '''), ('''            "--enable-protocol=libsmbclient",
-''', "")):
-    assert text.count(old) == 1, old
-    text = text.replace(old, new)
-recipe.write_text(text)
+''', ""), ('''            "--enable-gpl",
+''', ""))
+change("Recipes/FFmpegFlags.swift", ('''        "--enable-filter=delogo",
+''', ""))
+change("Recipes/MPVRecipe.swift", ('"-Dgpl=true"', '"-Dgpl=false"'))
+change("Model.swift", ("apple.features.gpl &&", "!apple.features.gpl &&"))
+lock["apple"]["features"]["gpl"] = False
 lock["apple"]["toolchain"].update(want["toolchain"])   # the Xcode on GitHub's image
 lock_path.write_text(json.dumps(lock, indent=2) + "\n")

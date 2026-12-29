@@ -1,0 +1,138 @@
+diff --git a/sub/sd_lavc.c b/sub/sd_lavc.c
+index 8d006e553..b614cb4ed 100644
+--- a/sub/sd_lavc.c
++++ b/sub/sd_lavc.c
+@@ -51,6 +51,7 @@ struct sub {
+     double pts;
+     double endpts;
+     int64_t id;
++    bool in_srgb;   // colors converted by hdr_colors_to_srgb()
+ };
+ 
+ struct seekpoint {
+@@ -70,6 +71,7 @@ struct sd_lavc_priv {
+     int64_t displayed_id;
+     int64_t new_id;
+     struct mp_image_params video_params;
++    float hdr_white;    // brightest color of this track so far (0-1, as stored)
+     double current_pts;
+     struct seekpoint *seekpoints;
+     int num_seekpoints;
+@@ -207,6 +209,8 @@ static void read_sub_bitmaps(struct sd *sd, struct sub *sub)
+     struct sd_lavc_priv *priv = sd->priv;
+     AVSubtitle *avsub = &sub->avsub;
+ 
++    sub->in_srgb = false;
++
+     MP_TARRAY_GROW(priv, sub->inbitmaps, avsub->num_rects);
+     MP_TARRAY_GROW(priv, sub->ink_y0, avsub->num_rects);
+     MP_TARRAY_GROW(priv, sub->ink_y1, avsub->num_rects);
+@@ -504,6 +508,90 @@ static struct sub *get_current(struct sd_lavc_priv *priv, double pts)
+     return current;
+ }
+ 
++// Linear light, 1.0 = 10000 nits (PQ) or the nominal peak (HLG).
++static float hdr_to_linear(enum pl_color_transfer trc, float v)
++{
++    if (trc == PL_COLOR_TRC_HLG) {
++        float l = v <= 0.5f ? v * v / 3.0f
++                            : (expf((v - 0.55991073f) / 0.17883277f) + 0.28466892f) / 12.0f;
++        return powf(l, 1.2f);
++    }
++    float p = powf(v, 1.0f / 78.84375f);
++    return powf(MPMAX(p - 0.8359375f, 0.0f) / (18.8515625f - 18.6875f * p), 1.0f / 0.1593017578125f);
++}
++
++static uint8_t linear_to_srgb(float l)
++{
++    l = MPCLAMP(l, 0.0f, 1.0f);
++    l = l <= 0.0031308f ? l * 12.92f : 1.055f * powf(l, 1.0f / 2.4f) - 0.055f;
++    return lrintf(l * 255.0f);
++}
++
++// PGS colors are in the video's color space. Outputs that draw them like sRGB
++// (as text subtitles) show the white of HDR discs, about 100 to 200 nits, as
++// gray. Convert to sRGB, with the track's white as white. Many files carry
++// ordinary sRGB-like white instead, which would be thousands of nits: leave
++// those as they are.
++static void hdr_colors_to_srgb(struct sd *sd, struct sub *sub)
++{
++    struct sd_lavc_priv *priv = sd->priv;
++    enum pl_color_transfer trc = priv->video_params.color.transfer;
++
++    if (sub->in_srgb || !sub->data || !sub->count || !pl_color_transfer_is_hdr(trc) ||
++        priv->avctx->codec_id != AV_CODEC_ID_HDMV_PGS_SUBTITLE)
++        return;
++
++    for (int n = 0; n < sub->count; n++) {
++        struct sub_bitmap *b = &sub->inbitmaps[n];
++        for (int y = 0; y < b->h; y++) {
++            uint32_t *px = (uint32_t *)((char *)b->bitmap + y * b->stride);
++            for (int x = 0; x < b->w; x++) {
++                int a = px[x] >> 24;
++                if (a < 128)
++                    continue;
++                int m = MPMAX(px[x] & 0xFF, MPMAX((px[x] >> 8) & 0xFF, (px[x] >> 16) & 0xFF));
++                priv->hdr_white = MPMAX(priv->hdr_white, m / (float)a);
++            }
++        }
++    }
++
++    // PQ 0.8 is about 1600 nits: no disc has text that bright.
++    if (priv->hdr_white >= 0.8f || priv->hdr_white <= 0)
++        return;
++
++    bool wide = priv->video_params.color.primaries == PL_COLOR_PRIM_BT_2020;
++    // Not brighter than text if the lines so far are all dark: 0.45 is about 60 nits.
++    float white = hdr_to_linear(trc, MPMAX(priv->hdr_white, 0.45f));
++    uint32_t last_in = 0, last_out = 0;
++    for (int n = 0; n < sub->count; n++) {
++        struct sub_bitmap *b = &sub->inbitmaps[n];
++        for (int y = 0; y < b->h; y++) {
++            uint32_t *px = (uint32_t *)((char *)b->bitmap + y * b->stride);
++            for (int x = 0; x < b->w; x++) {
++                if (px[x] != last_in) {
++                    int a = px[x] >> 24;
++                    float c[3] = {0}, o[3];
++                    for (int i = 0; a && i < 3; i++) {
++                        float v = MPMIN(((px[x] >> (16 - 8 * i)) & 0xFF) / (float)a, 1.0f);
++                        c[i] = o[i] = hdr_to_linear(trc, v) / white;
++                    }
++                    if (a && wide) {
++                        o[0] =  1.6605f * c[0] - 0.5876f * c[1] - 0.0728f * c[2];
++                        o[1] = -0.1246f * c[0] + 1.1329f * c[1] - 0.0083f * c[2];
++                        o[2] = -0.0182f * c[0] - 0.1006f * c[1] + 1.1187f * c[2];
++                    }
++                    last_in = px[x];
++                    last_out = (uint32_t)a << 24;
++                    for (int i = 0; a && i < 3; i++)
++                        last_out |= (uint32_t)(linear_to_srgb(o[i]) * a / 255) << (16 - 8 * i);
++                }
++                px[x] = last_out;
++            }
++        }
++    }
++    sub->in_srgb = true;
++}
++
+ static struct sub_bitmaps *get_bitmaps(struct sd *sd, struct mp_osd_res d,
+                                        int format, double pts)
+ {
+@@ -518,6 +606,8 @@ static struct sub_bitmaps *get_bitmaps(struct sd *sd, struct mp_osd_res d,
+     if (!current)
+         return NULL;
+ 
++    hdr_colors_to_srgb(sd, current);
++
+     MP_TARRAY_GROW(priv, priv->outbitmaps, current->count);
+     for (int n = 0; n < current->count; n++)
+         priv->outbitmaps[n] = current->inbitmaps[n];
+@@ -532,7 +622,7 @@ static struct sub_bitmaps *get_bitmaps(struct sd *sd, struct mp_osd_res d,
+     res->packed_w = current->bound_w;
+     res->packed_h = current->bound_h;
+     res->format = SUBBITMAP_BGRA;
+-    res->video_color_space = true;
++    res->video_color_space = !current->in_srgb;
+ 
+     double video_par = 0;
+     if (priv->avctx->codec_id == AV_CODEC_ID_DVD_SUBTITLE &&
