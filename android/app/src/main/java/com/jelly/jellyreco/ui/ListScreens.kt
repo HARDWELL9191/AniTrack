@@ -87,7 +87,7 @@ private fun ListFrame(title: String, search: TextFieldState, refresh: suspend ()
 @Composable private fun SortButton(all: List<String>, now: String, pick: (String) -> Unit) = MenuButton({ all.map { x -> MenuItem(x, checked = x == now) { pick(x) } } }, Modifier.size(44.dp).semantics { contentDescription = "Sort" }) { Icon(R.drawable.ic_sort, size = 26.dp, color = LocalPalette.current.accent) }
 @Composable private fun Says(text: String, small: Boolean = false) = Txt(text, Modifier.padding(horizontal = 16.dp, vertical = if (small) 6.dp else 11.dp), if (small) 13.sp else 17.sp, color = LocalPalette.current.secondary)
 /** 105 from one row to the next, with the line from the text on. */
-@Composable private fun Cell(content: @Composable () -> Unit) { Column { Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 15.dp)) { content() }; Box(Modifier.padding(end = 16.dp)) { Line(16 + 66) } } }
+@Composable private fun Cell(content: @Composable () -> Unit) { Column { Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 14.dp)) { content() }; Box(Modifier.padding(end = 16.dp)) { Line(115) } } }
 
 /** A film or show on your server as a list's row. */
 @Composable

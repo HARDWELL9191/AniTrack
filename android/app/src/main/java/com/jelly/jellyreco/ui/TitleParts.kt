@@ -116,7 +116,7 @@ fun ListRow(picture: String?, title: String, facts: String, symbol: Int, missing
     Picture(picture, Modifier.size(fit(54), fit(78)).clip(RoundedCornerShape(6.dp)), symbol)
     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
         Txt(title, size = 15.sp, weight = 600, lines = 2); Txt(facts, size = 12.sp, color = p.secondary, lines = 1)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, content = badges)
+        androidx.compose.runtime.CompositionLocalProvider(LocalListRow provides true) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, content = badges) }
     }
     if (missing) Icon(R.drawable.ic_cloud_download, size = 18.dp, color = p.secondary, label = "Not on your server yet")
     if (chevron) Icon(R.drawable.ic_chevron_right, size = 18.dp, color = p.secondary.copy(alpha = p.secondary.alpha * 0.5f))

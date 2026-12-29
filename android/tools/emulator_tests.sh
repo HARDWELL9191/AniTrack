@@ -4,7 +4,8 @@ set -uo pipefail
 mkdir -p shots; P=com.jelly.jellyreco; R="$P.test/androidx.test.runner.AndroidJUnitRunner"
 # Android 17's emulator doesn't let its own video decoder read what apps send it (a fault of its security rules, not of apps, and
 # not on real phones): those rules only warn here, or no app could play a video on it.
-if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 37 ]; then adb root; sleep 3; adb wait-for-device; adb shell setenforce 0; adb shell getenforce; fi
+adb root; sleep 3; adb wait-for-device
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 37 ]; then adb shell setenforce 0; adb shell getenforce; fi
 # Installed only once Android has really started (its own services were still crashing on Android 17 otherwise).
 # "Booted" can come before a restart of its system: ready is only when its services answer five times in a row.
 ready() { local ok=0 i; for i in $(seq 150); do
@@ -17,6 +18,10 @@ adb shell settings put secure immersive_mode_confirmations confirmed   # Android
 adb logcat -G 16M; adb logcat -c; fail=0
 # Everything that matters, from the start: Android itself only keeps the end.
 (adb logcat -v time JellyReco:V AndroidRuntime:E ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V MediaCodec:W CCodec:W Codec2Client:W libc:F DEBUG:F '*:S' > shots/app-log.txt &)
+# A test that waits too long leaves a note: what every thread of the app is doing at that moment, and how busy it is.
+F=/sdcard/Android/data/$P/files/stuck.txt
+(n=0; while sleep 3; do if adb shell "ls $F" 2>/dev/null | grep -q stuck; then n=$((n+1)); I=$(adb shell pidof $P | tr -d '\r'); adb shell top -H -b -n 1 -p "$I" 2>/dev/null | head -25 > shots/stuck-$n.txt; adb shell debuggerd -b "$I" >> shots/stuck-$n.txt 2>&1; adb shell rm "$F"; fi; done) &
+WATCH=$!
 # When Android itself crashes, that run says nothing about the app: it's started once more, and said out loud.
 run() { one "$@"; if grep -q "System has crashed" /tmp/run.txt; then echo "::warning::Android itself crashed, once more: $*"; ready; one "$@"; fi; grep -qE '^OK \(' /tmp/run.txt || fail=1; }
 one() { echo "== $*"; adb shell am instrument -w -r "$@" "$R" | tee /tmp/run.txt | grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|AssertionError|Error|Exception|^OK|^FAILURES|^Tests run|at com.jelly' | awk '!s[$0]++'; }
@@ -31,4 +36,4 @@ adb logcat -d -s JellyReco | tail -400
 for t in $(adb shell ls /data/tombstones 2>/dev/null | tr -d '\r' | grep -v pb | head -4); do echo "-- $t"; adb shell cat /data/tombstones/$t | grep -E 'Cmdline|^Abort message|^ +#0[0-9]' | head -14; done
 adb pull "/sdcard/Android/data/$P/files/." shots/ > /dev/null
 adb logcat -d > shots/log.txt; grep -E 'FATAL EXCEPTION|Fatal signal|ANR in com.jelly' -A12 shots/log.txt | head -60
-exit $fail
+kill $WATCH; exit $fail

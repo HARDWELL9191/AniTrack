@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -72,7 +73,8 @@ fun Modifier.glass(radius: Dp = 100.dp, tint: Color = Color.Unspecified): Modifi
     val edge = Color.White.copy(alpha = if (p.dark) 0.18f else 0.55f)
     if (backdrop == null) {
         // Nothing to bend: the same surface as the iPhone's glass has over a plain page. On white it only shows by its soft shadow.
-        val plain = if (tint != Color.Unspecified) tint.copy(alpha = 1f) else if (p.dark) Color.White.copy(alpha = 0.08f) else Color.White
+        // Tinted glass in the dark is the iPhone's darker purple (measured: 115, 66, 132).
+        val plain = if (tint != Color.Unspecified) (if (p.dark) tint.compositeOver(Color(0xFF0E0E10)) else if (tint.alpha < 0.5f) tint.compositeOver(Color.White) else tint.copy(alpha = 1f)) else if (p.dark) Color.White.copy(alpha = 0.08f) else Color.White
         return (if (p.dark) this else this.shadow(5.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))).clip(shape).background(plain, shape).border(0.5.dp, if (p.dark) edge else Color.Black.copy(alpha = 0.06f), shape)
     }
     return this.drawBackdrop(
@@ -108,14 +110,15 @@ fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifier {
         .clickable(source, null, enabled, role = Role.Button, onClick = onClick)
 }
 
-enum class ButtonKind { Glass, Accent }
+/** Vivid: the iPhone's brighter main button (its glassProminent), only on the anime pick. */
+enum class ButtonKind { Glass, Accent, Vivid }
 
 /** Sizes are the iPhone's; what can be tapped is at least 48 wide and high around it (Compose adds that by itself). */
 @Composable
 fun GlassButton(onClick: () -> Unit, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.Glass, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val p = LocalPalette.current
     // Only what's on it fades: fading the glass too would cut its soft shadow off in a square.
-    Box(modifier.press(enabled, onClick).glass(tint = if (kind == ButtonKind.Accent) p.accent.copy(alpha = if (enabled) 0.65f else 0.25f) else Color.Unspecified), Alignment.Center) { Box(Modifier.alpha(if (enabled) 1f else 0.55f), Alignment.Center, content = content) }
+    Box(modifier.press(enabled, onClick).glass(tint = when (kind) { ButtonKind.Accent -> p.accent.copy(alpha = if (enabled) 0.65f else 0.25f); ButtonKind.Vivid -> if (enabled) p.accent else p.accent.copy(alpha = 0.25f); else -> Color.Unspecified }), Alignment.Center) { Box(Modifier.alpha(if (enabled) 1f else 0.55f), Alignment.Center, content = content) }
 }
 
 /** `large`: the iPhone's big buttons (Save, Sign in…). */

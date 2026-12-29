@@ -250,7 +250,7 @@ private fun AnimePick(m: AppModel, x: Pick, position: Int, total: Int, coming: B
         listOf((color ?: p.accent).copy(alpha = 0.22f), Color.Transparent), { BigCover(media.cover, match, R.drawable.ic_tv, color ?: Color.Gray, Modifier.press { nav.titleSheet(title) }) { AnimeAge(media.id, media.idMal, it) } },
         if (coming) "Pick $position" else "Pick $position of $total", media.name(a.language), match, media.facts, media.averageScore?.let { it / 10.0 }, because("liked", x.because), x.highlights, media.plainDescription,
         listOf(
-            GridButton("Plan to watch", R.drawable.ic_bookmark_fill, kind = ButtonKind.Accent, enabled = !adding) { adding = true; m.scope.launch { if (a.plan(media)) handled(); adding = false } },
+            GridButton("Plan to watch", R.drawable.ic_bookmark_fill, kind = ButtonKind.Vivid, enabled = !adding) { adding = true; m.scope.launch { if (a.plan(media)) handled(); adding = false } },
             GridButton("Details", R.drawable.ic_info) { nav.titleSheet(title) },
             GridButton("Not for me", R.drawable.ic_thumb_down, p.red) { handled(); a.turnDown(media) },
             // Only counts as handled when AniList saved it; else it stays.

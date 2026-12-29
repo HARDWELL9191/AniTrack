@@ -53,7 +53,7 @@ fun ButtonGrid(buttons: List<GridButton>, modifier: Modifier = Modifier) = Subco
 
 @Composable
 private fun GridLabel(b: GridButton, fit: Fit) {
-    val color = if (b.color != Color.Unspecified) b.color else if (b.kind == ButtonKind.Accent) Color.White else LocalPalette.current.accent
+    val color = if (b.color != Color.Unspecified) b.color else if (b.kind != ButtonKind.Glass) Color.White else LocalPalette.current.accent
     Row(
         Modifier.padding(horizontal = if (fit.tight) 8.dp else 16.dp, vertical = 13.dp),
         Arrangement.spacedBy(if (fit.tight) 6.dp else 10.dp), Alignment.CenterVertically,

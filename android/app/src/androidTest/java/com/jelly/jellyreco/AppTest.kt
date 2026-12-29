@@ -77,13 +77,15 @@ class AppTest {
     private fun play(intent: Intent, seconds: Double = 2.0): Pair<PlayerActivity, EngineState> {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val end = SystemClock.elapsedRealtime() + 60_000
-        var last: EngineState? = null
+        var last: EngineState? = null; var told = false
         while (SystemClock.elapsedRealtime() < end) {
             val a = player()
             last = a?.model?.engine?.value?.state?.value
             val problem = a?.model?.problem?.value
             assertEquals("the player said", null, problem)
             if (last != null && last.position >= seconds && last.failure == null) return a!! to last
+            // The script writes down what each thread is doing then.
+            if (!told && SystemClock.elapsedRealtime() > end - 25_000) { told = true; File(context.getExternalFilesDir(null), "stuck.txt").writeText("$last") }
             Thread.sleep(200)
         }
         shot("stuck"); throw AssertionError("not playing after a minute: $last, engine ${player()?.model?.engine?.value?.name}")
@@ -133,6 +135,7 @@ class AppTest {
     @Test fun a2_moreMenuAndInfo() {
         file("plain.mkv", 1.0)
         fun more() { if (device.findObject(By.desc("More")) == null) device.click(device.displayWidth / 2, device.displayHeight / 3); tap(By.desc("More")) }
+        inst.runOnMainSync { player()?.model?.engine?.value?.let { if (!it.state.value.paused) it.pause() } }   // paused, the buttons stay
         more(); for (t in listOf("Playback Speed", "Aspect Ratio", "Lock Rotation", "Lock Controls", "Playback Info")) assertNotNull(t, device.wait(Until.findObject(By.text(t)), 5_000))
         shot("player-more")
         device.findObject(By.text("Aspect Ratio")).click(); device.wait(Until.findObject(By.text("Fill")), 5_000)!!.click(); Thread.sleep(700); shot("player-fill")
@@ -140,7 +143,8 @@ class AppTest {
         tap(By.desc("Close Playback Info")); Thread.sleep(400)   // it lies over the More button
         more(); device.wait(Until.findObject(By.text("Lock Controls")), 5_000)!!.click()
         assertTrue("the buttons go when it's locked", device.wait(Until.gone(By.desc("More")), 5_000))
-        device.click(device.displayWidth / 2, device.displayHeight / 3); device.wait(Until.findObject(By.text("Unlock")), 5_000)!!.click()
+        Thread.sleep(500); if (device.findObject(By.text("Unlock")) == null) device.click(device.displayWidth / 2, device.displayHeight / 3)
+        device.wait(Until.findObject(By.text("Unlock")), 5_000)!!.click()
         assertNotNull(device.wait(Until.findObject(By.desc("More")), 5_000))
     }
 
@@ -199,6 +203,9 @@ class AppTest {
         assertEquals("Media3", file("plain.mkv", 1.0).first.model.engine.value!!.name)
     }
 
+    /** The backup player starts every time, also while its picture area is still finding its size. */
+    @Test fun c5_backupStartsEveryTime() { repeat(6) { file(if (it % 2 == 0) "plain.mkv" else "pgs.mkv", 1.5, backup = true); close() } }
+
     @Test fun c4_everyOtherFormatPlays() {
         val list = java.net.URL("$host/list.txt").readText().trim().lines(); val bad = ArrayList<String>()
         for (f in list) {
@@ -235,6 +242,33 @@ class AppTest {
         assertTrue("the server knows where I stopped: $at", at in 98.0..115.0)
         val (_, again) = play(PlayerActivity.item(context, film.id), 90.0)
         assertTrue("goes on 3 seconds earlier: ${again.position}", again.position in 94.0..113.0)
+    }
+
+    private fun until(what: String, seconds: Int = 20, ok: () -> Boolean) { val end = SystemClock.elapsedRealtime() + seconds * 1000; while (SystemClock.elapsedRealtime() < end) { var y = false; inst.runOnMainSync { y = ok() }; if (y) return; Thread.sleep(150) }; shot("late"); throw AssertionError(what) }
+
+    /** The end of an episode: the next one is offered, counted down to, and starts; the server knows the first is watched. */
+    @Test fun e3_nextEpisode() {
+        signIn(); val c = App.model.client!!; val s = App.model.settings; val show = runBlocking { c.items(Query(types = listOf("Series"))) }.items.first(); val all = runBlocking { c.episodes(show.id) }; assertEquals(3, all.size)
+        val before = s.creditsCountdown; inst.runOnMainSync { s.creditsCountdown = 10; s.autoPlayNext = true }
+        try {
+            val (a, _) = play(PlayerActivity.item(context, all[0].id, 0.0), 2.0); until("the next one is known") { a.model.next.value?.id == all[1].id }
+            inst.runOnMainSync { a.model.engine.value!!.seek(a.model.engine.value!!.state.value.duration - 9) }; until("counts down") { a.model.countdown.value != null }; Thread.sleep(600); shot("next-episode"); assertNotNull(device.findObject(By.textContains("Test Show")) ?: device.findObject(By.textContains("Episode 2")))
+            until("the next one plays", 40) { a.model.item.value?.id == all[1].id && a.model.engine.value?.state?.value?.let { it.position > 1 && it.position < 20 } == true }
+            until("watched on the server", 20) { false.or(runCatching { runBlocking { c.item(all[0].id) }.played }.getOrDefault(false)) }
+        } finally { inst.runOnMainSync { s.creditsCountdown = before }; close(); runCatching { runBlocking { c.send("DELETE", c.url("UserPlayedItems/${all[0].id}", "userId" to c.userId)) } } }
+    }
+
+    /** What the server converts plays too: the last resort when both players can't read a file. */
+    @Test fun e4_convertedByTheServer() {
+        signIn(); val c = App.model.client!!; val film = runBlocking { c.items(Query(types = listOf("Movie"))) }.items.first(); val info = runBlocking { c.playback(film.id, null, true, 0.0, null, null, false) }; val url = info.sources.first().converted
+        assertNotNull("the server offers a converted stream", url); val (a, _) = play(PlayerActivity.file(context, Uri.parse(c.absolute(url!!))), 3.0); assertEquals("Media3", a.model.engine.value!!.name)
+    }
+
+    /** Android's own player notification, headset buttons and lock screen. */
+    @Test fun e5_mediaButtons() {
+        signIn(); val c = App.model.client!!; val film = runBlocking { c.items(Query(types = listOf("Movie"))) }.items.first(); val (a, _) = play(PlayerActivity.item(context, film.id, 0.0), 2.0)
+        val told = device.executeShellCommand("dumpsys media_session"); assertTrue("the film's name", "Test Film" in told)
+        device.executeShellCommand("input keyevent 127"); until("paused by the button") { a.model.engine.value!!.state.value.paused }; device.executeShellCommand("input keyevent 126"); until("goes on") { !a.model.engine.value!!.state.value.paused }
     }
 
     private fun signIn() {
@@ -337,7 +371,7 @@ class AppTest {
     /** Saved on a real server, merged with what another device wrote meanwhile, and what this app doesn't know stays. */
     @Test fun e2_listsOnTheServer() {
         signIn(); val m = App.model; val c = m.client!!; val path = "DisplayPreferences/jellyreco-lists"
-        fun until(what: String, ok: () -> Boolean) { val end = SystemClock.elapsedRealtime() + 20_000; while (SystemClock.elapsedRealtime() < end) { var y = false; inst.runOnMainSync { y = ok() }; if (y) return; Thread.sleep(200) }; throw AssertionError(what) }
+
         fun prefs() = runBlocking { AppJson.parseToJsonElement(c.send("GET", c.url(path, "userId" to c.userId, "client" to "jellyreco"))).jsonObject }
         fun saved(key: String) = prefs()["CustomPrefs"]!!.jsonObject[key]?.jsonPrimitive?.contentOrNull.orEmpty()
         inst.runOnMainSync { m.scope.launch { m.storage!!.load() } }; until("lists read") { m.storage!!.loaded }

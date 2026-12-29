@@ -90,14 +90,17 @@ fun ProgressBar(value: Double, modifier: Modifier = Modifier) =
         Box(Modifier.fillMaxHeight().fillMaxWidth(value.toFloat().coerceIn(0.02f, 1f)).background(LocalPalette.current.accent, CircleShape))
     }
 
+/** In a list the iPhone gives a row's picture its own column: the number starts further right there, and the line under the row with it. */
+val LocalListRow = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** "8.4/10" with a face: green from 7.5, orange from 6, else red. */
 @Composable
-fun ScoreBadge(score: Double?) {
+fun ScoreBadge(score: Double?, list: Boolean = LocalListRow.current) {
     val s = score?.let { Math.round(it * 10).toInt() }?.takeIf { it > 0 } ?: return
     val p = LocalPalette.current
     val c = if (s >= 75) p.green else if (s >= 60) p.orange else p.red
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (s >= 75) R.drawable.ic_face_great else if (s >= 60) R.drawable.ic_face_good else R.drawable.ic_face_meh, size = 15.dp, color = c)
+    Row(horizontalArrangement = Arrangement.spacedBy(if (list) 16.7.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(if (list) Modifier.width(21.dp) else Modifier, Alignment.Center) { Icon(if (s >= 75) R.drawable.ic_face_great else if (s >= 60) R.drawable.ic_face_good else R.drawable.ic_face_meh, size = 15.dp, color = c) }
         Txt("%.1f/10".format(Locale.ROOT, s / 10.0), size = 12.sp, weight = 600, color = c, lines = 1)
     }
 }
