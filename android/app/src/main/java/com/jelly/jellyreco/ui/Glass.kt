@@ -13,7 +13,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -105,27 +107,29 @@ fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifier {
 
 enum class ButtonKind { Glass, Accent }
 
+/** Sizes are the iPhone's; what can be tapped is at least 48 wide and high around it (Compose adds that by itself). */
 @Composable
 fun GlassButton(onClick: () -> Unit, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.Glass, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val p = LocalPalette.current
-    Box(
-        modifier.defaultMinSize(minHeight = 48.dp).press(enabled, onClick).alpha(if (enabled) 1f else 0.55f)
-            .glass(tint = if (kind == ButtonKind.Accent) p.accent.copy(alpha = 0.65f) else Color.Unspecified),
-        Alignment.Center, content = content,
-    )
+    Box(modifier.press(enabled, onClick).alpha(if (enabled) 1f else 0.55f).glass(tint = if (kind == ButtonKind.Accent) p.accent.copy(alpha = if (enabled) 0.65f else 0.25f) else Color.Unspecified), Alignment.Center, content = content)
 }
 
+/** `large`: the iPhone's big buttons (Save, Sign in…). */
 @Composable
-fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.Glass, enabled: Boolean = true) =
+fun TextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.Glass, enabled: Boolean = true, icon: Int? = null, red: Boolean = false, large: Boolean = false, busy: Boolean = false) =
     GlassButton(onClick, modifier, kind, enabled) {
-        Txt(text, Modifier.padding(horizontal = 18.dp, vertical = 12.dp), 16.sp, 600, if (kind == ButtonKind.Accent) Color.White else LocalPalette.current.text, 1)
+        val p = LocalPalette.current; val accent = kind == ButtonKind.Accent; val color = if (accent) Color.White else if (red) p.red else p.accent
+        Row(Modifier.padding(horizontal = if (accent) 18.dp else 12.dp, vertical = if (accent) (if (large) 14.dp else 10.dp) else if (large) 15.dp else 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (busy) Spinner(size = 18.dp, color = color) else icon?.let { Icon(it, size = 20.dp, color = color) }
+            Txt(text, size = 17.sp, weight = if (accent) 600 else 400, color = color, lines = 1)
+        }
     }
 
 /** Bubbles on covers are plain tinted surfaces: there are many of them on pages that scroll. */
 @Composable
 fun Bubble(text: String, tint: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(50)
-    Box(modifier.clip(shape).background(tint, shape).border(0.5.dp, Color.White.copy(alpha = 0.22f), shape).defaultMinSize(minHeight = 22.dp).padding(horizontal = 7.dp), Alignment.Center) {
+    Box(modifier.clip(shape).background(tint, shape).border(0.5.dp, Color.White.copy(alpha = 0.22f), shape).height(22.dp).padding(horizontal = 7.dp), Alignment.Center) {
         Txt(text, size = 11.sp, weight = 700, color = Color.White, lines = 1, tabular = true)
     }
 }

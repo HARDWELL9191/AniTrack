@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +69,7 @@ import com.jelly.jellyreco.ui.isFolderLibrary
 import com.jelly.jellyreco.ui.liveGlass
 import com.jelly.jellyreco.ui.press
 import com.jelly.jellyreco.ui.safe
+import com.jelly.jellyreco.ui.textStyle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
@@ -126,14 +129,15 @@ private fun Tabs(m: AppModel, nav: Navigator) {
         }
         CompositionLocalProvider(LocalBackdrop provides glass) {
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = s.calculateBottomPadding() + 12.dp, start = 16.dp, end = 16.dp).widthIn(max = 460.dp).fillMaxWidth().height(64.dp).glass().padding(horizontal = 6.dp),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(s.calculateBottomPadding(), 21.dp), start = 21.dp, end = 21.dp).widthIn(max = 398.dp).fillMaxWidth().height(62.dp).glass().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TABS.forEachIndexed { i, (name, icon) ->
-                    val color = if (i == nav.tab) p.accent else p.text
-                    Column(Modifier.weight(1f).press { nav.tap(i) }.semantics { selected = i == nav.tab }.padding(vertical = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-                        Icon(icon, size = 24.dp, color = color); Txt(name, size = 11.sp, weight = 600, color = color, lines = 1)
-                    }
+                    val on = i == nav.tab; val color = if (on) p.accent else p.text
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().press { nav.tap(i) }.semantics { selected = on }.then(if (on) Modifier.background(p.text.copy(alpha = if (p.dark) 0.16f else 0.08f), RoundedCornerShape(50)) else Modifier),
+                        Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+                    ) { Icon(icon, size = 28.dp, color = color); androidx.compose.foundation.text.BasicText(name, style = textStyle(11.sp, 500, color).copy(fontSize = 10.sp, lineHeight = 12.sp), maxLines = 1) }
                 }
             }
         }

@@ -101,7 +101,7 @@ private fun About(padding: PaddingValues, back: () -> Unit, licences: () -> Unit
         RowItem("Source code", detail = "github.com/HARDWELL9191/AniTrack, branch jellyreco-android", chevron = true, onClick = { openLink(context, "https://github.com/HARDWELL9191/AniTrack/tree/jellyreco-android") })
         RowItem("Licences and credits", chevron = true, onClick = licences)
     }
-    Txt("Unofficial client for Jellyfin, not affiliated with the Jellyfin project.", size = 14.sp, color = LocalPalette.current.secondary)
+    Txt("Unofficial client for Jellyfin, not affiliated with the Jellyfin project.", size = 15.sp, color = LocalPalette.current.secondary)
 }
 
 @Serializable

@@ -240,8 +240,8 @@ fun Empty(title: String, icon: Int, text: String = "", action: @Composable () ->
 
 /** A round glass button at the top of a page. */
 @Composable
-fun RoundButton(icon: Int, label: String, color: Color = LocalPalette.current.text, on: Boolean? = null, onClick: () -> Unit) =
-    GlassButton(onClick, Modifier.size(48.dp).semantics { contentDescription = label; on?.let { selected = it } }) { Icon(icon, size = 22.dp, color = color) }
+fun RoundButton(icon: Int, label: String, color: Color = LocalPalette.current.accent, on: Boolean? = null, onClick: () -> Unit) =
+    GlassButton(onClick, Modifier.size(44.dp).semantics { contentDescription = label; on?.let { selected = it } }) { Icon(icon, size = 24.dp, color = color) }
 
 /** A button that opens a menu under itself. */
 @Composable
@@ -252,11 +252,13 @@ fun MenuButton(parts: () -> List<MenuPart>, modifier: Modifier = Modifier, enabl
 }
 
 @Composable
-fun Dropdown(text: String, icon: Int? = null, enabled: Boolean = true, parts: () -> List<MenuPart>) = MenuButton(parts, enabled = enabled) {
-    Row(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        icon?.let { Icon(it, size = 18.dp) }
-        Txt(text, Modifier.weight(1f, false), 15.sp, 600, lines = 1)
-        Icon(R.drawable.ic_expand_more, size = 18.dp)
+fun Dropdown(text: String, icon: Int? = null, enabled: Boolean = true, modifier: Modifier = Modifier, count: Int? = null, parts: () -> List<MenuPart>) = MenuButton(parts, modifier, enabled) {
+    val c = LocalPalette.current.accent
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        icon?.let { Icon(it, Modifier.height(18.dp), 18.dp, c) }
+        Txt(text, Modifier.weight(1f, false), 15.sp, 600, c, 1)
+        count?.let { Txt("($it)", size = 15.sp, weight = 600, color = c, lines = 1) }   // never cut off: the text gives way first
+        Icon(R.drawable.ic_expand_more, Modifier.height(18.dp), 16.dp, c)
     }
 }
 
@@ -296,4 +298,4 @@ fun Refreshable(refresh: suspend () -> Unit, top: Dp, content: @Composable BoxSc
 
 /** Side by side while there's room, else on the next line. */
 @Composable
-fun Bar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Row(modifier.fillMaxWidth().padding(horizontal = 16.dp).defaultMinSize(minHeight = 48.dp), Arrangement.spacedBy(10.dp, Alignment.End), Alignment.CenterVertically, content)
+fun Bar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp, Alignment.End), Alignment.CenterVertically, content)

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,13 +34,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -53,7 +61,9 @@ import com.jelly.jellyreco.R
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
-val BAR = 56.dp
+/** The row of buttons at the top (44 high) with its space below, and a page's big title under it. */
+val BAR = 54.dp
+private val BIG = 52.dp
 
 /** Room for the status bar and the tab bar. */
 @Composable
@@ -62,25 +72,32 @@ fun safe(): PaddingValues {
     return PaddingValues(s.calculateStartPadding(dir), s.calculateTopPadding(), s.calculateEndPadding(dir), s.calculateBottomPadding())
 }
 
-/** A page: its title and glass buttons stay on top while the content goes under them. `over`: the content starts at the very top (details). */
+/**
+ * A page: its glass buttons stay on top while the content goes under them. A tab's first page has its title beside the buttons; other pages
+ * a big one below them that goes away as you scroll and shows small in the bar then. `small`: only that small one. `over`: the content starts at the very top (details).
+ */
 @Composable
-fun Frame(title: String, over: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+fun Frame(title: String, over: Boolean = false, small: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
     val p = LocalPalette.current; val nav = LocalNavigator.current; val s = safe(); val top = s.calculateTopPadding(); val dir = LocalLayoutDirection.current
     val behind = rememberLayerBackdrop(onDraw = { drawRect(p.page); drawContent() })
-    val root = LocalEntry.current.page == Page.Root
+    val root = LocalEntry.current.page == Page.Root; val big = !root && !over && !small
+    val scrolled = LocalEntry.current.keep("scrolled") { mutableFloatStateOf(0f) }; val room = with(LocalDensity.current) { BIG.toPx() }
+    val follow = remember { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { scrolled.floatValue = (scrolled.floatValue - consumed.y).coerceAtLeast(0f); return Offset.Zero } } }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().layerBackdrop(behind)) {
-            content(PaddingValues(s.calculateStartPadding(dir), if (over) 0.dp else top + BAR + 8.dp, s.calculateEndPadding(dir), s.calculateBottomPadding() + 96.dp))
+        Box(Modifier.fillMaxSize().layerBackdrop(behind).nestedScroll(follow)) {
+            content(PaddingValues(s.calculateStartPadding(dir), if (over) 0.dp else top + BAR + if (big) BIG else 0.dp, s.calculateEndPadding(dir), s.calculateBottomPadding() + 86.dp))
+            if (big) Box(Modifier.fillMaxWidth().padding(top = top + BAR, start = s.calculateStartPadding(dir) + 16.dp, end = s.calculateEndPadding(dir) + 16.dp).height(BIG).graphicsLayer { translationY = -scrolled.floatValue; alpha = (1 - scrolled.floatValue / room).coerceIn(0f, 1f) }, Alignment.CenterStart) {
+                Txt(title, size = 34.sp, weight = 700, lines = 1)
+            }
         }
-        if (!over) Spacer(Modifier.fillMaxWidth().height(top + BAR + 8.dp).background(Brush.verticalGradient(0f to p.page, 0.7f to p.page.copy(alpha = 0.9f), 1f to p.page.copy(alpha = 0f))))
+        if (!over) Spacer(Modifier.fillMaxWidth().height(top + BAR).background(Brush.verticalGradient(0f to p.page, 0.7f to p.page.copy(alpha = 0.9f), 1f to p.page.copy(alpha = 0f))))
         CompositionLocalProvider(LocalBackdrop provides if (liveGlass()) behind else null) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = top, start = s.calculateStartPadding(dir) + 16.dp, end = s.calculateEndPadding(dir) + 16.dp).height(BAR),
-                Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-            ) {
-                if (!root) RoundButton(R.drawable.ic_arrow_back, "Back") { nav.back() }
-                Txt(title, Modifier.weight(1f), if (root) 32.sp else 18.sp, if (root) 700 else 600, lines = 1)
-                actions()
+            Box(Modifier.fillMaxWidth().padding(top = top, start = s.calculateStartPadding(dir) + 16.dp, end = s.calculateEndPadding(dir) + 16.dp).height(44.dp)) {
+                if (!root) Txt(title, Modifier.align(Alignment.Center).padding(horizontal = 104.dp).graphicsLayer { alpha = if (small) 1f else if (over) 0f else ((scrolled.floatValue - room * 0.6f) / (room * 0.4f)).coerceIn(0f, 1f) }, 17.sp, 600, lines = 1)
+                Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    if (root) Txt(title, Modifier.weight(1f), 34.sp, 700, lines = 1, exact = true) else { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { nav.back() }; Spacer(Modifier.weight(1f)) }
+                    actions()
+                }
             }
         }
     }
@@ -107,19 +124,20 @@ fun OverlayHost(backdrop: com.kyant.backdrop.Backdrop?) {
                         val left = if (menu.anchor.center.x > limits.maxWidth / 2f) menu.anchor.right.toInt() - c.width else menu.anchor.left.toInt()
                         val y = if (under) menu.anchor.bottom.toInt() + gap else menu.anchor.top.toInt() - gap - c.height
                         layout(limits.maxWidth, limits.maxHeight) { c.place(left.coerceIn(gap, maxOf(gap, limits.maxWidth - c.width - gap)), y.coerceIn(top, maxOf(top, bottom - c.height))) }
-                    }.widthIn(min = 220.dp).glass(24.dp, p.card.copy(alpha = 0.78f)).clip(RoundedCornerShape(24.dp)).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    }.widthIn(min = 250.dp).glass(34.dp, p.card.copy(alpha = 0.78f)).clip(RoundedCornerShape(34.dp)).verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
                 ) {
                     menu.parts.forEach { part ->
                         when (part) {
                             is MenuLine -> Spacer(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(0.5.dp).background(p.line))
-                            is MenuTitle -> Txt(part.text, Modifier.padding(horizontal = 18.dp, vertical = 6.dp), 13.sp, 600, p.secondary)
+                            is MenuTitle -> Txt(part.text, Modifier.padding(horizontal = 26.dp, vertical = 6.dp), 13.sp, 600, p.secondary)
                             is MenuItem -> Row(
-                                Modifier.press { o.menu = null; part.onClick() }.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp),
-                                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                                Modifier.press { o.menu = null; part.onClick() }.fillMaxWidth().defaultMinSize(minHeight = 38.dp).padding(start = 26.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+                                Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
                             ) {
                                 val color = if (part.red) p.red else p.text
-                                Column(Modifier.weight(1f, false).fillMaxWidth()) { Txt(part.text, size = 16.sp, color = color); part.detail?.takeIf { it.isNotEmpty() }?.let { Txt(it, size = 12.sp, color = p.secondary) } }
-                                if (part.checked) Icon(R.drawable.ic_check, size = 20.dp, color = p.accent, label = "Chosen") else part.icon?.let { Icon(it, size = 20.dp, color = color) }
+                                // The check or the picture is on the left, as in every iPhone menu.
+                                Box(Modifier.size(24.dp), Alignment.Center) { if (part.checked) Icon(R.drawable.ic_check, size = 20.dp, color = p.accent, label = "Chosen") else part.icon?.let { Icon(it, size = 20.dp, color = if (part.red) p.red else p.accent) } }
+                                Column(Modifier.weight(1f, false).fillMaxWidth()) { Txt(part.text, size = 17.sp, color = color); part.detail?.takeIf { it.isNotEmpty() }?.let { Txt(it, size = 12.sp, color = p.secondary) } }
                             }
                         }
                     }
@@ -137,7 +155,7 @@ fun Ask(title: String, text: String, yes: String, red: Boolean = false, cancel: 
     BackHandler { close() }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) {
         Column(Modifier.padding(32.dp).widthIn(max = 340.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(p.card).padding(22.dp), Arrangement.spacedBy(12.dp)) {
-            Txt(title, size = 18.sp, weight = 700)
+            Txt(title, size = 17.sp, weight = 700)
             if (text.isNotEmpty()) Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) { Txt(text, size = 15.sp, color = p.secondary) }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 if (cancel) TextButton("Cancel", close, Modifier.weight(1f))
@@ -158,7 +176,7 @@ fun Sheet(title: String, open: Boolean, close: () -> Unit, left: @Composable () 
             CompositionLocalProvider(LocalBackdrop provides null) {
                 content(PaddingValues(top = 68.dp, bottom = s.calculateBottomPadding() + 24.dp))
                 Row(Modifier.fillMaxWidth().background(p.page.copy(alpha = 0.94f)).padding(horizontal = 16.dp).height(64.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    left(); Txt(title, Modifier.weight(1f), 18.sp, 700, lines = 1); TextButton(done, close)
+                    left(); Txt(title, Modifier.weight(1f), 17.sp, 700, lines = 1); TextButton(done, close)
                 }
             }
         }
