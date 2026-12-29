@@ -60,7 +60,9 @@ actor SemanticEngine {
 
     private func cacheURL(_ backend: Backend) -> URL {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return dir.appendingPathComponent("jellyreco-embeddings-\(backend.rawValue)-v1.bin")
+        // (v1 also had vectors of TMDB's descriptions, which aren't used with AI any more.)
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent("jellyreco-embeddings-\(backend.rawValue)-v1.bin"))
+        return dir.appendingPathComponent("jellyreco-embeddings-\(backend.rawValue)-v2.bin")
     }
 
     // MARK: Model lifecycle

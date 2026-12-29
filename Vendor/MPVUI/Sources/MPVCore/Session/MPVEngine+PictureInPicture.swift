@@ -28,7 +28,7 @@ package extension MPVSession {
                 self.nativePiPCompositionRequestID &+= 1
                 guard self.handle != nil,
                       self.videoOutput == .sampleBuffer,
-                      self.setPropertyImmediately("avfoundation-pip-active", to: enabled ? "yes" : "no") >= 0
+                      self.setPropertyImmediately("avfoundation-pip-active", to: self.compositesForPiP(enabled) ? "yes" : "no") >= 0
                 else {
                     continuation.resume(returning: nil)
                     return
@@ -52,30 +52,31 @@ package extension MPVSession {
         while !Task.isCancelled, start.duration(to: clock.now) < .seconds(2) {
             let acknowledged: Bool? = await withCheckedContinuation { continuation in
                 queue.async { [weak self] in
-                    guard let self,
-                          self.isCurrentNativePiPRequest(request),
-                          self.getFlag("avfoundation-pip-active") == enabled
-                    else {
+                    guard let self, self.isCurrentNativePiPRequest(request) else {
                         continuation.resume(returning: nil)
                         return
                     }
 
-                    let mode = self.getInt64("avfoundation-video-statistics/osd-mode")
+                    // JellyReco: the video track (and so Dolby Vision) may only be known by now.
+                    let composites = self.compositesForPiP(enabled)
+                    if self.getFlag("avfoundation-pip-active") != composites {
+                        let changed = enabled && !composites
+                            && self.setPropertyImmediately("avfoundation-pip-active", to: "no") >= 0
+                        continuation.resume(returning: changed ? false : nil)
+                        return
+                    }
+
                     // During rollback the rejected frame can still be the latest
                     // one until the VO has processed the option change.
-                    if enabled, mode == 3 {
-                        continuation.resume(returning: nil)
-                        return
-                    }
-                    // Preserved Dolby Vision overrides forced composition when
-                    // inline. Trust the acknowledged mode of the submitted frame.
-                    if !enabled, mode == 1, self.renderTarget?.osdLayerAddress != nil {
-                        continuation.resume(returning: true)
-                        return
-                    }
-                    let composite = enabled || self.getFlag("avfoundation-composite-osd") == true
-                        || self.renderTarget?.osdLayerAddress == nil
-                    continuation.resume(returning: mode == (composite ? 2 : 1))
+                    continuation.resume(
+                        returning: MPVNativePiPSubtitles.isReady(
+                            mode: self.getInt64("avfoundation-video-statistics/osd-mode"),
+                            requested: enabled,
+                            dolbyVision: self.showsDolbyVision,
+                            hasInlineLayer: self.renderTarget?.osdLayerAddress != nil,
+                            alwaysComposites: self.getFlag("avfoundation-composite-osd") == true
+                        )
+                    )
                 }
             }
             if acknowledged == true {
@@ -178,6 +179,20 @@ package extension MPVSession {
 
     func seekForPictureInPicture(to time: Duration) async -> Bool {
         await (try? performSeek(.absolute(time), timeout: .seconds(8), pausesAfterEnd: true)) != nil
+    }
+
+    /// On the native output a Dolby Vision frame always keeps its metadata: one without is refused
+    /// (and the app then plays the file with its other renderer).
+    private var showsDolbyVision: Bool {
+        getInt64("current-tracks/video/dolby-vision-profile") != nil
+    }
+
+    private func compositesForPiP(_ requested: Bool) -> Bool {
+        MPVNativePiPSubtitles.composites(
+            requested: requested,
+            dolbyVision: showsDolbyVision,
+            hasInlineLayer: renderTarget?.osdLayerAddress != nil
+        )
     }
 
     private func isCurrentNativePiPRequest(_ request: NativePiPCompositionRequest) -> Bool {

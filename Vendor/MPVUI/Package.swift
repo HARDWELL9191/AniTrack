@@ -2,7 +2,7 @@
 
 import PackageDescription
 
-// MPVUI 0.14.0 (LePips/MPVUI, MIT), its Swift sources with four changed lines (search for "JellyReco:"), with
+// MPVUI 0.14.0 (LePips/MPVUI, MIT), its Swift sources with a few changes (search for "JellyReco:"), with
 // the native library replaced by JellyReco's build: the same MPVUI recipe built from source on
 // GitHub Actions with the newest libraries plus JellyReco's mpv patches (libmpv/patches/mpv on the libmpv-build branch,
 // workflow "libmpv build"). Android and test targets are left out.

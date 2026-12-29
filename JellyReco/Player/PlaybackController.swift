@@ -1394,9 +1394,9 @@ final class PlaybackController {
                 }
             }
         }
-        setSubtitleProperty("sub-image-bottom", String(format: "%.2f", pictureBottom < 0 ? -1 : min(100, max(40, pictureBottom))))
+        setSubtitleProperty("sub-image-bottom", SubtitlePlacement.percent(pictureBottom, 40...100))
         setSubtitleProperty("sub-image-bottom-mode", pictureBottomMode)
-        setSubtitleProperty("sub-image-top", String(format: "%.2f", pictureTop < 0 ? -1 : min(60, pictureTop)))
+        setSubtitleProperty("sub-image-top", SubtitlePlacement.percent(pictureTop, 0...60))
         setSubtitleProperty("sub-ass-override", override)
         setSubtitleProperty("sub-ass-force-font", Self.mpvASSForceFont(settings.subtitleASSMode))
         setSubtitleProperty("sub-ass-style-overrides", styleOverrides)   // reloads the subtitles when it changes

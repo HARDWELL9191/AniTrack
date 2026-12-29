@@ -10,10 +10,8 @@ import Observation
 ///    the library you're browsing counts 1.5×, the rest still helps.
 /// 2. "Fans also liked": Jellyfin's own Similar items for your strongest likes (the library
 ///    equivalent of AniList fan recommendations).
-/// 3. On-device AI: Apple's Natural Language model embeds each overview on the iPhone and
-///    compares it with a taste vector built from your favourites. Cached on disk; skipped in
-///    Low Power Mode or when the phone is hot.
-/// "Why would I like this?" is written by Apple Intelligence on device, only when asked.
+/// No AI here: Jellyfin's descriptions mostly come from TMDB, whose API terms (1.C) don't allow their
+/// content to be used with AI. Only the AniList picks use it.
 @Observable
 @MainActor
 final class RecoEngine {
@@ -38,7 +36,6 @@ final class RecoEngine {
     @ObservationIgnored private var kinds: [String: TasteKind] = [:]
     @ObservationIgnored private var tagScale: (lo: Double, hi: Double) = (0, 1)
     @ObservationIgnored private var fan: [String: Double] = [:]
-    @ObservationIgnored private var semantic: [String: Float] = [:]
     @ObservationIgnored private var matchMemo: [String: Int] = [:]
     @ObservationIgnored private var buildTask: Task<Void, Never>?
     @ObservationIgnored private var debounce: Task<Void, Never>?
@@ -83,7 +80,6 @@ final class RecoEngine {
         weights = [:]
         kinds = [:]
         fan = [:]
-        semantic = [:]
         matchMemo = [:]
         similarCache = [:]
         dirty = true
@@ -122,7 +118,6 @@ final class RecoEngine {
         refreshIds = []
         if !ids.isEmpty { await reread(ids, reader: reader) }
         if Task.isCancelled || epoch != started { return }
-        if model?.settings.useOnDeviceAI == false { semantic = [:] }   // AI turned off: no AI in the match %
         rebuildProfile()
         dirty = false
     }
@@ -311,19 +306,11 @@ final class RecoEngine {
 
         // 2) Taste profile + Similar ("fans also liked") from your strongest likes.
         let seenChanges = changes
-        if !model.settings.useOnDeviceAI { semantic = [:] }   // AI turned off: no AI in the match %
         rebuildProfile()
         profileReady = true
         await collectSimilar(reader: reader)
         if Task.isCancelled { return }
 
-        // 3) The on-device AI pass over the best unwatched titles of each library.
-        if model.settings.useOnDeviceAI && SemanticEngine.shouldRunNow {
-            let shortlist = await semanticShortlist()
-            if Task.isCancelled { return }
-            await runSemantic(shortlist: shortlist)
-            if Task.isCancelled { return }
-        }
         built = true
         if changes == seenChanges { dirty = false }
     }
@@ -509,110 +496,6 @@ final class RecoEngine {
         version &+= 1
     }
 
-    // MARK: AI pass
-
-    static func embeddingInput(_ item: BaseItem) -> SemanticEngine.Input {
-        let genres = (item.genres ?? []).joined(separator: ", ")
-        let tags = (item.tags ?? []).prefix(6).joined(separator: ", ")
-        let text = "\(item.displayName). \(genres). \(tags). \(String(item.plainOverview.prefix(500)))"
-        return SemanticEngine.Input(key: "\(item.id)|\(SemanticEngine.stableKey(text))", text: text)
-    }
-
-    /// The best ~120 unwatched titles of each library and of All, by taste, "fans also liked" and
-    /// rating (history in a library counts 1.5× for that library): what the AI pass compares.
-    /// Scored off the main thread.
-    private func semanticShortlist() async -> [BaseItem] {
-        myListIds = Set(model?.myList.compactMap(\.serverId) ?? [])
-        let candidates = snapshot.mapValues { $0.filter(isCandidate) }
-        var collected: [(library: String?, weight: Double, item: BaseItem)] = []
-        for (id, w) in weights {
-            if let item = byId[id] { collected.append((itemLibrary[id], w, item)) }
-        }
-        let history = collected
-        let base = profile
-        let fan = self.fan
-        return await Task.detached(priority: .utility) {
-            Self.shortlist(candidates: candidates, history: history, base: base, fan: fan, perSource: 120)
-        }.value
-    }
-
-    private nonisolated static func shortlist(candidates: [String: [BaseItem]],
-                                              history: [(library: String?, weight: Double, item: BaseItem)],
-                                              base: TasteProfile, fan: [String: Double], perSource: Int) -> [BaseItem] {
-        let historyVectors = history.map { (library: $0.library, weight: $0.weight, vector: TasteProfile.vector(for: $0.item)) }
-        func score(_ item: BaseItem, _ similarity: Double) -> Double {
-            let c = fan[item.id] ?? 0
-            let q = (item.communityRating ?? 6.5) / 10
-            return 0.45 * c + 0.40 * max(0, similarity) + 0.15 * q
-        }
-        var result: [BaseItem] = []
-        var taken: Set<String> = []
-        func take(_ scored: [(BaseItem, Double)]) {
-            for (item, _) in scored.sorted(by: { $0.1 > $1.1 }).prefix(perSource) where taken.insert(item.id).inserted {
-                result.append(item)
-            }
-        }
-        var all: [(BaseItem, Double)] = []
-        var inAll: Set<String> = []
-        for (lib, items) in candidates {
-            // History in this library counts 1.5×: a tailored profile per library.
-            var p = TasteProfile()
-            for h in historyVectors { p.add(vector: h.vector, weight: h.library == lib ? h.weight * 1.5 : h.weight) }
-            p.finalize()
-            var scored: [(BaseItem, Double)] = []
-            scored.reserveCapacity(items.count)
-            for item in items {
-                let v = TasteProfile.vector(for: item)   // once, for this library and for All
-                scored.append((item, score(item, p.similarity(toVector: v))))
-                if inAll.insert(item.id).inserted { all.append((item, score(item, base.similarity(toVector: v)))) }
-            }
-            take(scored)
-        }
-        take(all)
-        return result
-    }
-
-    private func runSemantic(shortlist: [BaseItem]) async {
-        // Anchors: your strongest likes and dislikes. Candidates: the shortlist.
-        let anchors = weights.filter { abs($0.value) >= 0.4 }
-            .sorted { abs($0.value) > abs($1.value) }
-            .prefix(50)
-            .compactMap { byId[$0.key] }
-            .filter { !$0.plainOverview.isEmpty }
-        guard !anchors.isEmpty else { return }
-        // A title can be both (thumbs up/down but not watched yet): keyed by id, never a duplicate key.
-        let embedded = anchors + shortlist
-        let inputs = embedded.map(Self.embeddingInput)
-        var keyOf: [String: String] = [:]
-        for (item, input) in zip(embedded, inputs) { keyOf[item.id] = input.key }
-        let vectors = await Task.detached(priority: .utility) {
-            await SemanticEngine.shared.vectors(for: inputs)
-        }.value
-        guard !Task.isCancelled else { return }
-
-        var taste: [Float] = []
-        for a in anchors {
-            guard let key = keyOf[a.id], let v = vectors[key] else { continue }
-            if taste.isEmpty { taste = [Float](repeating: 0, count: v.count) }
-            SemanticEngine.accumulate(v, scale: Float(weights[a.id] ?? 0), into: &taste)
-        }
-        guard !taste.isEmpty else { return }
-        taste = SemanticEngine.normalized(taste)
-
-        var sims: [String: Float] = [:]
-        for item in shortlist {
-            guard let key = keyOf[item.id], let v = vectors[key] else { continue }
-            sims[item.id] = SemanticEngine.cosine(taste, v)
-        }
-        let sorted = sims.values.sorted()
-        guard sorted.count >= 3 else { return }
-        let lo = sorted[Int(Double(sorted.count - 1) * 0.1)], hi = sorted[Int(Double(sorted.count - 1) * 0.9)]
-        let span = max(hi - lo, 0.0001)
-        semantic = sims.mapValues { max(-1, min(1, ($0 - lo) / span)) }
-        matchMemo = [:]
-        version &+= 1
-    }
-
     // MARK: Match %
 
     /// Personal match % for any movie/series in your libraries (nil until history exists).
@@ -635,7 +518,6 @@ final class RecoEngine {
         if let memo = matchMemo[target.id] { return memo }
         let raw = profile.similarity(to: target, excludingWeight: weights[target.id] ?? 0)
         var z = max(-1, min(1, (raw - tagScale.lo) / (tagScale.hi - tagScale.lo)))
-        if let sem = semantic[target.id] { z = 0.55 * z + 0.45 * Double(sem) }
         if let f = fan[target.id], f > 0, z < 1 { z += (1 - z) * 0.5 * f }
         let percent = z >= 0 ? Int((50 + 49 * min(z, 1)).rounded()) : Int((50 + 30 * z).rounded())
         matchMemo[target.id] = percent
@@ -644,7 +526,7 @@ final class RecoEngine {
 
     /// "More like this": unwatched titles on your server close to this specific one.
     /// Local only. Candidates are Jellyfin's similar items plus the closest titles by genres,
-    /// tags and studio; the on-device AI then compares their overviews with this title's.
+    /// tags and studio.
     func moreLike(_ item: BaseItem) async -> [BaseItem] {
         guard let model, let reader = model.reader else { return [] }
         if snapshot.isEmpty { await ensureBuilt() }
@@ -679,28 +561,9 @@ final class RecoEngine {
         let candidates = pool.values.filter { !model.isPlayed($0) && !model.isNotForMe($0) }
         guard !candidates.isEmpty else { return [] }
 
-        var semantic: [String: Float] = [:]
-        if model.settings.useOnDeviceAI && SemanticEngine.shouldRunNow {
-            let baseInput = Self.embeddingInput(base)
-            let inputs = candidates.map(Self.embeddingInput)
-            let vectors = await Task.detached(priority: .userInitiated) {
-                await SemanticEngine.shared.vectors(for: [baseInput] + inputs)
-            }.value
-            if let bv = vectors[baseInput.key] {
-                for (c, input) in zip(candidates, inputs) {
-                    if let v = vectors[input.key] { semantic[c.id] = SemanticEngine.cosine(bv, v) }
-                }
-            }
-        }
-        let sims = semantic.values.sorted()
-        let lo = sims.first ?? 0, hi = sims.last ?? 1
-        let span = max(hi - lo, 0.0001)
         func score(_ c: BaseItem) -> Double {
             let tag = tagScore[c.id] ?? one.similarity(to: c)
             let mine = Double(match(for: c) ?? 60) / 100
-            if let s = semantic[c.id] {
-                return 0.45 * Double((s - lo) / span) + 0.35 * tag + 0.20 * mine
-            }
             return 0.65 * tag + 0.35 * mine
         }
         // Each title scored once, then sorted.
@@ -728,14 +591,6 @@ final class RecoEngine {
     func libraryItem(_ id: String) -> BaseItem? { byId[id] }
 
     func source(_ id: String) -> Source? { sources.first { $0.id == id } }
-
-    /// Titles you loved most (for explanations).
-    func topLiked(in sourceId: String, limit: Int = 8) -> [String] {
-        weights.filter { $0.value > 0.6 && (sourceId == RecoSource.all || itemLibrary[$0.key] == sourceId) }
-            .sorted { $0.value > $1.value }
-            .prefix(limit)
-            .compactMap { byId[$0.key]?.displayName }
-    }
 }
 
 // MARK: - Taste profile (genres, tags, studios)

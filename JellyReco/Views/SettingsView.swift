@@ -752,7 +752,7 @@ struct ForYouSettingsView: View {
             }
             AniListSettingsSection()
             Section {
-                Toggle("On-device AI ranking", isOn: $s.useOnDeviceAI)
+                Toggle("On-device AI ranking for anime", isOn: $s.useOnDeviceAI)
                     .onChange(of: s.useOnDeviceAI) { _, _ in model.reco.listChanged() }
                 Toggle("Count shows I'm watching as liked", isOn: $s.includeWatchingAsLiked)
                     .onChange(of: s.includeWatchingAsLiked) { _, _ in model.reco.listChanged() }
@@ -772,9 +772,9 @@ struct ForYouSettingsView: View {
                 .disabled(model.reco.isBuilding)
                 Button("Reset \"Not for me\" on For You picks") { Task { await model.clearExternal(.notforme) } }
                     .disabled(model.externalNotForMe.isEmpty)
-                LabeledContent("AI explanations", value: explainer)
+                LabeledContent("AI explanations for anime", value: explainer)
             } footer: {
-                Text("For You never suggests anything already on your server: titles are matched by the TMDB, IMDb and TVDB ids Jellyfin stored, then by title and year. Your taste comes from what you finished, favourited or are watching on your server (the chosen library counts most), what you plan to watch, what you gave up on, and what you marked Not for me. With Learn from what's on this server on, titles you have but haven't watched count a little too: best when you choose what's on it. The AI reads your library with read-only requests: it can't change, move or delete anything. My List, Not for me, Already seen and your settings are saved in your account's private JellyReco storage on your server, so they follow you to every device. The on-device AI step pauses in Low Power Mode or when the phone is hot.")
+                Text("For You never suggests anything already on your server: titles are matched by the TMDB, IMDb and TVDB ids Jellyfin stored, then by title and year. Your taste comes from what you finished, favourited or are watching on your server (the chosen library counts most), what you plan to watch, what you gave up on, and what you marked Not for me. With Learn from what's on this server on, titles you have but haven't watched count a little too: best when you choose what's on it. For You reads your library with read-only requests: it can't change, move or delete anything. My List, Not for me, Already seen and your settings are saved in your account's private JellyReco storage on your server, so they follow you to every device. The on-device AI is only for AniList picks (TMDB doesn't allow AI on its movies and shows) and pauses in Low Power Mode or when the phone is hot.")
             }
             Section("Libraries offered") {
                 ForEach(model.reco.sources.filter { $0.id != RecoSource.all }) { src in

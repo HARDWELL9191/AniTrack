@@ -131,8 +131,8 @@ struct AniListMediaCard: View {
 }
 
 /// AniReco's pick card, word for word: cover, "Pick N", match %, facts, score, why, chips,
-/// synopsis, "Why would I like this?", then Plan to watch / Details, Not for me / Already
-/// watched, More like this / Another pick.
+/// synopsis, "Why would I like this?", then Plan to watch / Details, Not for me / Watched,
+/// More like this / Another pick.
 struct AniListPickCard: View {
     @Environment(AppModel.self) private var model
     let rec: Recommendation
@@ -225,7 +225,7 @@ struct AniListPickCard: View {
                                 // Only counts as handled if AniList saved it (else it stays put).
                                 if await anilist.markCompleted(rec.media) { onWatched() }
                             }
-                        } label: { GridButtonLabel("Already watched", "eye.fill") }
+                        } label: { GridButtonLabel("Watched", "eye.fill") }
                         .buttonStyle(.glass)
                     }
                     Button { showMoreLikeThis = true } label: { GridButtonLabel("More like this", "square.stack.3d.up") }

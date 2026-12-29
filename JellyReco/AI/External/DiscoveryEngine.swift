@@ -22,8 +22,8 @@ struct ExternalPick: Identifiable, Hashable, Codable {
 /// 3. Well-rated titles in your favourite genres are added (anime = Animation + Japanese).
 /// 4. Anything already on your server is removed (TMDB/IMDb/TVDB id or title + year), as are
 ///    titles on My List, marked Seen or Not for me.
-/// 5. The short list is re-ranked on the iPhone: genre/keyword match with your taste and
-///    Apple's on-device language model comparing each overview with your favourites.
+/// 5. The short list is ranked by those lists, the genre/keyword match with your taste and the ratings.
+///    Never with AI: TMDB's API terms (1.C) don't allow their content to be used with it.
 @Observable
 @MainActor
 final class DiscoveryEngine {
@@ -34,7 +34,6 @@ final class DiscoveryEngine {
     private(set) var isBuilding: Set<String> = []
     private(set) var errors: [String: String] = [:]
     private(set) var builtAt: [String: Date] = [:]
-    private(set) var usedAI = false
     /// What the build is doing right now, per build (shown under the spinner).
     private(set) var status: [String: String] = [:]
     @ObservationIgnored private var generation: [String: Int] = [:]
@@ -414,63 +413,16 @@ final class DiscoveryEngine {
             shortlist[i].tag = max(0, profile.similarity(to: Self.pseudoItem(shortlist[i].title)))
         }
 
-        // 5) On-device AI: overviews compared with your favourites' (and away from dislikes).
-        var semantic: [String: Double] = [:]
-        var nearest: [String: [String]] = [:]
-        let aiOn = model.settings.useOnDeviceAI && SemanticEngine.shouldRunNow && !shortlist.isEmpty
-        if aiOn { step("Ranking with on-device AI…") }
-        if aiOn {
-            let anchors = history.filter { abs($0.weight) >= 0.5 && !$0.item.plainOverview.isEmpty }
-                .sorted { abs($0.weight) > abs($1.weight) }.prefix(50)
-            let extDislikes = model.externalNotForMe.prefix(40)
-            let inputs = anchors.map { RecoEngine.embeddingInput($0.item) } + extDislikes.map(\.embeddingInput)
-                + shortlist.map(\.title.embeddingInput)
-            // The on-device model can be slow to load the first time: never wait more than 25 s. (What it
-            // works out after that is saved for the next time.)
-            let vectors = await SemanticEngine.vectors(for: inputs, within: 25)
-            var taste: [Float] = []
-            var likedVectors: [(String, [Float])] = []
-            for a in anchors {
-                guard let v = vectors[RecoEngine.embeddingInput(a.item).key] else { continue }
-                if taste.isEmpty { taste = [Float](repeating: 0, count: v.count) }
-                SemanticEngine.accumulate(v, scale: Float(a.weight), into: &taste)
-                if a.weight > 0.8 { likedVectors.append((a.item.displayName, v)) }
-            }
-            for d in extDislikes {
-                guard let v = vectors[d.embeddingInput.key], !taste.isEmpty else { continue }
-                SemanticEngine.accumulate(v, scale: -0.8, into: &taste)
-            }
-            if !taste.isEmpty {
-                taste = SemanticEngine.normalized(taste)
-                var raw: [String: Float] = [:]
-                for s in shortlist {
-                    guard let v = vectors[s.title.embeddingInput.key] else { continue }
-                    raw[s.title.id] = SemanticEngine.cosine(taste, v)
-                    nearest[s.title.id] = likedVectors.map { ($0.0, SemanticEngine.cosine($0.1, v)) }
-                        .sorted { $0.1 > $1.1 }.prefix(2).map(\.0)
-                }
-                let sorted = raw.values.sorted()
-                if let lo = sorted.first, let hi = sorted.last {
-                    let span = max(hi - lo, 0.0001)
-                    semantic = raw.mapValues { Double(($0 - lo) / span) }
-                }
-            }
-        }
-        usedAI = !semantic.isEmpty
-
+        // 5) The order. (No AI: see the top.)
         for i in shortlist.indices {
             let s = shortlist[i]
-            if let sem = semantic[s.title.id] {
-                shortlist[i].score = 0.30 * s.collab + 0.24 * s.tag + 0.34 * sem + 0.12 * s.quality
-            } else {
-                shortlist[i].score = 0.45 * s.collab + 0.37 * s.tag + 0.18 * s.quality
-            }
+            shortlist[i].score = 0.45 * s.collab + 0.37 * s.tag + 0.18 * s.quality
         }
         shortlist.sort { $0.score > $1.score }
         let top = max(shortlist.first?.score ?? 1, 0.0001)
         let result = shortlist.prefix(60).map { s -> ExternalPick in
             let ratio = s.score / top
-            let because = Array((reasons[s.title.id] ?? nearest[s.title.id] ?? []).prefix(3))
+            let because = Array((reasons[s.title.id] ?? []).prefix(3))
             return ExternalPick(title: s.title, score: s.score,
                                 match: Int((max(0.5, min(0.99, 0.56 + 0.43 * ratio)) * 100).rounded()),
                                 because: because,

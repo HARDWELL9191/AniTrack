@@ -443,7 +443,7 @@ struct ForYouView: View {
             VStack(spacing: 14) {
                 ProgressView()
                 Text("Learning from \(model.reco.sourceName(sourceId))…").font(.headline)
-                Text(discovery.buildStatus(sourceId, genre: genre) ?? "Comparing what you finished on your server with what's out there\(model.settings.useOnDeviceAI ? ", with on-device AI" : "").")
+                Text(discovery.buildStatus(sourceId, genre: genre) ?? "Comparing what you finished on your server with what's out there.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .contentTransition(.opacity)
                     .animation(.easeInOut, value: discovery.buildStatus(sourceId, genre: genre))
@@ -488,7 +488,7 @@ struct ForYouView: View {
 
     private var footer: String {
         let when = discovery.builtAt[sourceId].map { $0.formatted(.relative(presentation: .named)) } ?? "just now"
-        return "Built \(when) from what you watched in \(model.reco.sourceName(sourceId)), TMDB's also-liked lists\(discovery.usedAI ? " and on-device AI" : ""). Nothing here is on your server yet."
+        return "Built \(when) from what you watched in \(model.reco.sourceName(sourceId)), TMDB's also-liked lists. Nothing here is on your server yet."
     }
 }
 
@@ -570,9 +570,6 @@ struct ExternalPickCard: View {
     let onHandled: () -> Void
     let onDetails: () -> Void
 
-    @State private var explanation: String?
-    @State private var isExplaining = false
-    @State private var explainError: String?
     @State private var showMoreLike = false
 
     var body: some View {
@@ -606,8 +603,6 @@ struct ExternalPickCard: View {
                 FlowLayout { ForEach(pick.highlights, id: \.self) { Chip(text: $0) } }
             }
             SelectableText(text: t.overview, style: .subheadline, color: .secondaryLabel, lineLimit: 6)
-
-            aiExplanation
 
             GlassEffectContainer(spacing: 10) {
                 ButtonGrid {
@@ -651,51 +646,7 @@ struct ExternalPickCard: View {
                                              startPoint: .top, endPoint: .bottom))
                 }
         }
-        .onAppear { explanation = PickExplainer.shared.cached(t.id) }
         .sheet(isPresented: $showMoreLike) { ExternalMoreLikeSheet(title: t).presentationDetents([.medium, .large]) }
-    }
-
-    @ViewBuilder
-    private var aiExplanation: some View {
-        if let explanation {
-            Label {
-                Text(explanation).font(.subheadline)
-            } icon: {
-                Image(systemName: "apple.intelligence").foregroundStyle(Theme.accent)
-            }
-            .padding(12)
-            .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        } else {
-            switch PickExplainer.shared.availability {
-            case .available:
-                Button {
-                    Task { await explain() }
-                } label: {
-                    if isExplaining { HStack { ProgressView(); Text("Thinking on-device…") } }
-                    else { Label("Why would I like this?", systemImage: "apple.intelligence") }
-                }
-                .buttonStyle(.glass)
-                .disabled(isExplaining)
-                if let explainError { Text(explainError).font(.caption).foregroundStyle(.secondary) }
-            case .unavailable(let reason):
-                Text(reason).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func explain() async {
-        isExplaining = true
-        explainError = nil
-        defer { isExplaining = false }
-        do {
-            explanation = try await PickExplainer.shared.explain(
-                DiscoveryEngine.pseudoItem(pick.title).withOverview(pick.title.overview),
-                because: pick.because,
-                liked: pick.title.isAniList ? model.anilist.topLiked() : model.reco.topLiked(in: model.reco.currentSourceId),
-                highlights: pick.highlights, noun: noun)
-        } catch {
-            explainError = "Apple Intelligence couldn't write this one (\(error.localizedDescription))."
-        }
     }
 }
 

@@ -62,12 +62,6 @@ struct ExternalTitle: Codable, Hashable, Identifiable {
         if let r = runtime, isMovie, r > 0 { parts.append(Fmt.runtime(Double(r * 60))) }
         return parts.joined(separator: " · ")
     }
-
-    /// Text the on-device model embeds (same recipe as library items, so they compare).
-    var embeddingInput: SemanticEngine.Input {
-        let text = "\(title). \(genres.joined(separator: ", ")). \(tags.prefix(6).joined(separator: ", ")). \(String(overview.prefix(500)))"
-        return SemanticEngine.Input(key: "\(id)|\(SemanticEngine.stableKey(text))", text: text)
-    }
 }
 
 /// Titles normalized for matching ("Mushoku Tensei: Jobless Reincarnation Season 2" → "mushokutenseijoblessreincarnation").

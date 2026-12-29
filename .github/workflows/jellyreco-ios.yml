@@ -53,6 +53,12 @@ jobs:
           swiftc JellyReco/Player/TrackChoice.swift tools/trackcheck/main.swift -o trackcheck
           ./trackcheck tools/track_cases.json
 
+      - name: Test the player's subtitle decisions (place, picture in picture, turning one on)
+        run: |
+          S=Vendor/MPVUI/Sources/MPVCore/Session
+          swiftc -package-name jr JellyReco/Player/SubtitlePlacement.swift $S/MPVNativePiPSubtitles.swift $S/MPVSubtitleCatchUp.swift tools/playertest/main.swift -o playertest
+          ./playertest
+
       - name: Test the season list (one row per show, live AniList data)
         run: |
           swiftc JellyReco/AniList/AniListModels.swift JellyReco/AniList/AnimeSeriesData.swift JellyReco/AniList/AnimeSeries.swift JellyReco/App/DiskCache.swift tools/showgroups/main.swift -o showgroups

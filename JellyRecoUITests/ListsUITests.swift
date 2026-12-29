@@ -259,10 +259,15 @@ final class ListsUITests: XCTestCase {
         }
     }
 
-    private let animeButtons = ["Plan to watch", "Details", "Not for me", "Already watched", "More like this", "Another pick"]
+    private let animeButtons = ["Plan to watch", "Details", "Not for me", "Watched", "More like this", "Another pick"]
     private let movieButtons = ["Add to My List", "Details", "Not for me", "Already seen", "More like this", "Another pick"]
 
     func testPickCard() { checkPickButtons("lists-pick", animeButtons) }
-    func testPickCardMovies() { checkPickButtons("lists-pick-tmdb", movieButtons) }
+    func testPickCardMovies() {
+        checkPickButtons("lists-pick-tmdb", movieButtons)
+        // TMDB doesn't allow AI on its titles.
+        XCTAssertFalse(XCUIApplication().staticTexts.matching(NSPredicate(format: "label CONTAINS 'Apple Intelligence'")).firstMatch.exists)
+        XCTAssertFalse(XCUIApplication().buttons["Why would I like this?"].exists)
+    }
     func testPickCardLargeText() { checkPickButtons("lists-pick", animeButtons, textSize: "UICTContentSizeCategoryXXXL") }
 }

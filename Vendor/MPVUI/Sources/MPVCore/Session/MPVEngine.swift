@@ -109,6 +109,10 @@ public final class MPVSession: @unchecked Sendable {
 
     package var nativePiPCompositionRequestID: UInt64 = 0
 
+    // MARK: - JellyReco: turning on subtitles (MPVSubtitleCatchUp)
+
+    package var subtitleCatchUpTurns: [MPVSubtitleRole: UInt64] = [:]
+
     // MARK: - Diagnostics and color updates
 
     package var lifecycleDiagnostics = MPVEngineLifecycleDiagnostics()

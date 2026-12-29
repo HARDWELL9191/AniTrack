@@ -241,16 +241,72 @@ package extension MPVSession {
         queue.async { [weak self] in
             guard let self, !self.isClosed else { return }
 
+            var catchUp: MPVSubtitleCatchUp?
             if let id {
                 guard id.type == .subtitle,
-                      Self.parseTracks(self.getNode("track-list")).contains(where: { $0.id == id })
+                      let track = Self.parseTracks(self.getNode("track-list")).first(where: { $0.id == id })
                 else {
                     self.publish(.error(.invalidSubtitleTrack(id), fatal: false))
                     return
                 }
+                if !track.isExternal, !(track.isSelected && track.subtitleRole == role) {
+                    catchUp = self.hideSubtitleUntilCaughtUp(role)
+                }
             }
 
             self.selectSubtitleImmediatelyOrDefer(id, for: role)
+            if let catchUp { self.followSubtitleCatchUp(catchUp, for: role) }
+        }
+    }
+
+    // MARK: JellyReco: no old lines after turning on a subtitle (MPVSubtitleCatchUp)
+
+    private func hideSubtitleUntilCaughtUp(_ role: MPVSubtitleRole) -> MPVSubtitleCatchUp? {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard handle != nil, desiredProperties[role.visibilityProperty] != "no",
+              let jumps = demuxerReadState()?.jumps,
+              setPropertyImmediately(role.visibilityProperty, to: "no") >= 0 else { return nil }
+        return MPVSubtitleCatchUp(jumpsBefore: jumps)
+    }
+
+    private func followSubtitleCatchUp(_ catchUp: MPVSubtitleCatchUp, for role: MPVSubtitleRole) {
+        let turn = subtitleCatchUpTurns[role, default: 0] &+ 1
+        subtitleCatchUpTurns[role] = turn
+        checkSubtitleCatchUp(catchUp, for: role, turn: turn, start: .now())
+    }
+
+    private func checkSubtitleCatchUp(
+        _ catchUp: MPVSubtitleCatchUp, for role: MPVSubtitleRole, turn: UInt64, start: DispatchTime
+    ) {
+        queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            // A newer choice hides and shows its own subtitle.
+            guard let self, !self.isClosed, self.subtitleCatchUpTurns[role] == turn else { return }
+
+            let read = self.demuxerReadState()
+            let position = self.getDouble("time-pos").map { $0 + (self.getDouble("demuxer-start-time") ?? 0) }
+            let waited = Double(DispatchTime.now().uptimeNanoseconds &- start.uptimeNanoseconds) / 1e9
+            guard catchUp.isDone(
+                jumps: read?.jumps, isJumping: read?.isJumping ?? false, lastRead: read?.lastRead,
+                position: position, isAtEnd: read?.isAtEnd ?? false, waited: waited
+            ) else {
+                self.checkSubtitleCatchUp(catchUp, for: role, turn: turn, start: start)
+                return
+            }
+            // What was read last still has to be decoded: that happens with the next picture.
+            self.queue.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                guard let self, !self.isClosed, self.subtitleCatchUpTurns[role] == turn else { return }
+                _ = self.setPropertyImmediately(role.visibilityProperty, to: self.desiredProperties[role.visibilityProperty] ?? "yes")
+            }
+        }
+    }
+
+    /// How far mpv has read in the file (the names starting with "debug-" are mpv's own).
+    private func demuxerReadState() -> (jumps: Int64, isJumping: Bool, lastRead: Double?, isAtEnd: Bool)? {
+        withNode("demuxer-cache-state") { node in
+            (jumps: node.field("debug-low-level-seeks")?.scalar.integerValue ?? 0,
+             isJumping: node.field("debug-seeking") != nil,
+             lastRead: node.field("debug-ts-last")?.scalar.doubleValue,
+             isAtEnd: node.field("eof")?.scalar.boolValue == true)
         }
     }
 
