@@ -8,20 +8,11 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.jelly.jellyreco.data.Anime
 import com.jelly.jellyreco.data.Http
-import com.jelly.jellyreco.data.Jellyfin
-import com.jelly.jellyreco.data.Session
-import com.jelly.jellyreco.data.SessionStore
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class App : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
-        store = SessionStore(this)
-        session.value = store.load()
+        model = AppModel(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -29,20 +20,14 @@ class App : Application(), SingletonImageLoader.Factory {
         ImageLoader.Builder(context).components {
             add(OkHttpNetworkFetcherFactory(callFactory = {
                 Http.newBuilder().addInterceptor { chain ->
-                    val r = chain.request()
-                    val c = client()
+                    val r = chain.request(); val c = model.client
                     chain.proceed(if (c != null && r.url.host == c.server.host && r.url.port == c.server.port) r.newBuilder().header("Authorization", c.authorization).build() else r)
                 }.build()
             }))
-        }.crossfade(true).build()
+        }.crossfade(200).build()
 
     companion object {
-        lateinit var store: SessionStore
-        val session = MutableStateFlow<Session?>(null)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        lateinit var model: AppModel; private set
         var picks: List<Anime> = emptyList()
-
-        fun client(): Jellyfin? = session.value?.let { Jellyfin(store.device, it.server.toHttpUrl(), it) }
-        fun signedIn(new: Session?) { store.save(new); session.value = new }
     }
 }

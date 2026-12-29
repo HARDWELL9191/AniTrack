@@ -2,6 +2,8 @@
 # Runs on the emulator (see the workflow). Screenshots end up in shots/.
 set -uo pipefail
 mkdir -p shots; P=com.jelly.jellyreco; R="$P.test/androidx.test.runner.AndroidJUnitRunner"
+# Installed only once Android has really started (its own services were still crashing on Android 17 otherwise).
+for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell dumpsys user 2>/dev/null | grep -q RUNNING_UNLOCKED && adb shell pm path android > /dev/null 2>&1 && break; sleep 2; done; sleep 10
 adb install -r -g "$1"; adb install -r "$2"
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own "Viewing full screen" note

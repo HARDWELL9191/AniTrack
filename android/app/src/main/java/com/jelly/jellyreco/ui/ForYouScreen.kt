@@ -46,7 +46,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.CancellationException
 
 @Composable
-fun ForYouScreen(padding: PaddingValues) {
+fun ForYouScreen() = Frame("For You") { padding ->
     val p = LocalPalette.current
     var picks by remember { mutableStateOf(App.picks) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -66,7 +66,6 @@ fun ForYouScreen(padding: PaddingValues) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally,
     ) {
-        Title("For You")
         Note("First look at this page: popular anime from AniList. The match % is only an example until AniList sign-in is in the app, and buttons don't save anything yet.")
         val pick = picks.getOrNull(index % maxOf(1, picks.size))
         when {

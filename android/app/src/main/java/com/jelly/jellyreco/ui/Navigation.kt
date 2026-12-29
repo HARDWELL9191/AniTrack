@@ -1,0 +1,56 @@
+package com.jelly.jellyreco.ui
+
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
+import com.jelly.jellyreco.data.Item
+
+/** Where a tap leads (the iPhone's ItemLink, LibraryLink, GenreLink, PersonLink and ScreenLink). */
+sealed interface Page {
+    data object Root : Page
+    data class Details(val item: Item) : Page
+    data class Library(val library: Item, val sort: LibrarySort = LibrarySort.Name) : Page
+    data class Genre(val name: String) : Page
+    data class Person(val id: String, val name: String) : Page
+    data object Favourites : Page
+    data object Collections : Page
+}
+
+/** An open page. What it loaded stays with it, so going back shows it at once, at the same spot. */
+class Entry(val page: Page, val key: String) {
+    private val kept = HashMap<String, Any>()
+    @Suppress("UNCHECKED_CAST") fun <T : Any> keep(name: String, make: () -> T): T = kept.getOrPut(name, make) as T
+}
+
+/** The tabs, each with its own pages on top of each other. */
+class Navigator {
+    var tab by mutableIntStateOf(0)
+    private var count = 0
+    private fun entry(p: Page) = Entry(p, "${count++}")
+    val stacks = List(5) { mutableStateListOf(entry(Page.Root)) }
+    val stack get() = stacks[tab]
+    fun open(p: Page) { stack += entry(p) }
+    fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    /** Tapping the tab you're on goes back to its first page. */
+    fun tap(t: Int) { if (t == tab) while (stack.size > 1) back() else tab = t }
+}
+val LocalNavigator = staticCompositionLocalOf<Navigator> { error("no navigator") }
+val LocalEntry = compositionLocalOf<Entry> { error("no page") }
+
+// Menus
+
+sealed interface MenuPart
+data class MenuItem(val text: String, val icon: Int? = null, val detail: String? = null, val checked: Boolean = false, val red: Boolean = false, val onClick: () -> Unit) : MenuPart
+data class MenuTitle(val text: String) : MenuPart
+data object MenuLine : MenuPart
+class Menu(val anchor: Rect, val parts: List<MenuPart>)
+
+class Overlays {
+    var menu by mutableStateOf<Menu?>(null)
+}
+val LocalOverlays = staticCompositionLocalOf { Overlays() }

@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -97,6 +98,19 @@ fun RowItem(title: String, icon: Int? = null, detail: String? = null, color: Col
             detail?.let { Txt(it, size = 13.sp, color = p.secondary) }
         }
         if (chevron) Icon(R.drawable.ic_chevron_right, size = 20.dp, color = p.secondary)
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, on: Boolean, detail: String? = null, change: (Boolean) -> Unit) {
+    val p = LocalPalette.current; val at by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, label = "switch")
+    Row(Modifier.press { change(!on) }.fillMaxWidth().defaultMinSize(minHeight = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp).semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Txt(title, size = 16.sp); detail?.let { Txt(it, size = 13.sp, color = p.secondary) } }
+        // Green when on, as in every JellyReco app.
+        Canvas(Modifier.size(52.dp, 30.dp)) {
+            drawRoundRect(androidx.compose.ui.graphics.lerp(p.line.copy(alpha = 0.3f), p.green, at), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+            val r = size.height / 2 - 2.dp.toPx(); drawCircle(Color.White, r, Offset(size.height / 2 + (size.width - size.height) * at, size.height / 2))
+        }
     }
 }
 

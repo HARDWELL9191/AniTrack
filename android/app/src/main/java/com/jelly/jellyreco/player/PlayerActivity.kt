@@ -57,7 +57,7 @@ class PlayerActivity : ComponentActivity() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun open(i: Intent) {
-        val request = i.getStringExtra("item")?.let { PlayerModel.OnServer(it) }
+        val request = i.getStringExtra("item")?.let { PlayerModel.OnServer(it, i.getDoubleExtra("from", -1.0).takeIf { s -> s >= 0 }, i.number("audio"), i.number("subtitle"), i.getStringExtra("source")) }
             ?: i.data?.let { PlayerModel.OnPhone(it, i.getBooleanExtra("backup", false)) } ?: return finish()
         model = PlayerModel(this, lifecycleScope, request)
         lifecycleScope.launch {
@@ -127,7 +127,9 @@ class PlayerActivity : ComponentActivity() {
 
     companion object {
         private const val ACTION_PIP = "com.jelly.jellyreco.PIP"
-        fun item(c: Context, id: String) = Intent(c, PlayerActivity::class.java).putExtra("item", id)
+        fun item(c: Context, id: String, from: Double? = null, audio: Int? = null, subtitle: Int? = null, source: String? = null) = Intent(c, PlayerActivity::class.java).putExtra("item", id)
+            .putExtra("source", source).apply { from?.let { putExtra("from", it) }; audio?.let { putExtra("audio", it) }; subtitle?.let { putExtra("subtitle", it) } }
+        private fun Intent.number(name: String) = if (hasExtra(name)) getIntExtra(name, 0) else null
         fun file(c: Context, uri: Uri, backup: Boolean = false) =
             Intent(c, PlayerActivity::class.java).setData(uri).putExtra("backup", backup).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

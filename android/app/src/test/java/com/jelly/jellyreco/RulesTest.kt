@@ -2,7 +2,12 @@ package com.jelly.jellyreco
 
 import com.jelly.jellyreco.data.AniList
 import com.jelly.jellyreco.data.AppJson
+import com.jelly.jellyreco.data.Item
 import com.jelly.jellyreco.data.Jellyfin
+import com.jelly.jellyreco.data.Rules
+import com.jelly.jellyreco.data.Saved
+import com.jelly.jellyreco.data.SavedUser
+import com.jelly.jellyreco.data.UserData
 import com.jelly.jellyreco.player.HdrSubtitleColors
 import com.jelly.jellyreco.player.MediaStream
 import com.jelly.jellyreco.player.PgsParser
@@ -58,8 +63,71 @@ class RulesTest {
     }
 
     @Test fun addresses() {
-        assertEquals(listOf("https://a.b/", "http://a.b/", "http://a.b:8096/"), Jellyfin.addresses("a.b").map { "$it" })
-        assertEquals(listOf("https://10.0.0.2:8096/", "http://10.0.0.2:8096/"), Jellyfin.addresses("10.0.0.2:8096").map { "$it" })
+        assertEquals(listOf("http://a.b/", "https://a.b/"), Jellyfin.addresses("a.b").map { "$it" })
+        assertEquals(listOf("http://10.0.0.2:8096/", "https://10.0.0.2:8096/"), Jellyfin.addresses("10.0.0.2:8096").map { "$it" })
         assertEquals(listOf("https://x.y/jf"), Jellyfin.addresses(" https://x.y/jf/web/index.html ").map { "$it" })
+    }
+
+    private fun ep(season: Int, n: Int, played: Boolean = false, at: Long = 0, last: String? = null) =
+        Item("s${season}e$n", type = "Episode", season = season, number = n, seasonId = "s$season", userData = UserData(at, played, lastPlayed = last))
+
+    /** Rewatch first, then Next Up, then season 1; specials only when nothing else is left. */
+    @Test fun wherePlayStartsAShow() {
+        val special = ep(0, 1)
+        assertEquals("s1e1", Rules.startEpisode(listOf(special, ep(1, 1), ep(1, 2)), null)?.id)
+        assertEquals("s1e1", Rules.startEpisode(listOf(special, ep(1, 1), ep(1, 2)), special)?.id)
+        assertEquals("s0e1", Rules.startEpisode(listOf(ep(0, 1, at = 5), ep(1, 1)), ep(0, 1, at = 5))?.id)
+        assertEquals("s1e2", Rules.startEpisode(listOf(ep(1, 1, true), ep(1, 2), ep(1, 3)), ep(1, 2))?.id)
+        assertEquals("s1e4", Rules.startEpisode(listOf(ep(1, 1), ep(1, 2), ep(1, 3, true), ep(1, 4)), null)?.id)
+        val again = listOf(ep(1, 1, true, 9, "2026-12-28T10:00:00Z"), ep(1, 2, true, last = "2026-12-01T10:00:00Z"), ep(1, 3))
+        assertEquals("s1e1", Rules.startEpisode(again, ep(1, 3))?.id)
+        assertEquals("s0e1", Rules.startEpisode(listOf(special, ep(1, 1, true)), null)?.id)
+        assertEquals("s1e1", Rules.startEpisode(listOf(ep(0, 1, true), ep(1, 1, true)), null)?.id)
+        assertEquals(null, Rules.startEpisode(emptyList(), null))
+    }
+
+    @Test fun showOpensOnTheRightSeason() {
+        fun season(n: Int, played: Boolean = false) = Item("s$n", type = "Season", number = n, userData = UserData(played = played))
+        val all = Rules.specialsLast(listOf(season(0), season(1, true), season(2), season(3)))
+        assertEquals(listOf("s1", "s2", "s3", "s0"), all.map { it.id })
+        assertEquals("s2", Rules.openingSeason(all, null))
+        assertEquals("s3", Rules.openingSeason(all, ep(3, 1)))
+        assertEquals("s2", Rules.openingSeason(all, ep(0, 1)))
+        assertEquals("s0", Rules.openingSeason(listOf(season(1, true), season(0)), null))
+    }
+
+    @Test fun homeFollowsTheServer() {
+        assertEquals(listOf("smalllibrarytiles", "resume", "resumeaudio", "resumebook", "livetv", "nextup", "latestmedia", "none", "none", "none"), Rules.homeSections(emptyMap()))
+        val own = Rules.homeSections(mapOf("homesection0" to "NextUp", "homesection1" to "folders", "homesection6" to ""))
+        assertEquals(listOf("nextup", "smalllibrarytiles"), own.take(2)); assertEquals("latestmedia", own[6])
+        val libs = listOf(Item("AB-1", collectionType = "tvshows"), Item("c", collectionType = "movies"), Item("d", collectionType = "boxsets"))
+        assertEquals(listOf("c"), Rules.latestLibraries(libs, listOf("ab1")).map { it.id })
+        val raw = listOf(Item("e1", type = "Episode", seriesId = "show"), Item("film", type = "Movie"), Item("s", type = "Season", seriesId = "show"))
+        assertEquals(listOf("show", "film"), Rules.latestIds(raw))
+    }
+
+    @Test fun ageBubbles() {
+        val want = mapOf("PG-13" to "13+", "TV-14" to "13+", "TV-MA" to "17+", "DE-16" to "13+", "FSK 16" to "13+", "GB-15" to "13+", "AU-M" to "13+", "NC-17" to "18+", "12" to "PG", "DE-18" to "18+", "NR" to null)
+        for ((k, v) in want) assertEquals(k, v, Rules.age(k))
+    }
+
+    @Test fun linesUnderTitles() {
+        assertEquals("S1E2-3 · Show · 24m", ep(1, 2).copy(numberEnd = 3, seriesName = "Show", ticks = 14_400_000_000).subtitle)
+        assertEquals("2013–2023", Item("a", type = "Series", year = 2013, status = "Ended", ended = "2023-11-05T00:00:00Z").subtitle)
+        assertEquals("2020–present", Item("a", type = "Series", year = 2020, status = "Continuing").subtitle)
+        assertEquals("2026 · 1h 30m", Item("a", type = "Movie", year = 2026, ticks = 54_000_000_000).subtitle)
+    }
+
+    /** Several servers and accounts: switching, signing out and a second address never lose another account. */
+    @Test fun accountsStayApart() {
+        val two = Saved().withServer("A", "Home", "http://10.0.0.2:8096", "10.11").signedIn("A", SavedUser("u1", "One", "t1")).signedIn("A", SavedUser("u2", "Two", "t2"))
+        assertEquals("u2", two.currentUser?.id); assertEquals(2, two.currentServer!!.users.size)
+        val away = two.withServer("A", "Home", "https://jf.example.com", "10.11")
+        assertEquals(listOf("https://jf.example.com", "http://10.0.0.2:8096"), away.currentServer!!.urls); assertEquals(2, away.currentServer!!.users.size)
+        val again = two.signedIn("A", SavedUser("u1", "One", "new"))
+        assertEquals("new", again.currentUser?.token); assertEquals(2, again.currentServer!!.users.size)
+        val out = two.withoutUser("A", "u2"); assertEquals(null, out.currentUser); assertEquals("u1", out.next().currentUser?.id)
+        assertEquals("u2", two.withoutUser("A", "u1").currentUser?.id)
+        assertEquals(null, two.withoutServer("A").next().currentUser)
     }
 }

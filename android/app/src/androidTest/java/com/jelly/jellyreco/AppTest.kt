@@ -13,7 +13,8 @@ import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.jelly.jellyreco.data.signIn
+import com.jelly.jellyreco.data.Jellyfin
+import com.jelly.jellyreco.data.Query
 import com.jelly.jellyreco.player.EngineState
 import com.jelly.jellyreco.player.PlayerActivity
 import kotlinx.coroutines.runBlocking
@@ -182,10 +183,9 @@ class AppTest {
     }
 
     @Test fun e1_realServer() {
-        val s = runBlocking { signIn(App.store.device, "10.0.2.2:8096", "tester", "test1234") }
-        App.signedIn(s); assertEquals(s, App.store.load())
-        val c = App.client()!!
-        val film = runBlocking { c.libraries().flatMap { c.children(it) } }.first { it.type == "Movie" }
+        signIn()
+        val c = App.model.client!!
+        val film = runBlocking { c.items(Query(types = listOf("Movie"))) }.items.first()
         val (a, st) = play(PlayerActivity.item(context, film.id), 6.0)
         assertEquals("Media3", a.model.engine.value!!.name); assertEquals(2, st.audio.size)
         assertEquals("the server's own title", "Full dialogue", st.subtitles.first { it.stream.title == "Full dialogue" }.stream.title)
@@ -196,15 +196,30 @@ class AppTest {
         assertTrue("goes on 3 seconds earlier: ${again.position}", again.position in 94.0..113.0)
     }
 
+    private fun signIn() {
+        if (App.model.client != null) return
+        val (c, info) = runBlocking { Jellyfin.find(App.model.store.device, "10.0.2.2:8096") }
+        val r = runBlocking { c.signIn("tester", "test1234") }
+        inst.runOnMainSync { App.model.signedIn(c, info, r) }
+        // Kept, encrypted, for the next start.
+        assertEquals("tester", com.jelly.jellyreco.data.AccountStore(context).saved.currentUser?.name)
+    }
+
     private fun open(tab: Int) { context.startActivity(Intent(context, MainActivity::class.java).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }
 
+    /** Every tab opens, Home follows the server, and the details page has its parts. */
     @Test fun f1_libraryPages() {
-        open(0); assertNotNull(device.wait(Until.findObject(By.text("Movies")), 20_000)); Thread.sleep(1_500); shot("library")
+        signIn(); open(0)
+        for (t in listOf("Home", "For You", "Library", "Search", "Settings")) assertNotNull(t, device.wait(Until.findObject(By.text(t)), 20_000))
+        assertNotNull(device.wait(Until.findObject(By.text("My Media")), 20_000)); assertNotNull(device.wait(Until.findObject(By.text("Recently Added in Movies")), 10_000)); Thread.sleep(1_500); shot("home")
+        device.findObject(By.textContains("Test Film")).click(); assertNotNull(device.wait(Until.findObject(By.text("Information")), 10_000) ?: device.wait(Until.findObject(By.desc("Watched")), 5_000)); Thread.sleep(1_500); shot("details"); device.pressBack()
+        open(3); assertNotNull(device.wait(Until.findObject(By.text("Search your server")), 10_000)); Thread.sleep(1_000); shot("search")
+        open(2); assertNotNull(device.wait(Until.findObject(By.text("Movies")), 20_000)); Thread.sleep(1_500); shot("library")
         device.findObject(By.text("Movies")).click(); assertNotNull(device.wait(Until.findObject(By.textContains("Test Film")), 10_000)); Thread.sleep(1_500); shot("library-movies")
     }
 
     @Test fun f2_licencesOpen() {
-        open(2); device.wait(Until.findObject(By.text("Licences and credits")), 20_000).let { if (it == null) device.swipe(500, 1500, 500, 500, 20) }
+        signIn(); open(4); device.wait(Until.findObject(By.text("Licences and credits")), 20_000).let { if (it == null) device.swipe(500, 1500, 500, 500, 20) }
         shot("settings")
         (device.findObject(By.text("Licences and credits")) ?: device.wait(Until.findObject(By.text("Licences and credits")), 5_000)).click()
         device.wait(Until.findObject(By.text("AndroidX and Jetpack Compose")), 10_000)!!.click()
@@ -212,7 +227,7 @@ class AppTest {
     }
 
     @Test fun g1_forYou() {
-        open(1); val there = device.wait(Until.findObject(By.text("Pick 1")), 40_000)
+        signIn(); open(1); val there = device.wait(Until.findObject(By.text("Pick 1")), 40_000)
         val name = InstrumentationRegistry.getArguments().getString("look", "normal")
         Thread.sleep(5_000); shot("foryou-$name"); assertNotNull("AniList answered", there)
         for (t in listOf("Plan to watch", "Details", "Not for me", "Watched", "More like this", "Another pick")) assertNotNull(t, device.findObject(By.text(t)) ?: run { device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight / 4, 20); device.wait(Until.findObject(By.text(t)), 3_000) })

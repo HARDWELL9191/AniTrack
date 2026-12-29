@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 /** One playback session: opens the title, picks its tracks, tells the server, and changes engines when it has to. */
 class PlayerModel(private val context: Context, private val scope: CoroutineScope, private val request: Request) {
     sealed interface Request
-    class OnServer(val item: String) : Request
+    class OnServer(val item: String, val from: Double? = null, val audio: Int? = null, val subtitle: Int? = null, val source: String? = null) : Request
     class OnPhone(val uri: Uri, val backup: Boolean) : Request
 
     val engine = MutableStateFlow<Engine?>(null)
@@ -40,7 +40,7 @@ class PlayerModel(private val context: Context, private val scope: CoroutineScop
     private var media: Media? = null
     private var jobs: Job? = null
     private var opening: Job? = null
-    private val user get() = App.session.value?.userId
+    private val user get() = App.model.client?.userId
     private val show: String get() = item?.let { it.seriesId ?: it.id } ?: (request as? OnPhone)?.let { "${it.uri}" } ?: ""
 
     fun start() {
@@ -60,19 +60,21 @@ class PlayerModel(private val context: Context, private val scope: CoroutineScop
             Media(request.uri.toString())
         }
         is OnServer -> {
-            val c = App.client() ?: throw IllegalStateException("You're signed out.")
+            val c = App.model.client ?: throw IllegalStateException("You're signed out.")
             client = c
             val i = c.item(request.item)
-            val s = c.source(request.item)
+            val all = c.sources(request.item)
+            val s = all.firstOrNull { it.id == request.source } ?: all.firstOrNull() ?: throw IllegalStateException("The server has no file for this title.")
             // The language settings may have been changed since signing in.
-            runCatching { c.configuration() }.getOrNull()?.let { new -> App.session.value?.let { if (it.config != new) App.signedIn(it.copy(config = new)) } }
+            App.model.refresh()
             item = i; source = s
             title.value = i.name
             above.value = listOfNotNull(i.seriesName, i.episodeLabel).joinToString(" · ").ifEmpty { null }
             chapters.value = i.chapters.orEmpty().map { it.start / 1e7 to (it.name ?: "") }
             val at = (i.userData?.position ?: 0) / 1e7
+            val start = request.from ?: if (at > 0) maxOf(0.0, at - App.model.settings.resumeOffset) else 0.0
             Media(
-                c.fileUrl(i.id, s), mapOf("Authorization" to c.authorization), if (at > 0) maxOf(0.0, at - 3) else 0.0, s.streams,
+                c.fileUrl(i.id, s), mapOf("Authorization" to c.authorization), start, s.streams,
                 s.streams.filter { it.isSubtitle && it.isExternal == true && it.isTextSubtitleStream == true }.map { ExternalSubtitle(it, c.subtitleUrl(i.id, s, it)) },
             )
         }
@@ -114,12 +116,12 @@ class PlayerModel(private val context: Context, private val scope: CoroutineScop
         val st = e.state.value
         val streams = (st.audio + st.subtitles).mapIndexed { i, t -> if (source == null) t.stream.copy(index = i) else t.stream }
         val byIndex = (st.audio + st.subtitles).mapIndexed { i, t -> streams[i].index to t }.toMap()
-        val config = App.session.value?.config
+        val config = App.model.user?.config
         val server = source?.let { TrackChoice.Tracks(it.audio, it.subtitle) } ?: TrackChoice.Tracks(
             TrackChoice.fileDefault(streams.filter { it.isAudio }, config),
             streams.firstOrNull { it.isSubtitle && it.isDefault == true }?.index ?: streams.firstOrNull { it.isSubtitle }?.index,
         )
-        val got = TrackChoice.choose(streams, server, TrackChoice.Tracks(), config, memory.picks(user, show, config))
+        val got = TrackChoice.choose(streams, server, (request as? OnServer)?.let { TrackChoice.Tracks(it.audio, it.subtitle) } ?: TrackChoice.Tracks(), config, memory.picks(user, show, config))
         got.audio?.let(byIndex::get)?.let { if (it.id != st.audioId) e.selectAudio(it.id) }
         e.selectSubtitle(got.subtitle?.let(byIndex::get)?.id)
     }
@@ -127,13 +129,13 @@ class PlayerModel(private val context: Context, private val scope: CoroutineScop
     fun audio(t: Track) {
         changed = true
         engine.value?.selectAudio(t.id)
-        memory.remember(user, show, App.session.value?.config, TrackChoice.Picks(audio = TrackChoice.Pick(t.stream)))
+        memory.remember(user, show, App.model.user?.config, TrackChoice.Picks(audio = TrackChoice.Pick(t.stream)))
     }
 
     fun subtitle(t: Track?) {
         changed = true
         engine.value?.selectSubtitle(t?.id)
-        memory.remember(user, show, App.session.value?.config, TrackChoice.Picks(subtitle = t?.let { TrackChoice.Pick(it.stream) } ?: TrackChoice.Pick(off = true)))
+        memory.remember(user, show, App.model.user?.config, TrackChoice.Picks(subtitle = t?.let { TrackChoice.Pick(it.stream) } ?: TrackChoice.Pick(off = true)))
     }
 
     fun picture(mode: Picture) { picture.value = mode; engine.value?.setPicture(mode, null) }
@@ -163,6 +165,10 @@ class PlayerModel(private val context: Context, private val scope: CoroutineScop
         e.release()
         val c = client; val i = item; val s = source
         // Told in the background, also when the player is already gone.
-        if (c != null && i != null && s != null && at.duration > 0) App.scope.launch { c.report("/Stopped", i.id, s.id, if (at.ended) at.duration else at.position, false) }
+        if (c != null && i != null && s != null && at.duration > 0) App.model.scope.launch {
+            c.report("/Stopped", i.id, s.id, if (at.ended) at.duration else at.position, false)
+            // The pages behind it show the new place.
+            App.model.watched(listOfNotNull(i.id, i.seriesId, i.seasonId))
+        }
     }
 }

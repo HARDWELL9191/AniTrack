@@ -2,90 +2,147 @@ package com.jelly.jellyreco
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.jelly.jellyreco.ui.CollectionsScreen
+import com.jelly.jellyreco.ui.DetailsScreen
+import com.jelly.jellyreco.ui.Entry
+import com.jelly.jellyreco.ui.FavouritesScreen
+import com.jelly.jellyreco.ui.FolderScreen
 import com.jelly.jellyreco.ui.ForYouScreen
+import com.jelly.jellyreco.ui.GenreScreen
+import com.jelly.jellyreco.ui.HomeScreen
 import com.jelly.jellyreco.ui.Icon
 import com.jelly.jellyreco.ui.JellyTheme
+import com.jelly.jellyreco.ui.LibrariesScreen
 import com.jelly.jellyreco.ui.LibraryScreen
 import com.jelly.jellyreco.ui.LocalBackdrop
+import com.jelly.jellyreco.ui.LocalEntry
+import com.jelly.jellyreco.ui.LocalNavigator
+import com.jelly.jellyreco.ui.LocalOverlays
 import com.jelly.jellyreco.ui.LocalPalette
+import com.jelly.jellyreco.ui.Navigator
+import com.jelly.jellyreco.ui.OverlayHost
+import com.jelly.jellyreco.ui.Overlays
+import com.jelly.jellyreco.ui.Page
+import com.jelly.jellyreco.ui.PersonScreen
+import com.jelly.jellyreco.ui.SearchScreen
 import com.jelly.jellyreco.ui.SettingsScreen
+import com.jelly.jellyreco.ui.SignInFlow
 import com.jelly.jellyreco.ui.Txt
 import com.jelly.jellyreco.ui.glass
+import com.jelly.jellyreco.ui.isFolderLibrary
 import com.jelly.jellyreco.ui.liveGlass
 import com.jelly.jellyreco.ui.press
+import com.jelly.jellyreco.ui.safe
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.launch
+
+/** The open pages, kept when the phone is turned. Another account starts with new ones. */
+class Pages : ViewModel() {
+    var account = -1; private set
+    private var navigator = Navigator()
+    fun of(now: Int): Navigator { if (now != account) { account = now; navigator = Navigator() }; return navigator }
+}
 
 class MainActivity : ComponentActivity() {
+    private val pages: Pages by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { JellyTheme(isSystemInDarkTheme()) { Tabs(intent.getIntExtra("tab", 0)) } }
-    }
-}
-
-@Composable
-private fun Tabs(first: Int) {
-    val p = LocalPalette.current
-    var tab by rememberSaveable { mutableIntStateOf(first) }
-    val holder = rememberSaveableStateHolder()
-    val page = rememberLayerBackdrop(onDraw = { drawRect(p.page); drawContent() })
-    val safe = WindowInsets.safeDrawing.asPaddingValues()
-    val dir = LocalLayoutDirection.current
-    val padding = PaddingValues(safe.calculateStartPadding(dir), safe.calculateTopPadding(), safe.calculateEndPadding(dir), safe.calculateBottomPadding() + 96.dp)
-    Box(Modifier.fillMaxSize().background(p.page)) {
-        Box(Modifier.fillMaxSize().layerBackdrop(page)) {
-            holder.SaveableStateProvider(tab) {
-                when (tab) { 0 -> LibraryScreen(padding); 1 -> ForYouScreen(padding); else -> SettingsScreen(padding) }
-            }
-        }
-        CompositionLocalProvider(LocalBackdrop provides if (liveGlass()) page else null) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = safe.calculateBottomPadding() + 12.dp, start = 24.dp, end = 24.dp)
-                    .widthIn(max = 420.dp).fillMaxWidth().height(64.dp).glass().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf("Library" to R.drawable.ic_video_library, "For You" to R.drawable.ic_recommend, "Settings" to R.drawable.ic_settings).forEachIndexed { i, (name, icon) ->
-                    val color = if (i == tab) p.accent else p.text
-                    Column(
-                        Modifier.weight(1f).press { tab = i }.semantics { selected = i == tab }.padding(vertical = 8.dp),
-                        Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
-                    ) { Icon(icon, size = 24.dp, color = color); Txt(name, size = 11.sp, weight = 600, color = color, lines = 1) }
+        val first = if (savedInstanceState == null) intent.getIntExtra("tab", 0) else -1
+        setContent {
+            val m = App.model
+            val dark = when (m.settings.appearance) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+            JellyTheme(dark) {
+                Box(Modifier.fillMaxSize().background(LocalPalette.current.page)) {
+                    val navigator = remember(m.account) { pages.of(m.account).also { if (first > 0) it.tab = first } }
+                    val overlays = remember(m.account) { Overlays() }
+                    CompositionLocalProvider(LocalNavigator provides navigator, LocalOverlays provides overlays) {
+                        if (m.signingIn) { SignInFlow(); OverlayHost(null) } else Tabs(m, navigator)
+                    }
+                    // Back in the app without libraries (the server wasn't reachable before, e.g. VPN off): try again.
+                    LifecycleResumeEffect(m.account) { if (m.client != null && m.libraries.isEmpty()) m.scope.launch { m.refresh() }; onPauseOrDispose { } }
                 }
             }
         }
     }
+}
+
+private val TABS = listOf(
+    "Home" to R.drawable.ic_home, "For You" to R.drawable.ic_wand, "Library" to R.drawable.ic_grid_view, "Search" to R.drawable.ic_search, "Settings" to R.drawable.ic_settings,
+)
+
+@Composable
+private fun Tabs(m: AppModel, nav: Navigator) {
+    val p = LocalPalette.current; val holder = rememberSaveableStateHolder(); val s = safe()
+    val page = rememberLayerBackdrop(onDraw = { drawRect(p.page); drawContent() })
+    val glass = if (liveGlass()) page else null
+    LaunchedEffect(m.account) { if (m.user == null) m.refresh() }
+    BackHandler(nav.stack.size > 1 || nav.tab != 0) { if (nav.stack.size > 1) nav.back() else nav.tab = 0 }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().layerBackdrop(page)) {
+            AnimatedContent(nav.stack.last(), Modifier.fillMaxSize(), transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.98f)) togetherWith fadeOut() }, contentKey = { it.key }, label = "page") { entry ->
+                holder.SaveableStateProvider(entry.key) { CompositionLocalProvider(LocalEntry provides entry) { Show(entry, nav.stacks.indexOfFirst { entry in it }) } }
+            }
+        }
+        CompositionLocalProvider(LocalBackdrop provides glass) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = s.calculateBottomPadding() + 12.dp, start = 16.dp, end = 16.dp).widthIn(max = 460.dp).fillMaxWidth().height(64.dp).glass().padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TABS.forEachIndexed { i, (name, icon) ->
+                    val color = if (i == nav.tab) p.accent else p.text
+                    Column(Modifier.weight(1f).press { nav.tap(i) }.semantics { selected = i == nav.tab }.padding(vertical = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+                        Icon(icon, size = 24.dp, color = color); Txt(name, size = 11.sp, weight = 600, color = color, lines = 1)
+                    }
+                }
+            }
+        }
+        OverlayHost(glass)
+    }
+}
+
+@Composable
+private fun Show(entry: Entry, tab: Int) = when (val p = entry.page) {
+    Page.Root -> when (tab) { 0 -> HomeScreen(); 1 -> ForYouScreen(); 2 -> LibrariesScreen(); 3 -> SearchScreen(); else -> SettingsScreen() }
+    is Page.Details -> DetailsScreen(p.item)
+    is Page.Library -> if (isFolderLibrary(p.library)) FolderScreen(p.library) else LibraryScreen(p.library, p.sort)
+    is Page.Genre -> GenreScreen(p.name)
+    is Page.Person -> PersonScreen(p.id, p.name)
+    Page.Favourites -> FavouritesScreen()
+    Page.Collections -> CollectionsScreen()
 }

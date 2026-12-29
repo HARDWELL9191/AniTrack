@@ -19,6 +19,16 @@ data class MediaStream(
     @SerialName("IsTextSubtitleStream") val isTextSubtitleStream: Boolean? = null,
     @SerialName("SupportsExternalStream") val supportsExternalStream: Boolean? = null,
     @SerialName("VideoRangeType") val videoRangeType: String? = null,
+    @SerialName("Width") val width: Int? = null,
+    @SerialName("Height") val height: Int? = null,
+    @SerialName("Profile") val profile: String? = null,
+    @SerialName("BitDepth") val bitDepth: Int? = null,
+    @SerialName("RealFrameRate") val realFrameRate: Float? = null,
+    @SerialName("AverageFrameRate") val averageFrameRate: Float? = null,
+    @SerialName("Channels") val channels: Int? = null,
+    @SerialName("ChannelLayout") val channelLayout: String? = null,
+    @SerialName("SampleRate") val sampleRate: Int? = null,
+    @SerialName("BitRate") val bitRate: Long? = null,
 ) {
     val isAudio get() = type == "Audio"
     val isSubtitle get() = type == "Subtitle"
@@ -32,6 +42,13 @@ data class UserConfiguration(
     @SerialName("SubtitleMode") val subtitleMode: String? = null,
     @SerialName("RememberAudioSelections") val rememberAudioSelections: Boolean? = null,
     @SerialName("RememberSubtitleSelections") val rememberSubtitleSelections: Boolean? = null,
+    @SerialName("DisplayMissingEpisodes") val displayMissingEpisodes: Boolean? = null,
+    @SerialName("EnableNextEpisodeAutoPlay") val autoPlayNext: Boolean? = null,
+    @SerialName("HidePlayedInLatest") val hidePlayedInLatest: Boolean? = null,
+    @SerialName("DisplayCollectionsView") val displayCollections: Boolean? = null,
+    @SerialName("LatestItemsExcludes") val latestItemsExcludes: List<String>? = null,
+    @SerialName("MyMediaExcludes") val myMediaExcludes: List<String>? = null,
+    @SerialName("OrderedViews") val orderedViews: List<String>? = null,
 )
 
 /**

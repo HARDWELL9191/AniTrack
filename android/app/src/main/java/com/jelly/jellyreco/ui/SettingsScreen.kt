@@ -30,19 +30,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jelly.jellyreco.App
 import com.jelly.jellyreco.BuildConfig
 import com.jelly.jellyreco.R
 import com.jelly.jellyreco.data.AppJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Composable
-fun SettingsScreen(padding: PaddingValues) {
+fun SettingsScreen() = Frame("Settings") { padding ->
     var page by rememberSaveable { mutableStateOf("") }
     BackHandler(page.isNotEmpty()) { page = if (page.startsWith("licence:")) "licences" else "" }
     when {
@@ -60,14 +58,11 @@ private fun Page(padding: PaddingValues, content: @Composable () -> Unit) =
 
 @Composable
 private fun Main(padding: PaddingValues, go: (String) -> Unit) = Page(padding) {
-    val session by App.session.collectAsStateWithLifecycle()
-    Title("Settings")
-    session?.let { s ->
+    val m = App.model
+    m.store.saved.currentUser?.let { u ->
         Group("Account") {
-            RowItem(s.userName, R.drawable.ic_dns, s.server)
-            RowItem("Sign out", R.drawable.ic_logout, color = LocalPalette.current.red, onClick = {
-                val c = App.client(); App.signedIn(null); App.scope.launch { c?.signOut() }
-            })
+            RowItem(u.name, R.drawable.ic_dns, m.client?.server.toString())
+            RowItem("Sign out", R.drawable.ic_logout, color = LocalPalette.current.red, onClick = { m.signOut() })
         }
     }
     val phone = phone()
