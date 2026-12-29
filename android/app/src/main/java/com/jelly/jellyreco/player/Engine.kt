@@ -34,11 +34,16 @@ class Media(
     val streams: List<MediaStream> = emptyList(), val external: List<ExternalSubtitle> = emptyList(),
 )
 
+/** Settings that count from the start of a file. */
+class EngineOptions(val hardware: Boolean = true, val stereo: Boolean = false, val speed: Float = 1f, val subtitles: SubtitleStyle = SubtitleStyle())
+
 /** One way to play a file. Media3 comes first, mpv only for files Media3 can't play. */
 interface Engine {
     val name: String
     val view: View
     val state: StateFlow<EngineState>
+    /** Where it is right now; the state only follows every so often. */
+    val now: Double get() = state.value.position
     fun open(media: Media)
     fun play()
     fun pause()
@@ -47,6 +52,10 @@ interface Engine {
     fun selectAudio(id: String)
     fun selectSubtitle(id: String?)
     fun setPicture(mode: Picture, pinch: Float?)
+    fun setSubtitles(style: SubtitleStyle)
+    /** Seconds; later is more than 0. */
+    fun setAudioDelay(seconds: Double)
+    fun setSubtitleDelay(seconds: Double)
     /** How often the position is read: quickly only while the controls are up. */
     fun setTicking(fast: Boolean)
     /** Lines for Playback Info. */

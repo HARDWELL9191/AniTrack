@@ -29,6 +29,8 @@ data class MediaStream(
     @SerialName("ChannelLayout") val channelLayout: String? = null,
     @SerialName("SampleRate") val sampleRate: Int? = null,
     @SerialName("BitRate") val bitRate: Long? = null,
+    @SerialName("DeliveryMethod") val deliveryMethod: String? = null,
+    @SerialName("DeliveryUrl") val deliveryUrl: String? = null,
 ) {
     val isAudio get() = type == "Audio"
     val isSubtitle get() = type == "Subtitle"

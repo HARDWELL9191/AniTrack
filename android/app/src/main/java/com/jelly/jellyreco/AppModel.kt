@@ -376,6 +376,13 @@ class AppModel(context: Context) {
         }
     }
 
+    /** What plays after an episode. */
+    suspend fun episodesAfter(c: Jellyfin, e: Item): List<Item> {
+        val series = e.seriesId ?: return emptyList(); suspend fun list(from: String?) = try { c.episodes(series, from = from, limit = if (from != null) 80 else null) } catch (_: ServerProblem) { emptyList() }
+        val all = list(e.id).takeIf { it.firstOrNull()?.id == e.id } ?: list(null); val at = all.indexOfFirst { it.id == e.id }
+        return if (at < 0) emptyList() else all.drop(at + 1).filter { it.location != "Virtual" }.take(50)
+    }
+
     /** Where Play starts a show: where you were, else season 1. */
     suspend fun seriesStart(series: String): Item? = coroutineScope {
         val c = client ?: return@coroutineScope null

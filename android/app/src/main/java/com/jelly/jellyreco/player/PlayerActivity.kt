@@ -22,10 +22,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.session.MediaSession
+import com.jelly.jellyreco.App
 import com.jelly.jellyreco.R
 import com.jelly.jellyreco.ui.JellyTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -37,11 +39,13 @@ class PlayerActivity : ComponentActivity() {
     val inPip = MutableStateFlow(false)
     private var session: MediaSession? = null
 
+    private lateinit var controls: SessionPlayer
+    private val settings get() = App.model.settings
+
     private val pipButton = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { model.engine.value?.let { if (it.state.value.paused) it.play() else it.pause() } }
+        override fun onReceive(c: Context, i: Intent) { when (i.getIntExtra("by", 0)) { 0 -> model.toggle(); -1 -> model.jump(-model.back.toDouble()); else -> model.jump(model.forward.toDouble()) } }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -49,7 +53,7 @@ class PlayerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE   // "Start in landscape" is on, as on the iPhone
+        requestedOrientation = if (settings.startInLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         registerReceiver(pipButton, IntentFilter(ACTION_PIP), RECEIVER_NOT_EXPORTED)
         open(intent)
         setContent { JellyTheme(dark = true) { PlayerScreen(this) } }
@@ -59,26 +63,29 @@ class PlayerActivity : ComponentActivity() {
     private fun open(i: Intent) {
         val request = i.getStringExtra("item")?.let { PlayerModel.OnServer(it, i.getDoubleExtra("from", -1.0).takeIf { s -> s >= 0 }, i.number("audio"), i.number("subtitle"), i.getStringExtra("source")) }
             ?: i.data?.let { PlayerModel.OnPhone(it, i.getBooleanExtra("backup", false)) } ?: return finish()
-        model = PlayerModel(this, lifecycleScope, request)
+        model = PlayerModel(this, lifecycleScope, request); controls = SessionPlayer(model)
+        // Lock screen, headset and Android's own player notification; also with the backup player.
+        session = MediaSession.Builder(this, controls).setId("player${System.nanoTime()}").setSessionActivity(PendingIntent.getActivity(this, 2, Intent(this, PlayerActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
+        PlaybackService.session = session
         lifecycleScope.launch {
-            model.engine.collect { e ->
-                session?.release()
-                // Headset and lock screen buttons.
-                session = (e as? Media3Engine)?.let { MediaSession.Builder(this@PlayerActivity, it.player).setId("player${System.nanoTime()}").build() }
+            combine(model.engine.flatMapLatest { it?.state ?: emptyFlow() }, model.next, model.item, model.countdown, model.asking) { s, _, _, _, _ -> s }.collect { s ->
+                val on = model.keepsScreenOn(s)
+                if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
         lifecycleScope.launch {
-            model.engine.flatMapLatest { it?.state ?: emptyFlow() }.map { Triple(it.paused || it.ended, it.width, it.height) }.distinctUntilChanged().collect { (still, _, _) ->
-                // Paused: the screen may sleep as usual.
-                if (still) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                setPictureInPictureParams(pip())
-            }
+            // The position is worked out in between: only real changes are told.
+            combine(model.engine.flatMapLatest { it?.state ?: emptyFlow() }.map { listOf(it.paused, it.ended, it.loading, it.speed, it.duration, it.width, it.height) }.distinctUntilChanged(), model.next, model.item) { a, b, c -> Triple(a, b, c) }.collect { controls.changed(); setPictureInPictureParams(pip()) }
         }
+        lifecycleScope.launch { model.jumped.collect { controls.changed() } }
+        try { startService(Intent(this, PlaybackService::class.java)) } catch (_: IllegalStateException) {}   // only while the app is on the screen
         model.start()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Tapped the notification: back to what's playing.
+        if (intent.getStringExtra("item") == null && intent.data == null) return
         setIntent(intent)
         model.stop()
         recreate()
@@ -89,13 +96,11 @@ class PlayerActivity : ComponentActivity() {
         val s = e?.state?.value
         val paused = s?.paused != false
         val ratio = if (s != null && s.width > 0 && s.height > 0) (s.width.toFloat() / s.height).coerceIn(0.42f, 2.38f) else 16 / 9f
-        val button = RemoteAction(
-            Icon.createWithResource(this, if (paused) R.drawable.ic_play_arrow else R.drawable.ic_pause), if (paused) "Play" else "Pause", if (paused) "Play" else "Pause",
-            PendingIntent.getBroadcast(this, 1, Intent(ACTION_PIP).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE),
-        )
-        return PictureInPictureParams.Builder().setAspectRatio(Rational((ratio * 10_000).toInt(), 10_000)).setActions(listOf(button))
+        fun button(icon: Int, name: String, by: Int) = RemoteAction(Icon.createWithResource(this, icon), name, name, PendingIntent.getBroadcast(this, 10 + by, Intent(ACTION_PIP).setPackage(packageName).putExtra("by", by), PendingIntent.FLAG_IMMUTABLE))
+        return PictureInPictureParams.Builder().setAspectRatio(Rational((ratio * 10_000).toInt(), 10_000))
+            .setActions(listOf(button(R.drawable.ic_replay, "Back ${model.back} seconds", -1), if (paused) button(R.drawable.ic_play_arrow, "Play", 0) else button(R.drawable.ic_pause, "Pause", 0), button(R.drawable.ic_fast_forward, "Forward ${model.forward} seconds", 1)))
             // Leaving the app while a film plays goes on in the little window by itself.
-            .setAutoEnterEnabled(s != null && !paused && !s.ended).setSeamlessResizeEnabled(true)
+            .setAutoEnterEnabled(settings.pipAutomatically && s != null && !paused && !s.ended).setSeamlessResizeEnabled(true)
             .apply { e?.view?.let { v -> Rect().also { if (v.getGlobalVisibleRect(it)) setSourceRectHint(it) } } }
             .build()
     }
@@ -114,14 +119,14 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // "Background audio" is off, as on the iPhone.
-        if (!isChangingConfigurations && !isInPictureInPictureMode) model.engine.value?.pause()
+        if (!isChangingConfigurations && !isInPictureInPictureMode && !settings.backgroundAudio) model.engine.value?.pause()
     }
 
     override fun onDestroy() {
         unregisterReceiver(pipButton)
-        session?.release()
         if (::model.isInitialized) model.stop()
+        if (PlaybackService.session === session) { PlaybackService.session = null; stopService(Intent(this, PlaybackService::class.java)) }
+        session?.release(); if (::controls.isInitialized) controls.release()
         super.onDestroy()
     }
 

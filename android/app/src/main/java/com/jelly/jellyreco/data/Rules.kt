@@ -73,6 +73,7 @@ object Fmt {
         val t = Math.round(seconds); val h = t / 3600; val m = t % 3600 / 60
         return if (h > 0) (if (m > 0) "${h}h ${m}m" else "${h}h") else "${maxOf(m, 1)}m"
     }
+    fun bitrate(bits: Long) = if (bits >= 1_000_000) "%.1f Mbps".format(Locale.ROOT, bits / 1e6) else "${bits / 1000} kbps"
     fun clock(seconds: Double): String {
         if (!seconds.isFinite() || seconds < 0) return "--:--"
         val t = seconds.toLong(); val h = t / 3600; val m = t % 3600 / 60; val s = t % 60

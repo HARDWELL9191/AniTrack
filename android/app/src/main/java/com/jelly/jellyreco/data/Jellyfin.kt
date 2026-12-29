@@ -3,6 +3,8 @@ package com.jelly.jellyreco.data
 import android.os.Build
 import com.jelly.jellyreco.BuildConfig
 import com.jelly.jellyreco.player.MediaStream
+import com.jelly.jellyreco.player.Segment
+import com.jelly.jellyreco.player.ServerSegment
 import com.jelly.jellyreco.player.UserConfiguration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,8 +14,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -82,6 +88,9 @@ data class Item(
     @SerialName("ParentLogoItemId") val parentLogoId: String? = null,
     @SerialName("ParentLogoImageTag") val parentLogo: String? = null,
     @SerialName("SeriesPrimaryImageTag") val seriesPoster: String? = null,
+    @SerialName("DisplayOrder") val order: String? = null,
+    /** By file, then by width. */
+    @SerialName("Trickplay") val trickplay: Map<String, Map<String, Trickplay>>? = null,
 ) {
     val playable get() = type in setOf("Movie", "Episode", "Video", "Trailer", "MusicVideo", "TvChannel", "Program", "Recording")
     val played get() = userData?.played ?: false
@@ -119,6 +128,11 @@ data class Item(
     @SerialName("UnplayedItemCount") val unplayed: Int? = null, @SerialName("LastPlayedDate") val lastPlayed: String? = null,
     @SerialName("PlayCount") val count: Int? = null, @SerialName("Likes") val likes: Boolean? = null,
 )
+/** Small pictures of the film, many on each sheet. `interval` in milliseconds. */
+@Serializable data class Trickplay(
+    @SerialName("Width") val width: Int = 320, @SerialName("Height") val height: Int = 180, @SerialName("TileWidth") val columns: Int = 10, @SerialName("TileHeight") val rows: Int = 10,
+    @SerialName("ThumbnailCount") val count: Int = 0, @SerialName("Interval") val interval: Int = 10_000,
+)
 @Serializable data class Chapter(@SerialName("StartPositionTicks") val start: Long = 0, @SerialName("Name") val name: String? = null, @SerialName("ImageTag") val image: String? = null)
 @Serializable data class Named(@SerialName("Name") val name: String? = null, @SerialName("Id") val id: String? = null)
 @Serializable data class Link(@SerialName("Name") val name: String? = null, @SerialName("Url") val url: String? = null)
@@ -133,6 +147,11 @@ data class Item(
     @SerialName("DefaultAudioStreamIndex") val audio: Int? = null,
     @SerialName("DefaultSubtitleStreamIndex") val subtitle: Int? = null,
     @SerialName("MediaStreams") val streams: List<MediaStream> = emptyList(),
+    @SerialName("Protocol") val protocol: String? = null,
+    @SerialName("LiveStreamId") val live: String? = null,
+    @SerialName("DirectStreamUrl") val direct: String? = null,
+    @SerialName("TranscodingUrl") val converted: String? = null,
+    @SerialName("ETag") val tag: String? = null,
 )
 @Serializable data class Page(@SerialName("Items") val items: List<Item> = emptyList(), @SerialName("TotalRecordCount") val total: Int = 0)
 @Serializable data class Policy(@SerialName("IsAdministrator") val admin: Boolean = false)
@@ -151,12 +170,14 @@ data class Item(
 )
 @Serializable private data class SignIn(@SerialName("Username") val name: String, @SerialName("Pw") val password: String)
 @Serializable private data class Secret(@SerialName("Secret") val secret: String)
-@Serializable private data class Sources(@SerialName("MediaSources") val sources: List<Source> = emptyList())
-@Serializable private data class SourcesBody(@SerialName("UserId") val userId: String, @SerialName("MaxStreamingBitrate") val bitrate: Long = 400_000_000)
-@Serializable private data class Report(
-    @SerialName("ItemId") val item: String, @SerialName("MediaSourceId") val source: String,
-    @SerialName("PositionTicks") val position: Long, @SerialName("IsPaused") val paused: Boolean,
-    @SerialName("PlayMethod") val method: String = "DirectPlay", @SerialName("CanSeek") val canSeek: Boolean = true,
+@Serializable data class PlaybackInfo(@SerialName("MediaSources") val sources: List<Source> = emptyList(), @SerialName("PlaySessionId") val session: String? = null, @SerialName("ErrorCode") val error: String? = null)
+@Serializable private data class Segments(@SerialName("Items") val items: List<ServerSegment> = emptyList())
+/** What the server hears about playing. */
+@Serializable data class Report(
+    @SerialName("ItemId") val item: String, @SerialName("MediaSourceId") val source: String?, @SerialName("PlaySessionId") val session: String?,
+    @SerialName("PositionTicks") val position: Long, @SerialName("IsPaused") val paused: Boolean, @SerialName("PlayMethod") val method: String,
+    @SerialName("AudioStreamIndex") val audio: Int?, @SerialName("SubtitleStreamIndex") val subtitle: Int?, @SerialName("PlaybackRate") val speed: Double,
+    @SerialName("LiveStreamId") val live: String?, @SerialName("Failed") val failed: Boolean? = null, @SerialName("CanSeek") val canSeek: Boolean = true,
 )
 
 /** What to list (the iPhone's ItemQuery). */
@@ -281,8 +302,8 @@ class Jellyfin(private val device: String, val server: HttpUrl, val token: Strin
     ).items
 
     suspend fun seasons(series: String): List<Item> = get<Page>("Shows/$series/Seasons", "userId" to userId, "fields" to LIST, "enableUserData" to true).items
-    suspend fun episodes(series: String, season: String? = null, from: String? = null, limit: Int? = null): List<Item> =
-        get<Page>("Shows/$series/Episodes", "userId" to userId, "seasonId" to season, "startItemId" to from, "limit" to limit, "fields" to LIST, "enableUserData" to true).items
+    suspend fun episodes(series: String, season: String? = null, from: String? = null, limit: Int? = null, around: String? = null): List<Item> =
+        get<Page>("Shows/$series/Episodes", "userId" to userId, "seasonId" to season, "startItemId" to from, "adjacentTo" to around, "limit" to limit, "fields" to LIST, "enableUserData" to true).items
     suspend fun similar(id: String, limit: Int): List<Item> = get<Page>("Items/$id/Similar", "userId" to userId, "limit" to limit, "fields" to LIST).items
     suspend fun extras(id: String): List<Item> = get("Items/$id/SpecialFeatures", "userId" to userId)
     suspend fun trailers(id: String): List<Item> = get("Items/$id/LocalTrailers", "userId" to userId)
@@ -297,20 +318,61 @@ class Jellyfin(private val device: String, val server: HttpUrl, val token: Strin
 
     // Playing
 
+    /** The file as it is; or, `convert`, made into something every phone plays. */
+    suspend fun playback(id: String, source: String?, convert: Boolean, from: Double, audio: Int?, subtitle: Int?, stereo: Boolean): PlaybackInfo {
+        val body = buildJsonObject {
+            put("UserId", userId ?: ""); put("MaxStreamingBitrate", if (convert) 40_000_000 else 400_000_000); put("StartTimeTicks", (from * 1e7).toLong()); if (convert) { audio?.let { put("AudioStreamIndex", it) }; subtitle?.let { put("SubtitleStreamIndex", it) } }
+            put("MaxAudioChannels", if (stereo) 2 else 8); source?.let { put("MediaSourceId", it) }; put("DeviceProfile", profile(convert))
+            put("EnableDirectPlay", !convert); put("EnableDirectStream", convert); put("EnableTranscoding", convert); put("AllowVideoStreamCopy", convert); put("AllowAudioStreamCopy", convert); put("AutoOpenLiveStream", true)
+        }
+        return read(send("POST", url("Items/$id/PlaybackInfo", "userId" to userId), body.toString()))
+    }
+
+    /** Everything is played as it is: every kind of file is allowed. Converting is only the last way out. */
+    private fun profile(convert: Boolean) = buildJsonObject {
+        put("Name", if (convert) "JellyReco (fallback)" else "JellyReco"); put("MaxStreamingBitrate", 400_000_000); put("MaxStaticBitrate", 400_000_000); put("MusicStreamingTranscodingBitrate", 384_000)
+        putJsonArray("DirectPlayProfiles") { if (!convert) for (t in listOf("Video", "Audio")) addJsonObject { put("Container", ""); put("Type", t) } }
+        putJsonArray("TranscodingProfiles") {
+            if (convert) for ((c, t, v, a, p) in listOf(listOf("ts", "Video", "hevc,h264", "aac,ac3,eac3,mp3,flac,opus", "hls"), listOf("mp3", "Audio", "", "mp3", "http"))) addJsonObject {
+                put("Container", c); put("Type", t); put("VideoCodec", v); put("AudioCodec", a); put("Protocol", p); put("Context", "Streaming"); put("MaxAudioChannels", "8"); put("MinSegments", 1); put("BreakOnNonKeyFrames", true); put("EnableSubtitlesInManifest", false); put("CopyTimestamps", false)
+            }
+        }
+        putJsonArray("ContainerProfiles") {}; putJsonArray("CodecProfiles") {}
+        putJsonArray("SubtitleProfiles") {
+            fun add(f: String, m: String) = addJsonObject { put("Format", f); put("Method", m) }
+            for (f in SUBTITLES) { if (!convert) add(f, "Embed"); add(f, "External") }
+            if (convert) { add("pgssub", "Encode"); add("dvdsub", "Encode") }
+        }
+    }
+
     /** The file's versions, with the tracks the server picks for this account. */
-    suspend fun sources(id: String): List<Source> =
-        read<Sources>(send("POST", url("Items/$id/PlaybackInfo", "userId" to userId), AppJson.encodeToString(SourcesBody(userId ?: "")))).sources
+    suspend fun sources(id: String): List<Source> = playback(id, null, false, 0.0, null, null, false).sources
 
-    fun fileUrl(item: String, source: Source) = url("Videos/$item/stream", "static" to "true", "mediaSourceId" to source.id)
-    fun subtitleUrl(item: String, source: Source, s: MediaStream): String {
-        val ext = when (s.codec?.lowercase()) { "ass", "ssa" -> "ass"; "vtt", "webvtt" -> "vtt"; else -> "srt" }
-        return url("Videos/$item/${source.id}/Subtitles/${s.index}/0/Stream.$ext")
+    fun ours(address: String) = address.toHttpUrlOrNull()?.let { it.host == server.host && it.port == server.port } == true
+    /** An address from the server's answer, as a whole one. */
+    fun absolute(address: String): String = if (address.startsWith("http", true)) address else server.toString().trimEnd('/') + "/" + address.trimStart('/')
+    fun fileUrl(item: String, s: Source, session: String? = null): String = when {
+        // A link instead of a file (.strm): played itself, as Jellyfin's web player does.
+        s.protocol.equals("Http", true) && s.path?.startsWith("http", true) == true -> s.path
+        !s.direct.isNullOrEmpty() && s.live != null -> absolute(s.direct)
+        else -> url("Videos/$item/stream", "static" to "true", "mediaSourceId" to s.id, "deviceId" to device, "playSessionId" to session, "Tag" to s.tag, "LiveStreamId" to s.live)
     }
+    fun subtitleUrl(item: String, source: Source, s: MediaStream, format: String): String =
+        s.deliveryUrl?.takeIf { it.isNotEmpty() && format != "pgssub" && format != "mks" }?.let(::absolute) ?: url("Videos/$item/${source.id}/Subtitles/${s.index}/0/Stream.$format")
 
-    suspend fun report(what: String, item: String, source: String, seconds: Double, paused: Boolean) {
+    suspend fun segments(id: String): List<Segment> = try { get<Segments>("MediaSegments/$id").items.map { it.plain() } } catch (_: ServerProblem) { emptyList() }
+    /** The folders and the library an item is in, the nearest first. */
+    suspend fun ancestors(id: String): List<Item> = try { get("Items/$id/Ancestors", "userId" to userId) } catch (_: ServerProblem) { emptyList() }
+    fun trickplaySheet(item: String, source: String, width: Int, n: Int) = url("Videos/$item/Trickplay/$width/$n.jpg", "mediaSourceId" to source)
+
+    /** `what`: "" at the start, "/Progress" or "/Stopped". */
+    suspend fun report(what: String, r: Report) {
         // Playing goes on without the server knowing.
-        try { send("POST", url("Sessions/Playing$what"), AppJson.encodeToString(Report(item, source, (seconds * 10_000_000).toLong(), paused))) } catch (_: IOException) {}
+        try { send("POST", url("Sessions/Playing$what"), AppJson.encodeToString(r)) } catch (_: IOException) {}
     }
+    suspend fun stopConverting(session: String) { try { send("DELETE", url("Videos/ActiveEncodings", "deviceId" to device, "playSessionId" to session)) } catch (_: IOException) {} }
+    /** Frees the TV tuner. */
+    suspend fun closeLive(id: String) { try { send("POST", url("LiveStreams/Close", "liveStreamId" to id)) } catch (_: IOException) {} }
 
     // Pictures
 
@@ -346,6 +408,7 @@ class Jellyfin(private val device: String, val server: HttpUrl, val token: Strin
     fun chapterImage(i: Item, n: Int): String? = i.chapters?.getOrNull(n)?.image?.let { image(i.id, "Chapter", it, n, 400) }
 
     companion object {
+        private val SUBTITLES = listOf("ass", "ssa", "srt", "subrip", "vtt", "webvtt", "pgs", "pgssub", "sup", "dvdsub", "vobsub", "sub", "idx", "dvbsub", "dvb_subtitle", "mov_text", "tx3g", "ttml", "smi", "microdvd", "mpl2", "eia_608", "cc_dec", "xsub")
         private const val IMAGES = "Primary,Backdrop,Thumb"
         val LIST = listOf(
             "PrimaryImageAspectRatio", "Overview", "Genres", "Tags", "ProductionYear", "PremiereDate", "OfficialRating", "CommunityRating", "RunTimeTicks", "ChildCount",

@@ -152,11 +152,26 @@ class PgsParser : SubtitleParser {
     }
 
     /** Picture subtitles through [PgsParser], everything else as before. */
+    /** A whole .sup file next to the film: "PG", the time, then the same blocks as inside a film. */
+    private class Sup : SubtitleParser {
+        override fun getCueReplacementBehavior() = Format.CUE_REPLACEMENT_BEHAVIOR_REPLACE
+        override fun parse(data: ByteArray, offset: Int, length: Int, options: SubtitleParser.OutputOptions, output: Consumer<CuesWithTiming>) {
+            val inner = PgsParser(); val set = ByteArrayOutputStream(); var p = offset; val end = offset + length
+            fun u(i: Int, n: Int): Long { var v = 0L; for (k in 0 until n) v = v shl 8 or (data[i + k].toLong() and 255); return v }
+            while (p + 13 <= end && data[p] == 'P'.code.toByte() && data[p + 1] == 'G'.code.toByte()) {
+                val time = u(p + 2, 4) * 100 / 9; val size = u(p + 11, 2).toInt(); if (p + 13 + size > end) break
+                set.write(data, p + 10, 3 + size)
+                if (data[p + 10] == 0x80.toByte()) { val b = set.toByteArray(); set.reset(); inner.parse(b, 0, b.size, SubtitleParser.OutputOptions.allCues()) { c -> output.accept(CuesWithTiming(c.cues, time, C.TIME_UNSET)) } }
+                p += 13 + size
+            }
+        }
+    }
+
     class Factory(private val others: SubtitleParser.Factory) : SubtitleParser.Factory {
         private fun ours(f: Format) = f.sampleMimeType == MimeTypes.APPLICATION_PGS
         override fun supportsFormat(format: Format) = ours(format) || others.supportsFormat(format)
         override fun getCueReplacementBehavior(format: Format) =
             if (ours(format)) Format.CUE_REPLACEMENT_BEHAVIOR_REPLACE else others.getCueReplacementBehavior(format)
-        override fun create(format: Format): SubtitleParser = if (ours(format)) PgsParser() else others.create(format)
+        override fun create(format: Format): SubtitleParser = if (!ours(format)) others.create(format) else if (format.containerMimeType == null) Sup() else PgsParser()
     }
 }
