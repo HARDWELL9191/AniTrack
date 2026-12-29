@@ -58,7 +58,8 @@ printf '1\n00:00:00,500 --> 00:09:58,000\nStays where it is\n' > long.srt
 for v in 169:1280x720 219:1280x536; do
   Z="-f lavfi -i color=c=black:size=${v#*:}:rate=10:duration=600"
   make zoom_pgs_${v%%:*}.mkv $Z -i long.sup -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy
-  make zoom_text_${v%%:*}.mkv $Z -i long.srt -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s srt
+  # (not with make: its -shortest puts the line at the end of the file, where it's never read in time)
+  ffmpeg -nostdin -loglevel error -y $Z -i long.srt -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s srt zoom_text_${v%%:*}.mkv
 done
 mkdir -p ../render_zoom && mv zoom_*.mkv ../render_zoom/; rm -f long.sup long.srt
 make render_dvb.ts $VB -i subs.sup -map 0 -map 1 -c:v mpeg2video -c:s dvbsub
