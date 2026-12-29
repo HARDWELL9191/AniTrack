@@ -17,8 +17,8 @@ permissions:
 
 env:
   # What people see, and the build number (AltStore offers a higher version; raise both for a release).
-  JR_VERSION: "1.1.8"
-  JR_BUILD: "96"
+  JR_VERSION: "1.1.9"
+  JR_BUILD: "97"
 
 jobs:
   build:
@@ -126,6 +126,15 @@ jobs:
             ls "$APP" | grep -i icon || true
           } > icon-info.txt 2>&1
           cat icon-info.txt
+
+      - name: The app is LGPL inside, and has its licences
+        run: |
+          APP=build/Build/Products/Release-iphoneos/JellyReco.app
+          [ -s "$APP/Licences.json" ] || { echo "::error::Licences.json isn't in the app"; exit 1; }
+          BIN="$APP/Frameworks/Libmpv.framework/Libmpv"
+          strings -a "$BIN" > mpv-strings.txt
+          grep -m1 -o -- "-Dgpl=[a-z]*" mpv-strings.txt
+          grep -q -- "-Dgpl=false" mpv-strings.txt && ! grep -qiE -- "-Dgpl=true|remove logo from input" mpv-strings.txt || { echo "::error::The player library has GPL parts"; exit 1; }
 
       - name: Package IPA
         run: |
@@ -454,6 +463,14 @@ jobs:
         run: |
           set -e
           NOTES="Build $(date -u '+%Y-%m-%d %H:%M UTC') from ${GITHUB_SHA::7}: $(tail -n +2 tools/altstore/whatsnew.txt)"
+          # Where the source of the player library's LGPL parts is, for this version.
+          python3 -I tools/licences/sources.py page "JellyReco ${JR_VERSION} (iPhone)" "JellyReco-iPhone-${JR_VERSION}" /tmp/pages tools/licences/found.json
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone -q --depth 1 -b third-party-sources "$url" /tmp/sources && cp /tmp/pages/* /tmp/sources/
+          (cd /tmp/sources && git add -A && { git diff --cached --quiet || { git -c user.name=ci -c user.email=ci@local commit -qm "JellyReco ${JR_VERSION} (iPhone)"; git push -q "$url" HEAD:third-party-sources; }; })
+          NOTES="$NOTES
+
+          Plays with mpv and FFmpeg (LGPL). Their source, as used here: https://github.com/${GITHUB_REPOSITORY}/tree/third-party-sources"
           gh release delete jellyreco-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release create jellyreco-latest JellyReco.ipa -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "JellyReco ${JR_VERSION} (latest build)" --notes "$NOTES" --prerelease

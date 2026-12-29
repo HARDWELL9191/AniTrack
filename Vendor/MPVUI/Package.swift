@@ -4,7 +4,7 @@ import PackageDescription
 
 // MPVUI 0.14.0 (LePips/MPVUI, MIT), its Swift sources with a few changes (search for "JellyReco:"), with
 // the native library replaced by JellyReco's build: the same MPVUI recipe built from source on
-// GitHub Actions with the newest libraries plus JellyReco's mpv patches (libmpv/patches/mpv on the libmpv-build branch,
+// GitHub Actions without its GPL parts (LGPL), with the newest libraries plus JellyReco's mpv patches (libmpv/patches/mpv on the libmpv-build branch,
 // workflow "libmpv build"). Android and test targets are left out.
 //
 // The builds are kept on the repo's libmpv-binaries branch (libmpv-jr-<build number>/), not in its
@@ -24,7 +24,7 @@ let package = Package(
     targets: [
         .target(
             name: "CMPV",
-            dependencies: ["Libmpv-GPL"],
+            dependencies: ["Libmpv"],
             path: "Sources/CMPV",
             publicHeadersPath: "include"
         ),
@@ -32,7 +32,7 @@ let package = Package(
         .target(
             name: "MPVUI",
             dependencies: [
-                "Libmpv-GPL",
+                "Libmpv",
                 "MPVCore",
                 .target(name: "_MPVUIPictureInPicture", condition: .when(platforms: [.macOS])),
             ],
@@ -78,7 +78,7 @@ let package = Package(
         ),
         // LIBMPV_BINARY_BEGIN (SwiftPM only accepts the zip if its sha256 matches the checksum)
         .binaryTarget(
-            name: "Libmpv-GPL",
+            name: "Libmpv",
             url: "https://raw.githubusercontent.com/HARDWELL9191/AniTrack/libmpv-binaries/libmpv-jr-27/Libmpv.xcframework.zip",
             checksum: "948f0e5a78edd8882bd2a572f2f9778e3c5abf2b0fc9ec07b21123d6bfc0f51b"
         ),

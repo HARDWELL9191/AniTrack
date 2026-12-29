@@ -174,6 +174,27 @@ final class SettingsPagesUITests: XCTestCase {
         }
     }
 
+    /// TMDB's notice and logo, and every licence can be read.
+    func testCreditsAndLicences() {
+        let app = launch("settings")
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 30))
+        XCTAssertTrue(reveal(app, app.buttons["About"].firstMatch, swipes: 6))
+        app.buttons["About"].firstMatch.tap()
+        let notice = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'not endorsed, certified, or otherwise approved by TMDB'")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), "TMDB's notice")
+        shot(app, "about-1")
+        let licences = app.buttons["Licences"].firstMatch
+        XCTAssertTrue(reveal(app, licences, swipes: 4), "Licences")
+        shot(app, "about-2")
+        licences.tap()
+        let ffmpeg = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'FFmpeg'")).firstMatch
+        XCTAssertTrue(ffmpeg.waitForExistence(timeout: 5), "The list")
+        shot(app, "about-3-licences")
+        ffmpeg.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Lesser General Public License'")).firstMatch.waitForExistence(timeout: 5), "The text")
+        shot(app, "about-4-ffmpeg")
+    }
+
     /// Press and hold a card: the lifted preview must show the whole text (the "S" of S1E4).
     func testLongPressPreviewKeepsText() {
         let app = launch("longpress")

@@ -108,6 +108,7 @@ struct AboutSettingsView: View {
                 }
                 LabeledContent("Playback", value: "Direct play first")
             }
+            CreditsSections()
         }
         .navigationTitle("About")
     }
