@@ -178,7 +178,9 @@ class Subtitles(private val context: Context, private val ass: AssHandler) {
         }
         /** Two bytes of length, the words, then boxes: "styl" has bold, italic and underline. */
         fun mp4Text(b: ByteArray): String {
-            if (b.size < 2) return ""; fun u16(i: Int) = (b[i].toInt() and 255 shl 8) or (b[i + 1].toInt() and 255); val end = min(2 + u16(0), b.size)
+            if (b.size < 2) return ""
+            fun u16(i: Int) = ((b[i].toInt() and 255) shl 8) or (b[i + 1].toInt() and 255)
+            val end = min(2 + u16(0), b.size)
             val text = decode(b.copyOfRange(2, end)).removePrefix("\uFEFF"); val marks = java.util.TreeMap<Int, StringBuilder>(); var p = end
             while (p + 8 <= b.size) {
                 val size = (u16(p) shl 16) or u16(p + 2); if (size < 8 || p + size > b.size) break

@@ -208,7 +208,7 @@ fun PlayerScreen(activity: PlayerActivity) {
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val landscape = maxWidth > maxHeight
-        val tall = maxHeight
+        val tall = maxHeight; val narrow = maxWidth < 380.dp
         engine?.let { e -> androidx.compose.runtime.key(e) { AndroidView({ (e.view.parent as? ViewGroup)?.removeView(e.view); e.view }, Modifier.fillMaxSize()) } }
         if (pip) return@BoxWithConstraints
         TouchLayer(
@@ -246,7 +246,7 @@ fun PlayerScreen(activity: PlayerActivity) {
                     // Android's own list of speakers and headphones, where the iPhone has AirPlay.
                     Circle(R.drawable.ic_media_output, "Where the sound plays") { MediaRouter2.getInstance(activity).showSystemOutputSwitcher(); touched++ }
                 }
-                if (panel == null) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(if (maxWidth < 380.dp) 40.dp else 64.dp), Alignment.CenterVertically) {
+                if (panel == null) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(if (narrow) 40.dp else 64.dp), Alignment.CenterVertically) {
                     Jump(-model.back, 64.dp, 34.dp) { model.jump(-model.back.toDouble()); touched++ }
                     if (loading) Box(Modifier.size(92.dp), Alignment.Center) { Spinner(size = 37.dp, color = Color.White) }
                     else if (st.paused || st.ended) Circle(R.drawable.ic_play_arrow, "Play", 92.dp, 56.dp) { model.toggle(); touched++ }

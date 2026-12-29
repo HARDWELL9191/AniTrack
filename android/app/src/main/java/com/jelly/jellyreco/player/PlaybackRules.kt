@@ -13,7 +13,8 @@ object PlaybackRules {
     fun textInstead(index: Int?, streams: List<MediaStream>): Int? {
         val p = streams.firstOrNull { it.isSubtitle && it.index == index && pictures(it.codec) } ?: return null
         val c = streams.filter { it.isSubtitle && it.index != index && it.language?.lowercase() == p.language?.lowercase() && it.codec?.lowercase() in TEXT }
-        fun forced(s: MediaStream) = s.isForced == true; fun impaired(s: MediaStream) = s.isHearingImpaired == true
+        fun forced(s: MediaStream) = s.isForced == true
+        fun impaired(s: MediaStream) = s.isHearingImpaired == true
         return (c.firstOrNull { forced(it) == forced(p) && impaired(it) == impaired(p) } ?: c.firstOrNull { forced(it) == forced(p) })?.index
     }
 
