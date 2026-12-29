@@ -123,7 +123,7 @@ jobs:
           ram-size: 4096M
           disk-size: 10G
           cores: 4
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect ${{ matrix.android == '37.0' && '-feature -ReadColorBufferDma' || '' }} -noaudio -no-boot-anim -no-snapshot
           script: android/tools/emulator_tests.sh out/app-debug.apk out/app-debug-androidTest.apk
       - name: Publish screenshots and log to the ci-logs-android branch
         if: always()

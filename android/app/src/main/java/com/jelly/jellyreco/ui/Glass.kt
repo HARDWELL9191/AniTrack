@@ -79,7 +79,8 @@ fun Modifier.glass(radius: Dp = 100.dp, tint: Color = Color.Unspecified): Modifi
             lens(12.dp.toPx(), 22.dp.toPx())
         },
         highlight = { Highlight.Default },
-        shadow = null,
+        // On a white page glass has no edge of its own: a soft shadow shows where it is, as on the iPhone.
+        shadow = { com.kyant.backdrop.shadow.Shadow(radius = 14.dp, color = Color.Black.copy(alpha = if (p.dark) 0.25f else 0.12f)) },
         onDrawSurface = {
             drawRect(clear)
             if (tint != Color.Unspecified) drawRect(tint)

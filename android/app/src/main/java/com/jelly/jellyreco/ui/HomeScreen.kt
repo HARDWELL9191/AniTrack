@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,10 +68,14 @@ fun HomeScreen() {
     val m = App.model
     val h = LocalEntry.current.keep("home") { Home() }
     LaunchedEffect(m.version) { h.load(m) }
+    // Rows with nothing in them take no room at all.
+    val shown = h.sections.withIndex().filter { (_, s) ->
+        when (s) { "smalllibrarytiles", "librarybuttons" -> m.libraries.isNotEmpty(); "resume" -> h.resume.isNotEmpty(); "nextup" -> h.nextUp.isNotEmpty(); "livetv" -> h.onNow.isNotEmpty(); "latestmedia" -> h.latest.isNotEmpty(); else -> false }
+    }
     Frame("Home", actions = { Accounts() }) { padding ->
         Refreshable({ h.load(m) }, padding.calculateTopPadding()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(26.dp)) {
-                itemsIndexed(h.sections, key = { n, s -> "$n$s" }) { _, s ->
+                items(shown, key = { "${it.index}${it.value}" }) { (_, s) ->
                     when (s) {
                         "smalllibrarytiles", "librarybuttons" -> MyMedia(m.libraries)
                         "resume" -> Shelf("Continue Watching", h.resume, landscape = true, playOnTap = true)

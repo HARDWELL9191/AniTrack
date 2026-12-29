@@ -74,6 +74,17 @@ class AppTest {
         return best
     }
 
+    /** Finds and taps in one go: the player redraws several times a second, and hides its controls by itself. */
+    private fun tap(what: androidx.test.uiautomator.BySelector) {
+        for (i in 0 until 20) {
+            val o = device.findObject(what)
+            if (o != null) try { o.click(); return } catch (_: androidx.test.uiautomator.StaleObjectException) {}
+            else if (i % 6 == 5) device.click(device.displayWidth / 2, device.displayHeight / 3)
+            Thread.sleep(250)
+        }
+        shot("not-found"); throw AssertionError("can't tap $what")
+    }
+
     @Test fun a1_plainFilePlaysOnMedia3WithTheRightTracks() {
         val (a, s) = file("plain.mkv")
         assertEquals("Media3", a.model.engine.value!!.name)
@@ -85,14 +96,14 @@ class AppTest {
         assertEquals("Full dialogue", now.subtitles.first { it.id == now.subtitleId }.stream.title)
         device.waitForIdle(); Thread.sleep(4_500); shot("player-video")
         device.click(device.displayWidth / 2, device.displayHeight / 3); assertNotNull(device.wait(Until.findObject(By.desc("Subtitles")), 5_000)); shot("player-controls")
-        device.findObject(By.desc("Subtitles")).click(); assertNotNull(device.wait(Until.findObject(By.text("Off")), 5_000)); shot("player-subtitles")
-        device.findObject(By.text("Off")).click(); Thread.sleep(600)
+        tap(By.desc("Subtitles")); assertNotNull(device.wait(Until.findObject(By.text("Off")), 5_000)); shot("player-subtitles")
+        tap(By.text("Off")); Thread.sleep(600)
         assertEquals(null, a.model.engine.value!!.state.value.subtitleId)
     }
 
     @Test fun a2_moreMenuAndInfo() {
         file("plain.mkv", 1.0)
-        fun more() { if (device.findObject(By.desc("More")) == null) device.click(device.displayWidth / 2, device.displayHeight / 3); device.wait(Until.findObject(By.desc("More")), 5_000)!!.click() }
+        fun more() { if (device.findObject(By.desc("More")) == null) device.click(device.displayWidth / 2, device.displayHeight / 3); tap(By.desc("More")) }
         more(); for (t in listOf("Playback Speed", "Aspect Ratio", "Lock Rotation", "Lock Controls", "Playback Info")) assertNotNull(t, device.wait(Until.findObject(By.text(t)), 5_000))
         shot("player-more")
         device.findObject(By.text("Aspect Ratio")).click(); device.wait(Until.findObject(By.text("Fill")), 5_000)!!.click(); Thread.sleep(700); shot("player-fill")
@@ -145,10 +156,10 @@ class AppTest {
     }
 
     @Test fun c2_backupPlayerTakesOverByItself() {
-        for (f in listOf("hi10p_ass.mkv", "old.avi")) {
+        for (f in listOf("hi10p_ass.mkv", "more/wmv.wmv")) {
             val (a, _) = file(f)
-            if (f == "old.avi") assertEquals(f, "mpv", a.model.engine.value!!.name) else println("$f on ${a.model.engine.value!!.name}")
-            Thread.sleep(3_500); shot("backup-" + f.substringBefore('.'))
+            if (f == "more/wmv.wmv") assertEquals(f, "mpv", a.model.engine.value!!.name) else println("$f on ${a.model.engine.value!!.name}")
+            Thread.sleep(3_500); shot("backup-" + f.substringAfter('/').substringBefore('.'))
             close()
         }
     }
@@ -212,7 +223,8 @@ class AppTest {
         signIn(); open(0)
         for (t in listOf("Home", "For You", "Library", "Search", "Settings")) assertNotNull(t, device.wait(Until.findObject(By.text(t)), 20_000))
         assertNotNull(device.wait(Until.findObject(By.text("My Media")), 20_000)); assertNotNull(device.wait(Until.findObject(By.text("Recently Added in Movies")), 10_000)); Thread.sleep(1_500); shot("home")
-        device.findObject(By.textContains("Test Film")).click(); assertNotNull(device.wait(Until.findObject(By.text("Information")), 10_000) ?: device.wait(Until.findObject(By.desc("Watched")), 5_000)); Thread.sleep(1_500); shot("details"); device.pressBack()
+        // (The one in Continue Watching plays at once; the last one is under Recently Added.)
+        device.findObjects(By.textContains("Test Film")).maxBy { it.visibleBounds.top }.click(); assertNotNull(device.wait(Until.findObject(By.text("Information")), 10_000) ?: device.wait(Until.findObject(By.desc("Watched")), 5_000)); Thread.sleep(1_500); shot("details"); device.pressBack()
         open(3); assertNotNull(device.wait(Until.findObject(By.text("Search your server")), 10_000)); Thread.sleep(1_000); shot("search")
         open(2); assertNotNull(device.wait(Until.findObject(By.text("Movies")), 20_000)); Thread.sleep(1_500); shot("library")
         device.findObject(By.text("Movies")).click(); assertNotNull(device.wait(Until.findObject(By.textContains("Test Film")), 10_000)); Thread.sleep(1_500); shot("library-movies")
