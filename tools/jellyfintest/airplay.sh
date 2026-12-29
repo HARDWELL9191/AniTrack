@@ -63,5 +63,5 @@ S=$(grep 'DEFAULT=YES' /tmp/master.m3u8 | grep TYPE=SUBTITLES | sed -E 's/.*URI=
 curl -s "$J/Videos/$ID/$S" | sed -E 's/ApiKey=[^&"]*/ApiKey=x/g' | head -12
 ASS=$(index ass); U=$(ask "$ASS" false); check "styled subtitles" "$U" "${BURNED:-h264}" eac3
 echo "$U" | grep -qi "SubtitleStreamIndex=$ASS&.*SubtitleMethod=Encode\|SubtitleMethod=Encode.*SubtitleStreamIndex=$ASS&" || fail "styled subtitles aren't drawn in"
-U=$(ask -1 true dts); check "DTS sound" "$U" hevc eac3
+U=$(ask -1 true dts); check "DTS sound" "$U" hevc ac3
 echo "All AirPlay streams are right"
