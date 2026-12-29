@@ -275,7 +275,7 @@ fun Sheet(title: String?, open: Boolean, close: () -> Unit, left: @Composable ()
                     content(PaddingValues(top = if (title == null || done.isEmpty()) 0.dp else 68.dp, bottom = bottom))
                     // The title in the middle, the buttons 44 high at the sides.
                     if (done.isNotEmpty()) Box((if (title == null || floats) Modifier else Modifier.background(p.page.copy(alpha = 0.94f))).fillMaxWidth().padding(horizontal = 16.dp).height(68.dp)) {
-                        title?.let { Txt(bar.sub ?: it, Modifier.align(Alignment.Center).padding(horizontal = 96.dp), 19.sp, 600, lines = 1) }
+                        title?.let { Txt(bar.sub ?: it, Modifier.align(Alignment.Center).padding(horizontal = if (done == "Cancel") 96.dp else 78.dp), 19.sp, 600, lines = 1) }
                         @Composable fun word(at: Alignment, weight: Int) = GlassButton({ shut() }, Modifier.align(at).then(if (title == null) Modifier.background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50)) else Modifier).height(44.dp), enabled = !bar.fixed) { Txt(done, Modifier.padding(horizontal = 16.dp), 19.sp, weight, if (title == null) Color(0xFF8E3EA8) else p.accent, 1) }   // over a picture the iPhone's glass turns white
                         Box(Modifier.align(Alignment.CenterStart)) { left() }
                         if (bar.sub != null) Box(Modifier.align(Alignment.CenterStart)) { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { bar.back() } }

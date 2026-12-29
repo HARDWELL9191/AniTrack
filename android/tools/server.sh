@@ -3,6 +3,9 @@
 set -euo pipefail
 mkdir -p "$1/lib/Test Film (2026)"; cp "$1/server.mkv" "$1/lib/Test Film (2026)/Test Film (2026).mkv"
 S="$1/shows/Test Show (2025)/Season 01"; mkdir -p "$S"; for e in 1 2 3; do cp "$1/plain.mkv" "$S/Test Show S01E0$e.mkv"; done
+# Their names are fixed: the server once found a real show called nearly the same and renamed ours.
+echo '<tvshow><title>Test Show</title><year>2025</year><lockdata>true</lockdata></tvshow>' > "$1/shows/Test Show (2025)/tvshow.nfo"
+echo '<movie><title>Test Film</title><year>2026</year><lockdata>true</lockdata></movie>' > "$1/lib/Test Film (2026)/movie.nfo"
 docker run -d --name jf -p 8096:8096 -v "$1/lib:/media:ro" -v "$1/shows:/anime:ro" jellyfin/jellyfin:latest > /dev/null
 U=http://127.0.0.1:8096; H='Authorization: MediaBrowser Client="ci", Device="ci", DeviceId="ci", Version="1"'; J='Content-Type: application/json'
 for i in $(seq 60); do curl -sf $U/Startup/Configuration > /dev/null && break; sleep 2; done
