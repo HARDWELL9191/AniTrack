@@ -1,6 +1,3 @@
-1.1.9
-• HDR movies: picture subtitles are white instead of gray.
-• Linux: the last picture of a video no longer stays behind after you close it.
-• For You: movies and TV shows are picked without AI now, because TMDB doesn't allow it. Anime picks are the same as before.
-• The Already watched button on anime is now called Watched.
-• New in Settings, About: credits and licences.
+1.1.10
+• Linux: videos start again in a maximized window. On a big screen they could stay black with the loading circle.
+• Linux: closing a video no longer shows bits of the app for a moment.

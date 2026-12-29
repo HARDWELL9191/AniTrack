@@ -25,6 +25,8 @@ thread_local! {
     /// The video is shown, and how often `playing` was called.
     static SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static TURN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Whether the page is see-through (None: not said yet).
+    static SEE_THROUGH: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     static TICK: RefCell<Option<gtk::TickCallbackId>> = const { RefCell::new(None) };
 }
 
@@ -38,6 +40,9 @@ static WINDOW: OnceLock<tauri::WebviewWindow> = OnceLock::new();
 /// WebKit skip blending the page with what's beneath it on every repaint.
 fn see_through(on: bool) {
     if let Some(w) = WINDOW.get() {
+        if SEE_THROUGH.with(|s| s.replace(Some(on))) == Some(on) {
+            return; // (saying it again repaints the whole page)
+        }
         let color = if on { tauri::window::Color(0, 0, 0, 0) } else { tauri::window::Color(0, 0, 0, 255) };
         if let Err(e) = w.set_background_color(Some(color)) {
             if debug() {
@@ -84,6 +89,11 @@ pub fn install(window: &tauri::WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+/// Before the window's drawing (`invoke` alone waits for a moment with nothing to draw), and not before GTK's own
+/// events, which have this priority too: anything higher can run while GTK is about to read from the Wayland
+/// connection, and asking the compositor something then (wl.rs, attach) waits forever.
+const SOON: glib::Priority = glib::Priority::DEFAULT;
+
 /// Runs `f` on the GTK main thread and waits for it (directly if this is the main thread).
 pub fn on_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     let ctx = glib::MainContext::default();
@@ -91,7 +101,7 @@ pub fn on_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
         return f();
     }
     let (tx, rx) = mpsc::channel();
-    ctx.invoke(move || {
+    ctx.invoke_with_priority(SOON, move || {
         let _ = tx.send(f());
     });
     rx.recv().expect("the main thread is gone")
@@ -171,27 +181,36 @@ fn attach_here(api: Arc<Api>, handle: ffi::Handle) -> Result<(), String> {
 /// Playback starts (true) or has stopped. mpv stays ready between two videos: without this the last one's final
 /// picture stayed under the page, and the page see-through, until the app was closed. From any thread.
 pub fn playing(on: bool) {
-    glib::MainContext::default().invoke(move || {
+    let (told, done) = mpsc::channel();
+    glib::MainContext::default().invoke_with_priority(SOON, move || {
         let turn = TURN.with(|t| { t.set(t.get() + 1); t.get() });
+        if !open() {
+            return;
+        }
+        see_through(on);
+        let _ = told.send(());
         if on {
             return picture(true);
         }
-        // Once the player's page is gone (not a black flash before), and not at all between two videos.
+        // Under the solid page nobody sees the video any more: its surface goes a moment later, and not at all
+        // between two videos.
         glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
             if TURN.with(|t| t.get()) == turn {
                 picture(false);
             }
         });
     });
+    // The page is solid before it's told that the video has stopped, and only then draws the app again: drawn while
+    // it was see-through, some of it was missing for a moment. (Not forever: the app may be closing.)
+    if !on {
+        let _ = done.recv_timeout(std::time::Duration::from_millis(300));
+    }
 }
 
-/// Shows the video under the page, or takes it away and makes the page solid (main thread).
+/// Shows the video's surface under the page, or takes it away (main thread).
 fn picture(on: bool) {
     if !open() || SHOWN.with(|p| p.replace(on)) == on {
         return;
-    }
-    if on {
-        see_through(true);
     }
     super::wl::show(on);
     if let Some(area) = AREA.with(|a| a.borrow().clone()).filter(|_| in_window()) {
@@ -202,9 +221,6 @@ fn picture(on: bool) {
         } else {
             area.hide();
         }
-    }
-    if !on {
-        see_through(false);
     }
 }
 
@@ -449,4 +465,38 @@ fn native_display() -> (c_int, *mut c_void) {
         }
     }
     (0, std::ptr::null_mut())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glib::translate::IntoGlib;
+
+    /// A big window that never stops drawing (GTK draws at priority 120): what other threads ask of the main thread,
+    /// and the answers for the page (wry, vendor/), still have their turn. With `invoke`'s own priority they waited
+    /// for a moment without drawing, and a video didn't start in a maximized window at 4K.
+    #[test]
+    fn answers_go_before_drawing() {
+        let ctx = glib::MainContext::default();
+        let _mine = ctx.acquire().unwrap();
+        let drawing = glib::source::idle_source_new(None, glib::Priority::from(120), || {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            glib::ControlFlow::Continue
+        });
+        drawing.attach(Some(&ctx));
+        let asked = std::thread::spawn(|| on_main(|| 7));
+        let (idle, late) = mpsc::channel();
+        std::thread::spawn(move || glib::MainContext::default().invoke(move || { let _ = idle.send(()); }));
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        while std::time::Instant::now() < end {
+            ctx.iteration(false);
+        }
+        assert!(asked.is_finished(), "a busy window held up the main thread's other work");
+        assert_eq!(asked.join().unwrap(), 7);
+        assert_eq!(SOON.into_glib(), 0, "GTK's own events (GDK_PRIORITY_EVENTS): never in the middle of a read from Wayland");
+        assert!(late.try_recv().is_err(), "(this test's window isn't busy enough to show it)");
+        drawing.destroy();
+        let wry = include_str!("../../vendor/wry/src/webkitgtk/web_context.rs");
+        assert!(wry.contains("invoke_with_priority(glib::Priority::DEFAULT, move || {") && !wry.contains(".invoke(move"), "JellyReco's change to wry is missing");
+    }
 }
