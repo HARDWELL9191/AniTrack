@@ -1,4 +1,5 @@
 1.1.9
+• This version installs as a new app next to the old one. Sign in again in the new one, then delete the old one.
 • HDR movies: picture subtitles are white instead of gray.
 • Dolby Vision in picture in picture: subtitles no longer disappear when you go back to the player.
 • Turning on a subtitle no longer flashes old lines first.
