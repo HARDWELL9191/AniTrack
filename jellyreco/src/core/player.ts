@@ -1171,6 +1171,9 @@ export class PlayerController {
     // contain: letterbox; cover: crop to fill (panscan); stretch: ignore aspect.
     void this.engine.set("panscan", fit === "cover" ? "1.0" : "0.0");
     void this.engine.set("keepaspect", fit === "stretch" ? "no" : "yes");
+    // Picture subtitles (PGS) are placed on the picture: with a 16:9 film filling an ultrawide screen they were cut
+    // off with it. This places them on the window instead (mpv's own setting; text subtitles always are).
+    void this.engine.set("stretch-image-subs-to-screen", fit === "cover" ? "yes" : "no");
   }
 
   async next() {

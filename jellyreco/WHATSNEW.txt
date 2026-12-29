@@ -1,3 +1,2 @@
-1.1.10
-• Linux: videos start again in a maximized window. On a big screen they could stay black with the loading circle.
-• Linux: closing a video no longer shows bits of the app for a moment.
+1.1.11
+• Fill: Blu-ray subtitles no longer disappear when a 16:9 video fills an ultrawide screen.
