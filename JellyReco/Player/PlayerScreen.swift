@@ -727,7 +727,8 @@ struct VideoSurface: View {
                     // How much taller a 16:9 picture would be on this screen than this one (Fit).
                     let reference = min(container.height, container.width * 9 / 16)
                     let textScale = fitted.height > 1 ? max(1, min(2, reference / fitted.height)) : 1
-                    controller.applyFill(hiddenFraction: hidden, scale: filled ? fillScale : 1, textScale: textScale)
+                    controller.applyFill(hiddenFraction: hidden, scale: filled ? fillScale : 1, textScale: textScale,
+                                         screen: container, pictureHeight: fitted.height)
                 }
         }
     }

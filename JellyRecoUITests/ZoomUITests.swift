@@ -15,8 +15,10 @@ final class ZoomUITests: XCTestCase {
     func testSubtitlesStayInPlaceInFill() throws {
         guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
         let folder = base.replacingOccurrences(of: "/render", with: "/render_zoom")
+        var heights: [(name: String, fit: Double, up: Double)] = []
         for (file, pip, seek) in [("zoom_pgs_219.mkv", false, false), ("zoom_pgs_169.mkv", false, false), ("zoom_text_219.mkv", false, false),
-                                  ("zoom_pgs_219.mkv", false, true), ("zoom_pgs_219.mkv", true, true), ("zoom_text_169.mkv", true, true)] {
+                                  ("zoom_pgs_219.mkv", false, true), ("zoom_pgs_219.mkv", true, true), ("zoom_text_169.mkv", true, true),
+                                  ("zoom_ass_169.mkv", false, false), ("zoom_ass_169.mkv", true, false), ("zoom_dvd_169.mkv", false, false)] {
             let app = XCUIApplication()
             app.launchEnvironment["JELLYRECO_UITEST"] = "zoom"
             app.launchEnvironment["JELLYRECO_SAMPLE"] = "\(folder)/\(file)"
@@ -36,6 +38,7 @@ final class ZoomUITests: XCTestCase {
                 let both = pair[1].split(separator: "/")
                 if both.count == 2, let sub = box(both[0]), let video = box(both[1]) { boxes[String(pair[0])] = (sub, video) }
             }
+            if let fit = boxes["fit"], let up = boxes["up"] { heights.append((file, fit.sub.y1, up.sub.y1)) } else { XCTFail("\(file): no height. \(label)") }
             // (Fit in one position of the phone, then what has to look the same there.)
             for (first, steps) in [("fit", ["fill", "back"]), ("tallfit", ["tallfill"])] {
                 guard let fit = boxes[first] else { XCTFail("\(file): no subtitle in \(first). \(label)"); continue }
@@ -53,5 +56,11 @@ final class ZoomUITests: XCTestCase {
                 }
             }
         }
+        // Every kind of subtitle at one height, on every film shape, and the position setting moves all of them alike.
+        print("RESULT heights " + heights.map { "\($0.name) \($0.fit) up \($0.up)" }.joined(separator: ", "))
+        let fits = heights.map(\.fit), ups = heights.map(\.up)
+        XCTAssertLessThanOrEqual((fits.max() ?? 0) - (fits.min() ?? 99), 3, "not all at the same height")
+        XCTAssertLessThanOrEqual((ups.max() ?? 0) - (ups.min() ?? 99), 3, "not all at the same height once moved up")
+        XCTAssertGreaterThan((fits.min() ?? 0) - (ups.max() ?? 0), 25, "the position setting doesn't move them")
     }
 }

@@ -160,6 +160,10 @@ final class PlaybackController {
             "sub-pos": "\(min(settings.subtitlePosition, 100))",   // the exact place is set per subtitle once it's known
             "sub-font-size": "52",
             "demuxer-readahead-secs": "30",
+            // Decode every frame on an exact jump. mpv otherwise skips those the file marks as not needed; some films
+            // (Dolby Vision ones among them) mark frames others do need: from the first one skipped the picture stood
+            // still until the next keyframe, seconds later ("Could not find ref", "Error constructing the frame RPS").
+            "hr-seek-framedrop": "no",
             "embeddedfonts": "yes",
             "network-timeout": "30",
             "screenshot-format": "png",
@@ -749,7 +753,7 @@ final class PlaybackController {
         diagnostics.append("[JellyReco] Restarted audio output (\(reason))")
     }
 
-    private func observeAudioRoute() {
+    func observeAudioRoute() {
         guard routeObserver == nil else { return }
         routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -824,7 +828,8 @@ final class PlaybackController {
                 if self.player.isPaused || !self.settings.backgroundAudio {
                     self.audioNeedsReload = true
                 }
-                if !self.player.pictureInPicture.isActive {
+                self.leftInPictureInPicture = self.player.pictureInPicture.isActive
+                if !self.leftInPictureInPicture {
                     self.videoNeedsRefresh = true
                     self.diagnostics.append("[JellyReco] App went to the background")
                 }
@@ -833,6 +838,9 @@ final class PlaybackController {
         interruptionObservers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.stopped else { return }
+                // The picture in picture window was closed while the app was away: that ended the decoder too.
+                if self.leftInPictureInPicture, !self.player.pictureInPicture.isActive { self.videoNeedsRefresh = true }
+                self.leftInPictureInPicture = false
                 if self.player.isPaused {
                     self.audioNeedsReload = true            // restarted with the video when play is pressed
                 } else if self.videoNeedsRefresh {
@@ -1153,6 +1161,7 @@ final class PlaybackController {
     }
 
     @ObservationIgnored private var videoNeedsRefresh = false
+    @ObservationIgnored private var leftInPictureInPicture = false
     @ObservationIgnored private var hardwareErrors: [Date] = []
     @ObservationIgnored private var decoderRecoveries = 0
     @ObservationIgnored private var lastDecoderRecovery = Date.distantPast
@@ -1168,9 +1177,13 @@ final class PlaybackController {
     /// and mpv only gave up on it after ~10 s of failed frames, holding back the sound meanwhile),
     /// the picture re-read from the keyframe before the current spot, and the audio output restarted.
     private func refreshAfterBackground() {
+        restoreAudio(reason: "back in the app")
+        renewVideoDecoder()
+    }
+
+    private func renewVideoDecoder() {
         videoNeedsRefresh = false
         hardwareErrors = []
-        restoreAudio(reason: "back in the app")
         if settings.hardwareDecoding {
             // mpv rebuilds the decoder and itself re-reads the picture from this exact spot.
             hwdecAlternated.toggle()
@@ -1209,12 +1222,15 @@ final class PlaybackController {
     }
 
     func seek(to s: Double) {
+        // Paused since the app was left: the old decoder is gone, and a jump already needs one.
+        if videoNeedsRefresh { renewVideoDecoder() }
         player.seek(to: .seconds(max(0, s)))
         reportProgressInBackground()
         wakeTicker()
     }
 
     func jump(_ delta: Double) {
+        if videoNeedsRefresh { renewVideoDecoder() }
         player.seek(by: .seconds(delta))
         wakeTicker()
     }
@@ -1242,8 +1258,11 @@ final class PlaybackController {
     /// While the video is zoomed to fill, subtitles are zoomed with it (they're drawn at the picture's
     /// size): put them back where they are in Fit (`hiddenFraction`: SubtitlePlacement.movedOut) and
     /// scale them back to their normal size.
-    func applyFill(hiddenFraction: Double, scale: Double, textScale: Double) {
-        guard hiddenFraction != fillHidden || max(scale, 1) != fillScale || textScale != self.textScale else { return }
+    func applyFill(hiddenFraction: Double, scale: Double, textScale: Double, screen: CGSize, pictureHeight: Double) {
+        guard hiddenFraction != fillHidden || max(scale, 1) != fillScale || textScale != self.textScale
+            || screen != screenSize || pictureHeight != self.pictureHeight else { return }
+        screenSize = screen
+        self.pictureHeight = pictureHeight
         fillHidden = hiddenFraction
         fillScale = max(scale, 1)
         self.textScale = textScale
@@ -1255,6 +1274,9 @@ final class PlaybackController {
     /// height a 16:9 picture would have on this screen ÷ this picture's height in Fit) evens it
     /// out: your style comes out the same size on every file.
     @ObservationIgnored private var textScale: Double = 1
+    /// The screen, and the picture's height on it in Fit.
+    @ObservationIgnored private var screenSize = CGSize.zero
+    @ObservationIgnored private var pictureHeight: Double = 0
 
     func applySubtitleScale() { applySubtitleLayout() }
 
@@ -1297,26 +1319,22 @@ final class PlaybackController {
         player.setProperty(name, to: value)
     }
 
-    /// Lowest text / ASS lines may go below their normal place (% of the picture): about the
-    /// usual bottom margin, so they reach the edge without being cut.
-    static let textLoweringLimit = 2.5
-
-    /// Where subtitles sit (mpv sub-pos: 100 = their normal place, less = higher, more = lower).
-    /// - Text and styled ASS: the Vertical position setting, relative to what's visible.
-    /// - Picture subtitles (PGS, VobSub, DVB): placed by JellyReco's libmpv patch from where their
-    ///   visible pixels are (each disc puts them at its own height, often well above the bottom).
-    ///   With your style, the bottom lines sit exactly where text lines sit (same gap, the
-    ///   Vertical position setting on top); keeping their own styling, they stay where the disc
-    ///   put them and are only lifted, in Fill, by as much as is cut off. Top lines move down into
-    ///   view in Fill.
-    /// - "Keep their own styling" ASS ignores any repositioning in mpv, so while it has to move
-    ///   (Fill, or a position other than 100 %) it runs as "keep styling" with a size that only
-    ///   cancels the zoom: same fonts, colours and look.
+    /// Where subtitles sit: the lowest line of every kind at one height on the screen (SubtitlePlacement.aboveBottom),
+    /// moved by the Vertical position setting.
+    /// - Plain text: mpv's usual gap, moved to that height with sub-pos.
+    /// - Styled ASS: the dialogue styles' bottom margins are set to that height; lines with their own place in the
+    ///   file (signs, titles) stay there.
+    /// - Picture subtitles (PGS, VobSub, DVB): placed by JellyReco's libmpv patch from where their visible pixels are
+    ///   (each disc puts them at its own height).
+    /// - "Keep their own styling" leaves both where the file puts them, and only moves them for Fill or a position
+    ///   other than 100 %.
     private func applySubtitleLayout() {
         let kind = primarySubtitleKind
         layoutKind = currentLayoutKey
         let base = Double(settings.subtitlePosition)
-        let visible = 1 - 2 * fillHidden
+        let above = { [screenSize, pictureHeight] in
+            SubtitlePlacement.aboveBottom(position: $0, screenWidth: screenSize.width, screenHeight: screenSize.height, pictureHeight: pictureHeight)
+        }
         let filled = fillHidden > 0.001
         // In Fill the subtitles look exactly as in Fit: the same size on screen (the zoom is
         // cancelled) and the same line breaks (the lines get proportionally narrower, by wider
@@ -1336,29 +1354,27 @@ final class PlaybackController {
         switch kind {
         case .picture:
             pos = 100                                // placed by sub-image-bottom/top instead
-            // The plain-text gap below the lowest line (22 of 720 lines, scaled like the text),
-            // as it looks on screen in Fit.
+            // The usual gap (22 of 720 lines, scaled like the text), as it looks on screen in Fit.
             let gap = 22.0 / 720 * 100 * k / zoom
-            let visibleBottom = 100 * (1 - fillHidden)
             if override != "no" {
-                let wanted = base > 100 ? 100 + min(base - 100, Self.textLoweringLimit) : base
-                pictureBottom = visibleBottom - gap - (100 - wanted) * visible
+                scale = settings.subtitleSize * k / zoom        // as text: the same size on wide films
+                pictureBottom = 100 * (fillHidden + (1 - above(base)) / zoom)
                 pictureBottomMode = "anchor"
             } else if filled {
-                pictureBottom = visibleBottom - gap
+                pictureBottom = 100 * (1 - fillHidden) - gap
             }
             if filled { pictureTop = 100 * fillHidden + gap }
         case .text, .none:
             // Your style at the same size on every file; top and bottom lines move in by the
             // cropped strip in Fill; the position setting on top.
             scale = settings.subtitleSize * k / zoom
-            marginY = SubtitlePlacement.textMargin(inFit: 22 * k, size: settings.subtitleSize * k, zoom: zoom)
+            marginY = SubtitlePlacement.textMargin(inFit: 22 / settings.subtitleSize, size: settings.subtitleSize * k, zoom: zoom)
             marginX = SubtitlePlacement.sideMargin(inFit: 25, aspect: videoAspect, zoom: zoom)
-            let wanted = base > 100 ? 100 + min(base - 100, Self.textLoweringLimit) : base
-            pos = SubtitlePlacement.textPosition(inFit: wanted, margin: 22 * k * settings.subtitleSize * k / 720, zoom: zoom)
+            pos = SubtitlePlacement.textPosition(aboveBottom: above(base), margin: 22 * k / 720, zoom: zoom)
         case .styled:
-            let wanted = base > 100 ? 100 + min(base - 100, Self.textLoweringLimit) : base
-            pos = SubtitlePlacement.textPosition(inFit: wanted, margin: 0, zoom: zoom)
+            // With your size or your style: dialogue at the common height (its margins, below), then the setting.
+            let common = above(100)
+            pos = SubtitlePlacement.textPosition(aboveBottom: above(base), margin: common, zoom: zoom)
             // "Keep their own styling" ignores any repositioning in mpv: while something has to
             // move, it runs as "keep styling" at the normal size (same fonts, colours, look).
             if override == "no" {
@@ -1372,9 +1388,10 @@ final class PlaybackController {
             // bold, gaps and outline scaling, so every show looked a little different. Those are set
             // too: your Bold, the plain-text gaps (in the file's own units), scaled outlines.
             let forced = override == "force"
+            let ownPlace = Self.mpvASSOverride(settings.subtitleASSMode) == "no"
             // Top and bottom lines (\an8 / \an2 without an exact position) move in by the cropped
             // strip in Fill: every style's top/bottom margin plus that strip, in the file's units.
-            if filled || forced {
+            if filled || !ownPlace {
                 if let header = assHeader, header.trackKey == assTrackKey {
                     var parts: [String] = []
                     if forced {
@@ -1383,7 +1400,8 @@ final class PlaybackController {
                     }
                     let margins = header.marginOverrides(
                         hidden: fillHidden, zoom: zoom,
-                        forced: forced ? (vertical: 22 * k, side: 25) : nil)
+                        forced: forced ? (vertical: 22 * k, side: 25) : nil,
+                        dialogue: ownPlace ? nil : common)
                     if !margins.isEmpty { parts.append(margins) }
                     styleOverrides = parts.joined(separator: ",")
                 } else {
@@ -1411,7 +1429,7 @@ final class PlaybackController {
         let trackKey: String
         let playResX: Double
         let playResY: Double
-        let margins: [(style: String, left: Double, right: Double, vertical: Double)]
+        let margins: [(style: String, left: Double, right: Double, vertical: Double, bottom: Bool)]
 
         /// mpv's sub-ass-style-overrides value for each style's margins (only styles whose names
         /// mpv's list syntax can carry). The base margins are the style's own, or with Force my style
@@ -1420,14 +1438,17 @@ final class PlaybackController {
         /// - top/bottom margin: the cropped strip (`hidden` of the height) plus the base margin as
         ///   it looks in Fit;
         /// - side margins: wider, so each line is `zoom` times narrower and breaks as in Fit.
-        func marginOverrides(hidden: Double, zoom: Double, forced: (vertical: Double, side: Double)?) -> String {
+        /// `dialogue`: the height for ordinary lines at the bottom (fraction of the picture's height); styles far
+        /// above it are titles or signs and keep their own.
+        func marginOverrides(hidden: Double, zoom: Double, forced: (vertical: Double, side: Double)?, dialogue: Double?) -> String {
             let unit = playResY / 720
             return margins
                 .filter { !$0.style.contains(",") && !$0.style.contains("=") && !$0.style.contains("\\") }
                 .map { m in
                     let left = forced.map { $0.side * unit } ?? m.left
                     let right = forced.map { $0.side * unit } ?? m.right
-                    let vertical = forced.map { $0.vertical * unit } ?? m.vertical
+                    var vertical = forced.map { $0.vertical * unit } ?? m.vertical
+                    if let dialogue, m.bottom, m.vertical < playResY / 4 { vertical = dialogue * playResY }
                     let width = max(0, playResX - left - right)
                     let extra = (width - width / zoom) / 2
                     return ["\(m.style).MarginL=\(Int((left + extra).rounded()))",
@@ -1441,7 +1462,7 @@ final class PlaybackController {
         static func parse(_ text: String, trackKey: String) -> ASSHeader? {
             var playResX: Double?, playResY: Double?
             var format: [String] = []
-            var margins: [(style: String, left: Double, right: Double, vertical: Double)] = []
+            var margins: [(style: String, left: Double, right: Double, vertical: Double, bottom: Bool)] = []
             var inStyles = false
             for raw in text.split(whereSeparator: \.isNewline) {
                 let line = raw.trimmingCharacters(in: .whitespaces)
@@ -1459,7 +1480,9 @@ final class PlaybackController {
                         .map { $0.trimmingCharacters(in: .whitespaces) }
                     guard fields.count == format.count, !fields[n].isEmpty,
                           let left = Double(fields[l]), let right = Double(fields[r]), let vertical = Double(fields[v]) else { continue }
-                    margins.append((style: fields[n], left: left, right: right, vertical: vertical))
+                    // 1 to 3 = at the bottom, in ASS and in the older SSA (whose top and middle are 5 to 7 and 9 to 11).
+                    let alignment = format.firstIndex(of: "alignment").flatMap { Int(fields[$0]) } ?? 2
+                    margins.append((style: fields[n], left: left, right: right, vertical: vertical, bottom: (1...3).contains(alignment)))
                 }
             }
             // libass: neither given = 384 × 288; only one given = the other at 4:3
@@ -1500,7 +1523,7 @@ final class PlaybackController {
             assHeaderLines = nil
             guard let key = assHeaderRequested,
                   let header = ASSHeader.parse(lines.joined(separator: "\n"), trackKey: key) else {
-                diagnostics.append("[JellyReco] Couldn't read this subtitle's styles; top lines may be cut in Fill")
+                diagnostics.append("[JellyReco] Couldn't read this subtitle's styles; it stays at its own height")
                 return
             }
             assHeader = header

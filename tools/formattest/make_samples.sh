@@ -61,7 +61,15 @@ for v in 169:1280x720 219:1280x536; do
   # (not with make: its -shortest puts the line at the end of the file, where it's never read in time)
   ffmpeg -nostdin -loglevel error -y $Z -i long.srt -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s srt zoom_text_${v%%:*}.mkv
 done
-mkdir -p ../render_zoom && mv zoom_*.mkv ../render_zoom/; rm -f long.sup long.srt
+# The other kinds of subtitles, on a 16:9 picture: all have to sit at the same height (ZoomUITests).
+printf '[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,78,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,2,0,2,10,10,130,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.50,0:09:58.00,Default,,0,0,0,,Stays where it is\n' > long.ass
+Z="-f lavfi -i color=c=black:size=1280x720:rate=10:duration=600"
+ffmpeg -nostdin -loglevel error -y $Z -i long.ass -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy zoom_ass_169.mkv
+ffmpeg -nostdin -loglevel error -y $Z -canvas_size 1280x720 -i long.sup -map 0 -map 1 -c:v libx264 -preset ultrafast -s:s 1280x720 -c:s dvdsub zoom_dvd_169.mkv
+mkdir -p ../render_zoom && mv zoom_*.mkv ../render_zoom/; rm -f long.sup long.srt long.ass
+# HEVC with frames marked "not needed" that others do need, as in some Dolby Vision films (JumpUITests).
+make marked_src.mkv -f lavfi -i "testsrc2=size=640x272:rate=24:duration=60" -f lavfi -i "sine=440:duration=60" -map 0 -map 1 -pix_fmt yuv420p10le -c:v libx265 -preset ultrafast -x265-params "log-level=none:keyint=240:min-keyint=24:scenecut=0:open-gop=0" -c:a aac
+mkdir -p ../render_jump && python3 "$here/mark_frames.py" marked_src.mkv ../render_jump/marked.mkv 7; rm -f marked_src.mkv
 make render_dvb.ts $VB -i subs.sup -map 0 -map 1 -c:v mpeg2video -c:s dvbsub
 # DVD VobSub: ffmpeg drops the converted picture when it encodes next to a video stream, so the
 # subtitle is converted on its own first (shown from the start; the tests look at 2 s), then muxed.

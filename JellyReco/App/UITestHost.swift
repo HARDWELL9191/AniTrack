@@ -57,6 +57,8 @@ struct UITestHost: View {
                 #endif
             } else if mode == "subrender" {
                 SubtitleRenderHost(settings: model.settings)
+            } else if mode == "jump" {
+                JumpHost(model: model)
             } else if mode == "zoom" {
                 ZoomHost(model: model)
             } else if mode == "https" {
@@ -421,6 +423,53 @@ private struct TracksHost: View {
     }
 }
 
+/// Exact jumps in a film that marks frames as not needed although others need them, then the app left while paused and
+/// a jump before pressing play: does the picture come back at once, without the decoder missing frames?
+private struct JumpHost: View {
+    let model: AppModel
+    @State private var controller: PlaybackController?
+    @State private var status = "starting"
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let controller { VideoSurface(controller: controller, pinch: nil).ignoresSafeArea() }
+            Text(status).font(.system(size: 9)).foregroundStyle(.white).accessibilityIdentifier("jump-state")
+        }
+        .task { await run() }
+    }
+
+    private func run() async {
+        let env = ProcessInfo.processInfo.environment
+        guard let s = env["JELLYRECO_SAMPLE"], let url = URL(string: s), let server = URL(string: "http://127.0.0.1:1"),
+              let item = try? JSONCoding.decoder.decode(BaseItem.self, from: Data(#"{"Id":"j","Name":"j","Type":"Movie"}"#.utf8))
+        else { status = "FAIL no sample"; return }
+        let c = PlaybackController(request: PlaybackRequest(item: item, startSeconds: 0, queue: []), model: model,
+                                   client: JellyfinClient(baseURL: server, token: "t", userId: "jump"))
+        controller = c
+        c.observeAudioRoute()      // (and leaving the app, as in start())
+        let p = c.player
+        p.load(url, playAutomatically: true, startTime: nil)
+        for _ in 0..<200 where p.duration <= .zero { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(2))
+        for t in [35.0, 17.3, 48.6, 5.5] { c.seek(to: t); try? await Task.sleep(for: .seconds(3)) }
+        let jumps = missing(c)
+        c.pause()
+        status = "LEAVE"
+        for _ in 0..<300 where UIApplication.shared.applicationState == .active { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<600 where UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(1))
+        c.seek(to: 26.4)
+        try? await Task.sleep(for: .seconds(4))
+        let renewed = c.diagnostics.contains { $0.contains("New video decoder") }
+        status = "READY missing=\(jumps) later=\(missing(c) - jumps) renewed=\(renewed) at=\(Int(c.currentSeconds)) | " + c.diagnostics.suffix(6).joined(separator: " / ")
+    }
+
+    private func missing(_ c: PlaybackController) -> Int {
+        c.diagnostics.filter { $0.contains("find ref with POC") || $0.contains("frame RPS") || $0.contains("undecodable") }.count
+    }
+}
+
 /// The player's own video surface in Fit and Fill, in landscape and portrait: where on the screen is the
 /// subtitle each time, and how big is the picture?
 private struct ZoomHost: View {
@@ -471,6 +520,11 @@ private struct ZoomHost: View {
         c.setFill(false); await note("back")
         await turn(landscape: false); await note("tallfit")
         c.setFill(true); await note("tallfill")
+        // Moved up by 10 % of a 16:9 picture's height, whatever the kind of subtitle.
+        await turn(landscape: true); c.setFill(false)
+        let position = model.settings.subtitlePosition
+        model.settings.subtitlePosition = 90; c.applySubtitleScale(); await note("up")
+        model.settings.subtitlePosition = position; c.applySubtitleScale()
         // Again and again: does each change get to the screen, or does a half-done one stay there?
         await turn(landscape: true); c.setFill(false)
         try? await Task.sleep(for: .milliseconds(1500))

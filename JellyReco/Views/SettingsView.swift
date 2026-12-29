@@ -662,9 +662,8 @@ struct SubtitleSettingsView: View {
             let shadow: CGFloat = s.subtitleBackground == .box ? 0
                 : (s.subtitleBackground == .shadow ? 3 : 1) * unit * s.subtitleSize
             let pos = Double(s.subtitlePosition)
-            let lowered = pos > 100 ? min(pos - 100, PlaybackController.textLoweringLimit) : 0
-            // mpv's bottom margin (22 at 720 lines), moved up by (100 − position) % of the picture.
-            let bottom = max(0, 22 * unit + h * CGFloat(max(0, 100 - pos)) / 100 - h * CGFloat(lowered) / 100)
+            // The height the player uses, for a 16:9 picture on an iPhone's (19.5:9) screen held sideways.
+            let bottom = h * SubtitlePlacement.aboveBottom(position: pos, screenWidth: h * 19.5 / 9, screenHeight: h, pictureHeight: h)
             ZStack(alignment: .bottom) {
                 LinearGradient(colors: [.indigo, .black], startPoint: .top, endPoint: .bottom)
                 SubtitlePreviewText(text: "The quick brown fox jumps.", size: fontSize, bold: s.subtitleBold,

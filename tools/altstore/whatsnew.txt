@@ -1,3 +1,5 @@
-1.1.11
-• Fill: subtitles stay where they are and keep their size, also on wide movies.
-• Dolby Vision: subtitles no longer stay in the wrong place or size after switching between Fit and Fill.
+1.1.12
+• Subtitles: every kind (Blu-ray, DVD, SRT, ASS and more) now sits at the same height on every video. The position setting moves them all by the same amount.
+• Blu-ray subtitles are no longer smaller on wide movies.
+• Jumping in some movies no longer freezes the picture for a few seconds.
+• Fixed the picture after leaving the app while paused and then jumping.
