@@ -574,21 +574,19 @@ private struct ZoomHost: View {
         c.setFill(false); await note("back")
         await turn(landscape: false); await note("tallfit")
         c.setFill(true); await note("tallfill")
-        // Moved up by 10 % of a 16:9 picture's height, whatever the kind of subtitle.
-        await turn(landscape: true); c.setFill(false)
-        let position = model.settings.subtitlePosition
-        model.settings.subtitlePosition = 90; c.applySubtitleScale(); await note("up")
-        model.settings.subtitlePosition = position; c.applySubtitleScale()
         // Again and again: does each change get to the screen, or does a half-done one stay there?
         await turn(landscape: true); c.setFill(false)
         try? await Task.sleep(for: .milliseconds(1500))
         for _ in 0..<50 where Self.subtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
-        let place = Self.subtitle() ?? .null
+        let fitPlace = Self.subtitle() ?? .null
+        c.setFill(true); try? await Task.sleep(for: .milliseconds(1500))
+        let fillPlace = Self.subtitle() ?? .null     // (a wide film takes the line down with it)
+        c.setFill(false); try? await Task.sleep(for: .milliseconds(1500))
         var stuck: [String] = []
         for i in 1...16 {
             c.setFill(i % 2 == 1)
             try? await Task.sleep(for: .milliseconds(900))
-            let now = Self.subtitle() ?? .null
+            let now = Self.subtitle() ?? .null, place = i % 2 == 1 ? fillPlace : fitPlace
             if now.isNull || abs(now.maxY - place.maxY) > 3 || abs(now.width - place.width) > 4 { stuck.append("\(i):\(now.isNull ? "none" : Self.text(now))") }
         }
         seen.append("changes=16 stuck=\(stuck.count)" + (stuck.isEmpty ? "" : "[\(stuck.joined(separator: ";"))]"))

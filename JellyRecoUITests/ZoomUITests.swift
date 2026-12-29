@@ -1,7 +1,7 @@
 import XCTest
 
-/// Fill must leave subtitles alone: the same place on the screen and the same size as in Fit.
-/// On a 21:9 film they slid down and grew with the picture; plain text went a bit lower on 16:9 too.
+/// Every kind of subtitle keeps the same gap to the lowest part of the video that's on screen, on every shape of film, in
+/// Fit and in Fill, and the same size: a wide film takes them down with it, on 16:9 they stay and are never cut off.
 final class ZoomUITests: XCTestCase {
     private struct Box { var x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0 }
 
@@ -15,7 +15,7 @@ final class ZoomUITests: XCTestCase {
     func testSubtitlesStayInPlaceInFill() throws {
         guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
         let folder = base.replacingOccurrences(of: "/render", with: "/render_zoom")
-        var heights: [(name: String, fit: Double, up: Double)] = []
+        var gaps: [(String, Double)] = []
         for (file, pip, seek) in [("zoom_pgs_219.mkv", false, false), ("zoom_pgs_169.mkv", false, false), ("zoom_text_219.mkv", false, false),
                                   ("zoom_pgs_219.mkv", false, true), ("zoom_pgs_219.mkv", true, true), ("zoom_text_169.mkv", true, true),
                                   ("zoom_ass_169.mkv", false, false), ("zoom_ass_169.mkv", true, false), ("zoom_dvd_169.mkv", false, false)] {
@@ -38,7 +38,12 @@ final class ZoomUITests: XCTestCase {
                 let both = pair[1].split(separator: "/")
                 if both.count == 2, let sub = box(both[0]), let video = box(both[1]) { boxes[String(pair[0])] = (sub, video) }
             }
-            if let fit = boxes["fit"], let up = boxes["up"] { heights.append((file, fit.sub.y1, up.sub.y1)) } else { XCTFail("\(file): no height. \(label)") }
+            // How far the line is above the lowest part of the picture that's on screen (the phone's height, each way up).
+            let screen = label.split(separator: " ").first { $0.hasPrefix("screen=") }.flatMap { box($0.dropFirst(7)) } ?? Box()
+            func gap(_ b: (sub: Box, video: Box), upright: Bool) -> Double {
+                min(b.video.y1, upright ? screen.x1 : screen.y1) - b.sub.y1
+            }
+            if let fit = boxes["fit"] { gaps.append((file, gap(fit, upright: false))) }
             // (Fit in one position of the phone, then what has to look the same there.)
             for (first, steps) in [("fit", ["fill", "back"]), ("tallfit", ["tallfill"])] {
                 guard let fit = boxes[first] else { XCTFail("\(file): no subtitle in \(first). \(label)"); continue }
@@ -46,7 +51,7 @@ final class ZoomUITests: XCTestCase {
                 XCTAssertLessThanOrEqual(fit.sub.y1, fit.video.y1, "\(file), \(first): below the picture")
                 for step in steps {
                     guard let now = boxes[step] else { XCTFail("\(file): no subtitle in \(step). \(label)"); continue }
-                    XCTAssertEqual(now.sub.y1, fit.sub.y1, accuracy: 3, "\(file), \(step): the line moved")
+                    XCTAssertEqual(gap(now, upright: first == "tallfit"), gap(fit, upright: first == "tallfit"), accuracy: 3, "\(file), \(step): not the same gap to the bottom of the video")
                     XCTAssertEqual(now.sub.x0, fit.sub.x0, accuracy: 3, "\(file), \(step): the line moved sideways")
                     XCTAssertEqual(now.sub.x1 - now.sub.x0, fit.sub.x1 - fit.sub.x0, accuracy: 4, "\(file), \(step): the line changed its size")
                     // The picture itself has to zoom, or this shows nothing.
@@ -56,11 +61,9 @@ final class ZoomUITests: XCTestCase {
                 }
             }
         }
-        // Every kind of subtitle at one height, on every film shape, and the position setting moves all of them alike.
-        print("RESULT heights " + heights.map { "\($0.name) \($0.fit) up \($0.up)" }.joined(separator: ", "))
-        let fits = heights.map(\.fit), ups = heights.map(\.up)
-        XCTAssertLessThanOrEqual((fits.max() ?? 0) - (fits.min() ?? 99), 3, "not all at the same height")
-        XCTAssertLessThanOrEqual((ups.max() ?? 0) - (ups.min() ?? 99), 3, "not all at the same height once moved up")
-        XCTAssertGreaterThan((fits.min() ?? 0) - (ups.max() ?? 0), 25, "the position setting doesn't move them")
+        print("RESULT gaps " + gaps.map { "\($0.0) \($0.1)" }.joined(separator: ", "))
+        XCTAssertEqual(gaps.count, 9)
+        XCTAssertLessThanOrEqual((gaps.map(\.1).max() ?? 99) - (gaps.map(\.1).min() ?? 0), 4, "the formats don't sit at the same height")
+        XCTAssertGreaterThan(gaps.map(\.1).min() ?? 0, 6, "too close to the edge")
     }
 }

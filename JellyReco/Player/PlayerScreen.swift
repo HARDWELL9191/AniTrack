@@ -700,8 +700,8 @@ private struct SubtitleFit: Equatable {
 
 /// Fit and fill change the video view's real size (centred, clipped), the way MPVUI's surface
 /// is built to animate: during the animation it keeps the current picture and stretches it
-/// smoothly, then renders sharp at the final size. Subtitles are moved up and scaled back while
-/// filled so they stay where they are in Fit, at their normal size.
+/// smoothly, then renders sharp at the final size. Subtitles are scaled back while filled and keep
+/// their gap to the lowest part of the picture that's still on screen.
 struct VideoSurface: View {
     let controller: PlaybackController
     let pinch: CGFloat?
@@ -731,12 +731,12 @@ struct VideoSurface: View {
                 // Recomputed whenever the mode, the screen (rotation) or the picture's size changes.
                 .onChange(of: SubtitleFit(mode: mode, container: container, video: video), initial: true) { _, fit in
                     let filled = fit.mode == .fill
-                    let hidden = filled ? SubtitlePlacement.movedOut(zoom: fillScale) : 0
-                    // How much taller a 16:9 picture would be on this screen than this one (Fit).
+                    let hidden = filled ? SubtitlePlacement.cutOff(zoom: fillScale, pictureHeight: fitted.height, screenHeight: container.height) : 0
+                    // How much taller a 16:9 picture would be on this screen than this one (Fit); less than 1 when this
+                    // one is taller (4:3 on an iPad, or on a phone held upright).
                     let reference = min(container.height, container.width * 9 / 16)
-                    let textScale = fitted.height > 1 ? max(1, min(2, reference / fitted.height)) : 1
-                    controller.applyFill(hiddenFraction: hidden, scale: filled ? fillScale : 1, textScale: textScale,
-                                         screen: container, pictureHeight: fitted.height)
+                    let textScale = fitted.height > 1 ? max(0.5, min(2, reference / fitted.height)) : 1
+                    controller.applyFill(hiddenFraction: hidden, scale: filled ? fillScale : 1, textScale: textScale)
                 }
         }
     }

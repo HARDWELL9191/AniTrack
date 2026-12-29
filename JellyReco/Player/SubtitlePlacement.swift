@@ -8,33 +8,22 @@ enum SubtitlePlacement {
         return String(format: "%.2f", value)
     }
 
-    /// mpv's usual gap below the lowest line (22 of 720 lines).
-    static let gap = 22.0 / 720
-
-    /// Every subtitle's lowest line sits at the same height on the screen, whatever the film's shape and the kind of
-    /// subtitle: where it sits on a 2.40:1 film, so it's inside the picture on (nearly) every film. `position` moves
-    /// it by % of a 16:9 picture's height on this screen, the same distance everywhere; downwards until the
-    /// picture ends. Returned: how far the line is above the picture's bottom edge in Fit (fraction of its height).
-    static func aboveBottom(position: Double, screenWidth: Double, screenHeight: Double, pictureHeight: Double) -> Double {
-        guard screenWidth > 0, screenHeight > 0, pictureHeight > 1 else { return gap }
-        let reference = min(screenHeight, screenWidth * 9 / 16)
-        let moved = (position - 100) / 100 * reference                      // down (+) or up (-)
-        // Distances below the middle of the screen. (A picture taller than 16:9, on an upright phone: from its own bottom.)
-        let common = min(screenHeight, screenWidth / 2.4) / 2 - gap * reference + max(0, pictureHeight - reference) / 2
-        let smallest = max(0.0055, gap - max(0, position - 100) / 100)       // never quite at the edge
-        let line = min(common + moved, pictureHeight / 2 - smallest * reference)
-        return (pictureHeight / 2 - line) / pictureHeight
+    /// Fill makes the picture `zoom` times larger: how much of it is cut off at the top and at the bottom (fraction of
+    /// its new height). Subtitles keep their gap to the lowest part you can see: a wide film grows down into the black
+    /// bar and they go with it; on 16:9 the bottom is cut off and they stay.
+    static func cutOff(zoom: Double, pictureHeight: Double, screenHeight: Double) -> Double {
+        guard zoom > 1, pictureHeight > 0 else { return 0 }
+        return max(0, (1 - screenHeight / (pictureHeight * zoom)) / 2)
     }
 
-    /// Fill makes the picture `zoom` times larger and subtitles are drawn on it: how far its top and bottom edge
-    /// moved out from where they are in Fit (fraction of its height). Not only what's cut off: a wide film grows
-    /// into the black bars first, and its subtitles went down and grew with it.
-    static func movedOut(zoom: Double) -> Double { zoom > 1 ? (1 - 1 / zoom) / 2 : 0 }
+    /// The gap below plain text (720 lines of a 16:9 picture), the same at any size: mpv's usual 22 lines plus what the
+    /// outline and shadow add below the letters. (Picture subtitles are measured to the last visible pixel.)
+    static func textGap(size: Double, edge: Double) -> Double { 22 + edge * size }
 
-    /// mpv's sub-margin-y for plain text (720 lines) that leaves the lines where they are in Fit. mpv scales this
-    /// margin like the text (`size`: your size times the correction for wide films), the part that moved out must not be.
-    static func textMargin(inFit: Double, size: Double, zoom: Double) -> Double {
-        inFit + movedOut(zoom: zoom) * 720 * max(zoom, 1) / max(size, 0.1)
+    /// mpv's sub-margin-y for plain text (720 lines) that leaves the gap as it is in Fit. mpv scales this margin like
+    /// the text (`size`: your size times the correction for wide films), the part that's cut off must not be.
+    static func textMargin(inFit: Double, size: Double, zoom: Double, cutOff: Double) -> Double {
+        inFit + cutOff * 720 * max(zoom, 1) / max(size, 0.1)
     }
 
     /// mpv's sub-margin-x for plain text (720 lines) that leaves the line breaks as they are in Fit: the lines get
@@ -45,10 +34,10 @@ enum SubtitlePlacement {
         return (width - (width - 2 * inFit * stretched) / zoom) / 2 / stretched
     }
 
-    /// mpv's sub-pos that puts lines with a gap of `margin` below them (as in Fit) `aboveBottom` above the picture's
-    /// bottom instead (both fractions of its height). mpv counts from the picture's top edge to the line.
-    static func textPosition(aboveBottom: Double, margin: Double, zoom: Double) -> Double {
-        let out = movedOut(zoom: zoom), z = max(zoom, 1)
-        return 100 * (out + (1 - aboveBottom) / z) / (out + (1 - margin) / z)
+    /// mpv's sub-pos for `inFit` (100 = the normal place) that moves the lines as far as in Fit. mpv counts it from the
+    /// picture's top edge. `margin`: the gap below the lines in Fit (fraction of the picture's height).
+    static func textPosition(inFit: Double, margin: Double, zoom: Double, cutOff: Double) -> Double {
+        let z = max(zoom, 1), line = 1 - cutOff - margin / z
+        return 100 * (line - (100 - inFit) / 100 * (1 - margin) / z) / line
     }
 }

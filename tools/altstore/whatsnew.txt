@@ -1,6 +1,5 @@
 1.1.12
 • AirPlay sends the whole movie to your Apple TV, not only the sound. Subtitles, jumping and the next episode work from the iPhone too.
-• Subtitles: every kind (Blu-ray, DVD, SRT, ASS and more) now sits at the same height on every video. The position setting moves them all by the same amount.
-• Blu-ray subtitles are no longer smaller on wide movies.
+• Subtitles: every kind (ASS, SRT, Blu-ray and more) now sits equally far above the bottom of the video, in Fit and in Fill.
 • Jumping in some movies no longer freezes the picture for a few seconds.
 • Fixed the picture after leaving the app while paused and then jumping.
