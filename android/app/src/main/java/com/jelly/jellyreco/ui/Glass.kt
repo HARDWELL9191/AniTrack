@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -69,8 +70,9 @@ fun Modifier.glass(radius: Dp = 100.dp, tint: Color = Color.Unspecified): Modifi
     val clear = if (p.dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.45f)
     val edge = Color.White.copy(alpha = if (p.dark) 0.18f else 0.55f)
     if (backdrop == null) {
-        val plain = if (tint == Color.Unspecified) (if (p.dark) Color(0xFF3A3A3D) else Color(0xFFFFFFFF)) else tint.copy(alpha = 1f)
-        return this.clip(shape).background(plain, shape).border(0.5.dp, edge, shape)
+        // Nothing to bend: the same surface as the iPhone's glass has over a plain page. On white it only shows by its soft shadow.
+        val plain = if (tint != Color.Unspecified) tint.copy(alpha = 1f) else if (p.dark) Color.White.copy(alpha = 0.08f) else Color.White
+        return (if (p.dark) this else this.shadow(5.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))).clip(shape).background(plain, shape).border(0.5.dp, if (p.dark) edge else Color.Black.copy(alpha = 0.06f), shape)
     }
     return this.drawBackdrop(
         backdrop = backdrop,

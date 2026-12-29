@@ -11,6 +11,8 @@ c $U/Startup/User > /dev/null; c -X POST $U/Startup/User -d '{"Name":"tester","P
 T=$(c -X POST $U/Users/AuthenticateByName -d '{"Username":"tester","Pw":"test1234"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["AccessToken"])')
 H="${H}, Token=\"$T\""
 c -X POST "$U/Library/VirtualFolders?name=Movies&collectionType=movies&paths=/media&refreshLibrary=true" -d '{"LibraryOptions":{"EnableInternetProviders":false}}'
+docker exec jf mkdir -p /anime
+c -X POST "$U/Library/VirtualFolders?name=Anime&collectionType=tvshows&paths=/anime&refreshLibrary=false" -d '{"LibraryOptions":{"EnableInternetProviders":false}}'   # For You runs on AniList for it
 n=0
 for i in $(seq 60); do
   # The film counts once its tracks have been read.

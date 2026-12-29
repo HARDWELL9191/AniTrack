@@ -13,11 +13,23 @@ import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.jelly.jellyreco.anilist.AniListClient
+import com.jelly.jellyreco.anilist.Ask
+import com.jelly.jellyreco.anilist.ListEntry
+import com.jelly.jellyreco.anilist.PageData
+import com.jelly.jellyreco.data.AppJson
 import com.jelly.jellyreco.data.Jellyfin
 import com.jelly.jellyreco.data.Query
+import com.jelly.jellyreco.lists.Title
 import com.jelly.jellyreco.player.EngineState
 import com.jelly.jellyreco.player.PlayerActivity
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -243,11 +255,52 @@ class AppTest {
         assertNotNull(device.wait(Until.findObject(By.textContains("Apache License")), 10_000)); shot("licence")
     }
 
+    /** Saved on a real server, merged with what another device wrote meanwhile, and what this app doesn't know stays. */
+    @Test fun e2_listsOnTheServer() {
+        signIn(); val m = App.model; val c = m.client!!; val path = "DisplayPreferences/jellyreco-lists"
+        fun until(what: String, ok: () -> Boolean) { val end = SystemClock.elapsedRealtime() + 20_000; while (SystemClock.elapsedRealtime() < end) { var y = false; inst.runOnMainSync { y = ok() }; if (y) return; Thread.sleep(200) }; throw AssertionError(what) }
+        fun prefs() = runBlocking { AppJson.parseToJsonElement(c.send("GET", c.url(path, "userId" to c.userId, "client" to "jellyreco"))).jsonObject }
+        fun saved(key: String) = prefs()["CustomPrefs"]!!.jsonObject[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+        inst.runOnMainSync { m.scope.launch { m.storage!!.load() } }; until("lists read") { m.storage!!.loaded }
+        inst.runOnMainSync { m.storage!!.toggle(Title("tmdbMovie", 1, "One")) }; until("saved") { "\"sourceId\":1," in saved("mylist") }
+        // Another device: its own title, an entry of a newer app, and the iPhone's settings.
+        val now = prefs(); val other = """[{"addedAt":9,"external":{"source":"tmdbTV","sourceId":2,"title":"Two","overview":"","genres":[],"tags":[],"isAdult":false}},{"addedAt":8,"external":{"source":"newThing","sourceId":3}},""" + saved("mylist").drop(1)
+        val custom = JsonObject(now["CustomPrefs"]!!.jsonObject + mapOf("mylist" to JsonPrimitive(other), "settings" to JsonPrimitive("""{"gridColumns":5,"anilistHideChinese":false,"iPhoneOnly":"stays"}"""), "windowssettings" to JsonPrimitive("""{"pc":1}""")))
+        runBlocking { c.send("POST", c.url(path, "userId" to c.userId, "client" to "jellyreco"), JsonObject(now + ("CustomPrefs" to custom)).toString()) }
+        inst.runOnMainSync { m.storage!!.toggle(Title("tmdbMovie", 4, "Four")); m.settings.anilistIncludeUnreleased = true }
+        until("both devices' titles") { m.storage!!.myList.mapNotNull { it.external?.sourceId } == listOf(4, 2, 1) }
+        until("a shared setting reaches the iPhone's record") { "\"anilistIncludeUnreleased\":true" in saved("settings") }
+        assertTrue("a newer app's entry stays", "newThing" in saved("mylist")); assertTrue("the iPhone's own settings stay", "\"iPhoneOnly\":\"stays\"" in saved("settings") && "\"gridColumns\":5" in saved("settings")); assertEquals("""{"pc":1}""", saved("windowssettings"))
+        inst.runOnMainSync { m.storage!!.toggle(Title("tmdbMovie", 1, "One")); m.settings.anilistIncludeUnreleased = false }; until("taken off") { "\"sourceId\":1," !in saved("mylist") && "\"sourceId\":2," in saved("mylist") }
+        inst.runOnMainSync { m.storage!!.myList.toList().forEach(m.storage!!::remove) }; until("empty again") { "\"sourceId\":4" !in saved("mylist") }
+    }
+
+    /** A made-up AniList list with real shows: nothing can be written without a login. */
+    private fun pretendList() {
+        val ids = listOf(108465, 154587, 151807, 21355, 1535, 20, 101759, 16498, 113415)
+        val media = runBlocking { AniListClient().run<PageData>(Ask.BY_IDS, "ids" to ids, "perPage" to 50) }.page.media.associateBy { it.id }
+        val list = ids.mapNotNull(media::get).mapIndexed { n, x -> ListEntry(-1 - n, x.id, if (n in 4..6) "CURRENT" else if (n == 8) "PLANNING" else "COMPLETED", if (n < 4) 90.0 - n * 5 else 0.0, null, 1_760_000_000L - n, null, x) }
+        inst.runOnMainSync { App.model.anilist.pretend(list) }
+    }
+    private fun wait(text: String, seconds: Long = 20) = device.wait(Until.findObject(By.textContains(text)), seconds * 1000)
+
+    /** For You on a made-up list with real picks from AniList. */
     @Test fun g1_forYou() {
-        signIn(); open(1); val there = device.wait(Until.findObject(By.text("Pick 1")), 40_000)
+        signIn(); pretendList(); open(1); val there = wait("% match", 90)
         val name = InstrumentationRegistry.getArguments().getString("look", "normal")
-        Thread.sleep(5_000); shot("foryou-$name"); assertNotNull("AniList answered", there)
+        Thread.sleep(5_000); shot("foryou-$name"); assertNotNull("picks", there)
         for (t in listOf("Plan to watch", "Details", "Not for me", "Watched", "More like this", "Another pick")) assertNotNull(t, device.findObject(By.text(t)) ?: run { device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight / 4, 20); device.wait(Until.findObject(By.text(t)), 3_000) })
         shot("foryou-$name-buttons")
+    }
+
+    /** The lists and what opens from For You; also what's laid over the iPhone's own screenshots. */
+    @Test fun g2_lists() {
+        signIn(); pretendList(); open(2); Thread.sleep(2_000); val look = InstrumentationRegistry.getArguments().getString("look", "normal")
+        fun page(tile: String, title: String, check: String) { assertNotNull(tile, wait(tile)); device.findObject(By.text(tile)).click(); assertNotNull("$title: $check", wait(check)); Thread.sleep(3_000); shot("$look-$title") }
+        shot("$look-library"); page("Anime lists", "anime-lists", "Watching ("); assertNotNull(wait("DEATH NOTE"))
+        device.findObject(By.textContains("Watching (")).click(); assertNotNull(wait("Rewatching (")); Thread.sleep(800); shot("$look-anime-lists-menu"); device.findObject(By.textContains("Completed (")).click(); assertNotNull(wait("Not rated (")); Thread.sleep(1_500); shot("$look-anime-lists-completed"); device.pressBack()
+        page("Movie list", "movie-list", "No movies on My List yet"); device.pressBack(); page("Not for me", "not-for-me", "Nothing here."); device.pressBack()
+        open(1); assertNotNull(wait("% match", 60)); (device.findObject(By.text("Details")) ?: run { device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight / 4, 20); wait("Details") }).click(); assertNotNull(wait("Not on your server")); Thread.sleep(3_000); shot("$look-title-details")
+        device.pressBack(); open(4); Thread.sleep(2_500); shot("$look-settings"); open(0); Thread.sleep(3_500); shot("$look-home"); device.findObjects(By.textContains("Test Film")).lastOrNull()?.click(); Thread.sleep(3_000); shot("$look-details")
     }
 }

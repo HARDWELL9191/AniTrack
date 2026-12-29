@@ -212,14 +212,14 @@ private fun Actions(s: Details) {
     val at = target?.let { m.data(it)?.position } ?: 0
     Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            GlassButton({ play(null) }, Modifier.weight(1f).height(56.dp), ButtonKind.Accent) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            GlassButton({ play(null) }, Modifier.weight(1f), ButtonKind.Accent) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Icon(R.drawable.ic_play_arrow, color = Color.White); Txt(if (at > 0) "Resume" else "Play", size = 17.sp, weight = 600, color = Color.White) }
                     val below = if (show && target?.episodeLabel != null) listOfNotNull(target.episodeLabel, target.name.ifEmpty { null }).joinToString(" · ") else if (at > 0) "from ${Fmt.clock(at / 1e7)}" else null
-                    below?.let { Txt(it, Modifier.padding(horizontal = 14.dp), 11.sp, color = Color.White, lines = 1) }
+                    below?.let { Txt(it, size = 11.sp, color = Color.White, lines = 1) }
                 }
             }
-            @Composable fun more(icon: Int, label: String, on: Boolean? = null, tap: () -> Unit) = GlassButton(tap, Modifier.size(56.dp).semantics { contentDescription = label; on?.let { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = it } }) { Icon(icon) }
+            @Composable fun more(icon: Int, label: String, on: Boolean? = null, tap: () -> Unit) = GlassButton(tap, Modifier.size(76.dp, 50.dp).semantics { contentDescription = label; on?.let { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = it } }) { Icon(icon, color = LocalPalette.current.accent) }
             if (at > 0) more(R.drawable.ic_replay, "Play from beginning") { play(0.0) }
             if (i.localTrailers > 0 || !i.trailers.isNullOrEmpty()) more(R.drawable.ic_theaters, "Trailer") {
                 m.scope.launch {

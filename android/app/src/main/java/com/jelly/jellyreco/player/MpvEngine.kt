@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.update
 import java.io.File
 
 /** The backup: mpv, only for files Media3 can't play. HDR films are shown in normal colours here. */
-class MpvEngine(private val context: Context) : Engine, SurfaceHolder.Callback, MPVLib.EventObserver {
+class MpvEngine(private val context: Context) : Engine, SurfaceHolder.Callback, MPVLib.EventObserver, MPVLib.LogObserver {
     override val name = "mpv"
     override val state = MutableStateFlow(EngineState())
     override val view = SurfaceView(context)
@@ -54,8 +54,10 @@ class MpvEngine(private val context: Context) : Engine, SurfaceHolder.Callback, 
             "audio-file-auto" to "no", "sub-auto" to "no", "sid" to "no", "input-default-bindings" to "no", "osc" to "no",
         )) MPVLib.setOptionString(k, v)
         cacert()?.let { MPVLib.setOptionString("tls-ca-file", it) }
+        // Test builds only: everything the player does, to find out why something got stuck.
+        if (com.jelly.jellyreco.BuildConfig.DEBUG) MPVLib.setOptionString("msg-level", "all=info,cplayer=v,vo=v,ao=v,vd=v")
         MPVLib.init()
-        MPVLib.addObserver(this)
+        MPVLib.addObserver(this); MPVLib.addLogObserver(this)
         for (p in listOf("time-pos", "duration", "demuxer-cache-time", "speed")) MPVLib.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         for (p in listOf("pause", "paused-for-cache", "eof-reached", "seeking")) MPVLib.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         for (p in listOf("track-list/count", "video-params/dw", "video-params/dh")) MPVLib.observeProperty(p, MPVLib.MpvFormat.MPV_FORMAT_INT64)
@@ -111,6 +113,10 @@ class MpvEngine(private val context: Context) : Engine, SurfaceHolder.Callback, 
         audioManager.requestAudioFocus(focus)
     }
 
+    /** Its warnings and errors, without sign-in tokens from addresses. */
+    override fun logMessage(prefix: String, level: Int, text: String) {
+        if (level <= 30 || com.jelly.jellyreco.BuildConfig.DEBUG) android.util.Log.println(if (level <= 30) android.util.Log.WARN else android.util.Log.INFO, "JellyReco", "mpv $prefix: " + text.trim().replace(Regex("(?i)(api_?key|token)=[^&\\s]+"), "$1=…"))
+    }
     override fun event(eventId: Int) {
         main.post {
             if (released) return@post
@@ -199,7 +205,7 @@ class MpvEngine(private val context: Context) : Engine, SurfaceHolder.Callback, 
         if (released) return
         released = true
         main.removeCallbacksAndMessages(null)
-        MPVLib.removeObserver(this)
+        MPVLib.removeObserver(this); MPVLib.removeLogObserver(this)
         context.unregisterReceiver(unplugged)
         audioManager.abandonAudioFocusRequest(focus)
         view.holder.removeCallback(this)

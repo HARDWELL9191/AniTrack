@@ -181,6 +181,9 @@ class AniListAccount(private val m: AppModel) {
         } finally { if (viewer?.id == user) { loading = false; loadedOnce = true } }
     }
 
+    /** Tests only: a made-up list, as if signed in. Without a login nothing can be written to AniList. */
+    internal fun pretend(list: List<ListEntry>) { signedIn = true; viewer = Viewer(0, "Test"); entries = list; loadedOnce = true }
+
     // Your list
 
     fun entry(id: Int): ListEntry? = known.byId[id]
