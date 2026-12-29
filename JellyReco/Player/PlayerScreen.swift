@@ -688,14 +688,12 @@ private struct SubtitleFit: Equatable {
     let mode: PlaybackController.AspectMode
     let container: CGSize
     let video: CGSize
-    let ownSurface: Bool
 }
 
 /// Fit and fill change the video view's real size (centred, clipped), the way MPVUI's surface
 /// is built to animate: during the animation it keeps the current picture and stretches it
-/// smoothly, then renders sharp at the final size. Subtitles have a surface of their own at the
-/// size of Fit, so they stay exactly where they are while the picture zooms, also during the pinch.
-/// (The Metal renderer draws them into the picture: there they are moved and scaled back once filled.)
+/// smoothly, then renders sharp at the final size. Subtitles are moved up and scaled back while
+/// filled so they stay where they are in Fit, at their normal size.
 struct VideoSurface: View {
     let controller: PlaybackController
     let pinch: CGFloat?
@@ -716,29 +714,16 @@ struct VideoSurface: View {
             // Stretch: the fitted picture pulled to the screen's shape (non-uniform scale).
             let stretchX: CGFloat = mode == .stretch && pinch == nil ? container.width / max(fitted.width, 1) : 1
             let stretchY: CGFloat = mode == .stretch && pinch == nil ? container.height / max(fitted.height, 1) : 1
-            let ownSurface = controller.usesNativeOutput
-            ZStack {
-                MPVVideoPlayer(player: controller.player)
-                    .frame(width: fitted.width * (mode == .stretch ? 1 : scale), height: fitted.height * (mode == .stretch ? 1 : scale))
-                    .scaleEffect(x: stretchX, y: stretchY)
-                    .frame(width: container.width, height: container.height)
-                    .clipped()
-                    .zIndex(0)
-                if ownSurface {
-                    MPVSubtitleSurface(player: controller.player)
-                        .frame(width: fitted.width, height: fitted.height)
-                        .scaleEffect(x: stretchX, y: stretchY)
-                        .zIndex(1)
-                }
-            }
+            MPVVideoPlayer(player: controller.player)
+                .frame(width: fitted.width * (mode == .stretch ? 1 : scale), height: fitted.height * (mode == .stretch ? 1 : scale))
+                .scaleEffect(x: stretchX, y: stretchY)
                 .frame(width: container.width, height: container.height)
+                .clipped()
                 .allowsHitTesting(false)
                 // Recomputed whenever the mode, the screen (rotation) or the picture's size changes.
-                .onChange(of: SubtitleFit(mode: mode, container: container, video: video, ownSurface: ownSurface), initial: true) { _, fit in
-                    // Subtitles in the picture (Metal), while filled: how far its top and bottom edge moved out
-                    // from where they are in Fit (fraction of its height), whether that's cut off or not.
-                    let filled = fit.mode == .fill && !fit.ownSurface
-                    let hidden = filled ? (1 - 1 / max(fillScale, 1)) / 2 : 0
+                .onChange(of: SubtitleFit(mode: mode, container: container, video: video), initial: true) { _, fit in
+                    let filled = fit.mode == .fill
+                    let hidden = filled ? SubtitlePlacement.movedOut(zoom: fillScale) : 0
                     // How much taller a 16:9 picture would be on this screen than this one (Fit).
                     let reference = min(container.height, container.width * 9 / 16)
                     let textScale = fitted.height > 1 ? max(1, min(2, reference / fitted.height)) : 1

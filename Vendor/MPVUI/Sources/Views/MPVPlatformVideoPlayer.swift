@@ -653,22 +653,7 @@ extension MPVPlatformVideoPlayer {
         let osdLayer = player.sampleBufferOSDLayer
         let scale = platformScale
 
-        // JellyReco: with an MPVSubtitleSurface on screen subtitles go there, so zooming the video leaves them alone.
-        var subtitleParent: CALayer = metalLayer
-        var subtitleSize = bounds.size
-        #if os(iOS)
-        player.nativeVideoSurface = self
-        if let host = player.subtitleHost, host.isUsable {
-            subtitleParent = host.layer
-            subtitleSize = host.bounds.size
-        }
-        #endif
-        let ownSurface = subtitleParent !== metalLayer
-        let subtitleFrame = CGRect(origin: .zero, size: subtitleSize)
-
-        if displayLayer.superlayer !== metalLayer || osdLayer.superlayer !== subtitleParent || displayLayer.contentsScale != scale
-            || (ownSurface && osdLayer.frame != subtitleFrame)
-        {
+        if displayLayer.superlayer !== metalLayer || osdLayer.superlayer !== metalLayer || displayLayer.contentsScale != scale {
             applyWithoutImplicitAnimations {
                 if displayLayer.superlayer !== metalLayer {
                     displayLayer.removeFromSuperlayer()
@@ -676,19 +661,11 @@ extension MPVPlatformVideoPlayer {
                     (metalLayer as? MPVMetalLayer)?.videoSublayer = displayLayer
                 }
 
-                if osdLayer.superlayer !== subtitleParent {
+                if osdLayer.superlayer !== metalLayer {
                     osdLayer.removeFromSuperlayer()
-                    // (An unfinished zoom of the video must not go on over here.)
-                    osdLayer.removeAllAnimations()
-                    if ownSurface {
-                        (metalLayer as? MPVMetalLayer)?.osdSublayer = nil
-                        subtitleParent.addSublayer(osdLayer)
-                    } else {
-                        metalLayer.insertSublayer(osdLayer, above: displayLayer)
-                        (metalLayer as? MPVMetalLayer)?.osdSublayer = osdLayer
-                    }
+                    metalLayer.insertSublayer(osdLayer, above: displayLayer)
+                    (metalLayer as? MPVMetalLayer)?.osdSublayer = osdLayer
                 }
-                if ownSurface { osdLayer.frame = subtitleFrame }
                 displayLayer.contentsScale = scale
                 osdLayer.contentsScale = scale
                 osdLayer.videoGravity = .resize   // JellyReco: the whole screen (see MPVAppleSessionAdapter)
@@ -705,7 +682,7 @@ extension MPVPlatformVideoPlayer {
             configuredDynamicRange: configuration.configuredDynamicRange,
             policyFallbackReason: configuration.policyFallbackReason,
             colorConfiguration: configuration.colorConfiguration,
-            drawableSize: CGSize(width: subtitleSize.width * scale, height: subtitleSize.height * scale)
+            drawableSize: CGSize(width: bounds.width * scale, height: bounds.height * scale)
         )
 
         player.attachSampleBufferOutput()

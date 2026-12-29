@@ -421,18 +421,17 @@ private struct TracksHost: View {
     }
 }
 
-/// The player's own video surface, zoomed like a viewer does (pinch, let go in Fill, back to Fit): where on
-/// the screen is the subtitle each time, and how big is the picture?
+/// The player's own video surface in Fit and Fill, in landscape and portrait: where on the screen is the
+/// subtitle each time, and how big is the picture?
 private struct ZoomHost: View {
     let model: AppModel
     @State private var controller: PlaybackController?
-    @State private var pinch: CGFloat?
     @State private var status = "starting"
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let controller { VideoSurface(controller: controller, pinch: pinch).ignoresSafeArea() }
+            if let controller { VideoSurface(controller: controller, pinch: nil).ignoresSafeArea() }
             Text(status).font(.system(size: 9)).foregroundStyle(Color(white: 0.35)).accessibilityIdentifier("zoom-state")
         }
         .task { await run() }
@@ -445,9 +444,11 @@ private struct ZoomHost: View {
         else { status = "FAIL no sample"; return }
         let c = PlaybackController(request: PlaybackRequest(item: item, startSeconds: 0, queue: []), model: model,
                                    client: JellyfinClient(baseURL: server, token: "t", userId: "zoom"))
-        OrientationLock.enterPlayer(landscape: true)
+        await turn(landscape: true)
         controller = c
         let p = c.player
+        // As in the player: ready for picture in picture, subtitles are drawn into the picture.
+        p.pictureInPicture.allowsAutomaticStartFromInline = env["JELLYRECO_PIP"] == "1"
         p.load(url, playAutomatically: true, startTime: nil)
         for _ in 0..<150 where p.subtitleTracks.isEmpty || p.duration <= .zero { try? await Task.sleep(for: .milliseconds(100)) }
         guard let sub = p.subtitleTracks.first else { status = "FAIL no subtitle track (\(p.state))"; return }
@@ -456,32 +457,31 @@ private struct ZoomHost: View {
         c.applySubtitleScale()
         p.seek(to: .seconds(1))
         // (The simulator needs a while until the first line is really on the layer.)
-        for _ in 0..<100 where Self.subtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<300 where Self.subtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        p.seek(to: .seconds(1))
         var seen: [String] = []
         func note(_ name: String) async {
             try? await Task.sleep(for: .milliseconds(1500))
-            let video = p.isPaused ? "paused" : "playing"
-            seen.append("\(name)=\(Self.subtitle().map(Self.text) ?? "none")/\(Self.picture().map(Self.text) ?? "none")/\(video)")
+            for _ in 0..<30 where Self.subtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            seen.append("\(name)=\(Self.subtitle().map(Self.text) ?? "none")/\(Self.picture().map(Self.text) ?? "none")")
         }
-        await note("fit")
-        let screen = Self.text(Self.window?.bounds ?? .zero)
-        pinch = 1.08; await note("pinch")
-        pinch = 1.3; await note("wide")
-        withAnimation(.smooth(duration: 0.3)) { pinch = nil; c.setFill(true) }
-        // While it eases into Fill, a few looks in a row: how far away from its place was the line at most?
-        var moved = 0.0
-        if let before = Self.subtitle() {
-            for _ in 0..<12 {
-                try? await Task.sleep(for: .milliseconds(40))
-                if let now = Self.subtitle() { moved = max(moved, abs(now.maxY - before.maxY)) }
-            }
-        }
-        await note("fill")
+        await note("fit"); let screen = Self.text(Self.window?.bounds ?? .zero)
+        c.setFill(true); await note("fill")
         c.setFill(false); await note("back")
-        OrientationLock.request(.portrait); await note("turned")
-        status = "READY screen=\(screen) moved=\(Int(moved.rounded())) " + seen.joined(separator: " ")
+        await turn(landscape: false); await note("tallfit")
+        c.setFill(true); await note("tallfill")
+        status = "READY screen=\(screen) drawn=\(Self.drawnBy) " + seen.joined(separator: " ")
     }
 
+    private func turn(landscape: Bool) async {
+        OrientationLock.enterPlayer(landscape: landscape)
+        for i in 0..<100 where OrientationLock.isLandscape != landscape {
+            if i % 10 == 0 { OrientationLock.request(landscape ? .landscape : .portrait) }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    @MainActor private static var drawnBy = "nobody"
     private static func text(_ r: CGRect) -> String { [r.minX, r.minY, r.maxX, r.maxY].map { String(Int($0.rounded())) }.joined(separator: ",") }
     private static var window: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first
@@ -505,23 +505,31 @@ private struct ZoomHost: View {
     private static func picture() -> CGRect? {
         layers().first.map { place($0, $0.bounds) }
     }
-    /// The bright part (the caption) of what the subtitle layer shows, on the screen.
+    /// The bright part (the caption; the picture is black) of what the layers show, on the screen.
     private static func subtitle() -> CGRect? {
-        for layer in layers() {
-            guard let pb = layer.sampleBufferRenderer.displayedPixelBuffer(), !CVPixelBufferIsPlanar(pb) else { continue }
+        for (n, layer) in layers().enumerated() {
+            guard let pb = layer.sampleBufferRenderer.displayedPixelBuffer() else { continue }
             CVPixelBufferLockBaseAddress(pb, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
-            guard let base = CVPixelBufferGetBaseAddress(pb) else { continue }
-            let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), row = CVPixelBufferGetBytesPerRow(pb)
-            guard w > 0, row >= w * 4, row < w * 8 else { continue }
+            // The video's brightness plane (8 bits, or 10 in two bytes), or the subtitle layer's colours.
+            let planar = CVPixelBufferIsPlanar(pb)
+            guard let base = planar ? CVPixelBufferGetBaseAddressOfPlane(pb, 0) : CVPixelBufferGetBaseAddress(pb) else { continue }
+            let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+            let row = planar ? CVPixelBufferGetBytesPerRowOfPlane(pb, 0) : CVPixelBufferGetBytesPerRow(pb)
+            guard w > 0, h > 0 else { continue }
+            let step = planar ? (row >= w * 2 ? 2 : 1) : 4
+            guard row >= w * step, planar || row < w * 8 else { continue }
             var x0 = w, x1 = -1, y0 = h, y1 = -1
             for y in 0..<h {
                 let line = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
-                for x in stride(from: 0, to: w, by: 2) where max(line[x * 4], line[x * 4 + 1], line[x * 4 + 2]) > 150 {
-                    x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+                for x in 0..<w {
+                    let i = x * step
+                    let bright = planar ? line[i + step - 1] : max(line[i], line[i + 1], line[i + 2])
+                    if bright > 150 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
                 }
             }
             guard x1 >= 0 else { continue }
+            drawnBy = n == 0 ? "picture" : "layer"
             let b = layer.bounds, sx = b.width / CGFloat(w), sy = b.height / CGFloat(h)
             return place(layer, CGRect(x: CGFloat(x0) * sx, y: CGFloat(y0) * sy, width: CGFloat(x1 - x0 + 1) * sx, height: CGFloat(y1 - y0 + 1) * sy))
         }

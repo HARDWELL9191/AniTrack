@@ -1239,8 +1239,9 @@ final class PlaybackController {
     @ObservationIgnored private var fillHidden: Double = 0
     @ObservationIgnored private var fillScale: Double = 1
 
-    /// Only the Metal renderer zooms subtitles with the picture: in Fill they're put back where they are in
-    /// Fit, at their normal size. (On the native layer they have a surface of their own: always 0 and 1.)
+    /// While the video is zoomed to fill, subtitles are zoomed with it (they're drawn at the picture's
+    /// size): put them back where they are in Fit (`hiddenFraction`: SubtitlePlacement.movedOut) and
+    /// scale them back to their normal size.
     func applyFill(hiddenFraction: Double, scale: Double, textScale: Double) {
         guard hiddenFraction != fillHidden || max(scale, 1) != fillScale || textScale != self.textScale else { return }
         fillHidden = hiddenFraction
@@ -1351,16 +1352,13 @@ final class PlaybackController {
             // Your style at the same size on every file; top and bottom lines move in by the
             // cropped strip in Fill; the position setting on top.
             scale = settings.subtitleSize * k / zoom
-            marginY = 22 * k / zoom + fillHidden * 720
-            if filled {
-                let width = 720 * videoAspect             // the picture's width in mpv's 720-line units
-                marginX = (width - (width - 2 * 25) / zoom) / 2
-            }
+            marginY = SubtitlePlacement.textMargin(inFit: 22 * k, size: settings.subtitleSize * k, zoom: zoom)
+            marginX = SubtitlePlacement.sideMargin(inFit: 25, aspect: videoAspect, zoom: zoom)
             let wanted = base > 100 ? 100 + min(base - 100, Self.textLoweringLimit) : base
-            pos = 100 - (100 - wanted) * visible
+            pos = SubtitlePlacement.textPosition(inFit: wanted, margin: 22 * k * settings.subtitleSize * k / 720, zoom: zoom)
         case .styled:
             let wanted = base > 100 ? 100 + min(base - 100, Self.textLoweringLimit) : base
-            pos = 100 - (100 - wanted) * visible
+            pos = SubtitlePlacement.textPosition(inFit: wanted, margin: 0, zoom: zoom)
             // "Keep their own styling" ignores any repositioning in mpv: while something has to
             // move, it runs as "keep styling" at the normal size (same fonts, colours, look).
             if override == "no" {
