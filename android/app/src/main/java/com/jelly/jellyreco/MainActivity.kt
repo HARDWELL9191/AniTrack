@@ -157,4 +157,5 @@ private fun Show(entry: Entry, tab: Int) = when (val p = entry.page) {
     Page.AnimeLists -> com.jelly.jellyreco.ui.AnimeListsScreen()
     is Page.TitleList -> com.jelly.jellyreco.ui.TitleListScreen(p.movies)
     Page.NotForMe -> com.jelly.jellyreco.ui.NotForMeScreen()
+    is Page.Screen -> com.jelly.jellyreco.ui.Frame(p.title, actions = p.actions, content = p.content)
 }

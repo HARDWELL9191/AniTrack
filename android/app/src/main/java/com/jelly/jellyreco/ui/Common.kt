@@ -76,43 +76,6 @@ fun Spinner(modifier: Modifier = Modifier, size: Dp = 36.dp, color: Color = Loca
     }
 }
 
-@Composable
-fun Group(title: String? = null, footer: String? = null, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-    val p = LocalPalette.current
-    title?.let { Txt(it, Modifier.padding(start = 14.dp), 13.sp, 600, p.secondary) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.card)) { content() }
-    footer?.let { Txt(it, Modifier.padding(horizontal = 14.dp), 12.sp, color = p.secondary) }
-}
-
-@Composable
-fun RowItem(title: String, icon: Int? = null, detail: String? = null, color: Color = LocalPalette.current.text, chevron: Boolean = false, onClick: (() -> Unit)? = null) {
-    val p = LocalPalette.current
-    Row(
-        (if (onClick != null) Modifier.press(onClick = onClick) else Modifier).fillMaxWidth().defaultMinSize(minHeight = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        icon?.let { Icon(it, color = p.accent) }
-        Column(Modifier.weight(1f)) {
-            Txt(title, size = 17.sp, color = color)
-            detail?.let { Txt(it, size = 13.sp, color = p.secondary) }
-        }
-        if (chevron) Icon(R.drawable.ic_chevron_right, size = 20.dp, color = p.secondary)
-    }
-}
-
-@Composable
-fun SwitchRow(title: String, on: Boolean, detail: String? = null, change: (Boolean) -> Unit) {
-    val p = LocalPalette.current; val at by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, label = "switch")
-    Row(Modifier.press { change(!on) }.fillMaxWidth().defaultMinSize(minHeight = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp).semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Txt(title, size = 17.sp); detail?.let { Txt(it, size = 13.sp, color = p.secondary) } }
-        // Green when on, as in every JellyReco app.
-        Canvas(Modifier.size(52.dp, 30.dp)) {
-            drawRoundRect(androidx.compose.ui.graphics.lerp(p.line.copy(alpha = 0.3f), p.green, at), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-            val r = size.height / 2 - 2.dp.toPx(); drawCircle(Color.White, r, Offset(size.height / 2 + (size.width - size.height) * at, size.height / 2))
-        }
-    }
-}
-
 /** A text box; what's typed is in `state`. */
 @Composable
 fun Field(state: TextFieldState, hint: String, secret: Boolean = false, type: KeyboardType = KeyboardType.Text, action: ImeAction = ImeAction.Next, plain: Boolean = false, onDone: (() -> Unit)? = null) {

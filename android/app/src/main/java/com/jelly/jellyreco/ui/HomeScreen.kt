@@ -108,7 +108,7 @@ private fun Accounts() {
             }
             add(MenuLine); add(MenuItem("Add server or user", R.drawable.ic_add) { m.signingIn = true })
         }
-    }, Modifier.width(48.dp)) { Face(now.currentUser?.let { u -> u.image?.let { m.client?.userImage(u.id, it) } }, 34.dp) }
+    }, Modifier.size(44.dp)) { Face(now.currentUser?.let { u -> u.image?.let { m.client?.userImage(u.id, it) } }, 30.dp) }
 }
 
 @Composable

@@ -186,7 +186,7 @@ class Media3Engine(private val context: Context, font: Typeface?, private val op
         player.setMediaItem(MediaItem.Builder().setUri(media.url).setSubtitleConfigurations(subtitles).build(), (media.start * 1000).toLong())
         // Nothing gets picked before the rules have seen the tracks.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        player.setPlaybackSpeed(options.speed)
+        player.setPlaybackSpeed(options.speed); if (options.muted) player.volume = 0f
         player.prepare()
         player.play()
     }

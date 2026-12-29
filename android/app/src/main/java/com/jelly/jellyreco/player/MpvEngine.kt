@@ -66,6 +66,7 @@ class MpvEngine(private val context: Context, private val options: EngineOptions
             "audio-file-auto" to "no", "sub-auto" to "no", "sid" to "no", "input-default-bindings" to "no", "osc" to "no",
         )) MPVLib.setOptionString(k, v)
         for ((k, v) in look(style)) MPVLib.setOptionString(k, v)
+        if (options.muted) MPVLib.setOptionString("mute", "yes")
         if (options.stereo) MPVLib.setOptionString("audio-channels", "stereo")
         cacert()?.let { MPVLib.setOptionString("tls-ca-file", it) }
         // Test builds only: everything the player does, to find out why something got stuck.

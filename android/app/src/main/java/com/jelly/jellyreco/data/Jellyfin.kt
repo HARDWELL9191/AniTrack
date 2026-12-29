@@ -163,6 +163,7 @@ data class Item(
     @SerialName("Id") val id: String? = null, @SerialName("ServerName") val name: String? = null, @SerialName("Version") val version: String? = null, @SerialName("ProductName") val product: String? = null,
 )
 @Serializable data class SignedIn(@SerialName("AccessToken") val token: String? = null, @SerialName("User") val user: User? = null)
+@Serializable private data class Culture(@SerialName("ThreeLetterISOLanguageName") val code: String? = null, @SerialName("DisplayName") val name: String? = null)
 @Serializable data class QuickConnect(@SerialName("Authenticated") val done: Boolean = false, @SerialName("Secret") val secret: String? = null, @SerialName("Code") val code: String? = null)
 @Serializable data class Available(
     @SerialName("Genres") val genres: List<String> = emptyList(), @SerialName("Tags") val tags: List<String> = emptyList(),
@@ -266,7 +267,11 @@ class Jellyfin(private val device: String, val server: HttpUrl, val token: Strin
 
     // Browsing
 
-    suspend fun libraries(): List<Item> = get<Page>("UserViews", "userId" to userId).items
+    /** `hidden`: also the ones left out of My Media. */
+    suspend fun libraries(hidden: Boolean = false): List<Item> = get<Page>("UserViews", "userId" to userId, "includeHidden" to if (hidden) true else null).items
+    /** Three-letter code and name, as Jellyfin keeps them. */
+    suspend fun languages(): List<Pair<String, String>> = get<List<Culture>>("Localization/Cultures").filter { !it.code.isNullOrEmpty() }.distinctBy { it.code }.map { it.code!! to (it.name ?: it.code) }
+    suspend fun changePassword(user: String, old: String?, new: String) { send("POST", url("Users/Password", "userId" to user), buildJsonObject { old?.let { put("CurrentPw", it) }; put("NewPw", new); put("ResetPassword", false) }.toString()) }
 
     suspend fun items(q: Query): Page = get(
         "Items", "userId" to userId, "parentId" to q.parent, "includeItemTypes" to q.types, "recursive" to q.recursive, "sortBy" to q.sort,
@@ -373,6 +378,12 @@ class Jellyfin(private val device: String, val server: HttpUrl, val token: Strin
     suspend fun stopConverting(session: String) { try { send("DELETE", url("Videos/ActiveEncodings", "deviceId" to device, "playSessionId" to session)) } catch (_: IOException) {} }
     /** Frees the TV tuner. */
     suspend fun closeLive(id: String) { try { send("POST", url("LiveStreams/Close", "liveStreamId" to id)) } catch (_: IOException) {} }
+
+    /** Jellyfin wants pictures as Base64 text. */
+    suspend fun sendPicture(path: String, base64: String): Unit = withContext(Dispatchers.IO) {
+        try { Http.newCall(Request.Builder().url(url(path)).header("Authorization", authorization).post(base64.toRequestBody("image/jpeg".toMediaType())).build()).execute().use { r -> if (!r.isSuccessful) throw ServerProblem("Server error ${r.code}.", r.code) } }
+        catch (e: ServerProblem) { throw e } catch (_: IOException) { throw ServerProblem("The server doesn't answer.") }
+    }
 
     // Pictures
 

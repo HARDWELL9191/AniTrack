@@ -1,6 +1,7 @@
 package com.jelly.jellyreco.ui
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -24,6 +25,8 @@ sealed interface Page {
     data object AnimeLists : Page
     data class TitleList(val movies: Boolean) : Page
     data object NotForMe : Page
+    /** A page that's only reached from another one: settings and the dashboard. */
+    class Screen(val title: String, val actions: @Composable RowScope.() -> Unit = {}, val content: @Composable (PaddingValues) -> Unit) : Page
 }
 
 /** An open page. What it loaded stays with it, so going back shows it at once, at the same spot. */

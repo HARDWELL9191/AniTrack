@@ -35,7 +35,7 @@ class Media(
 )
 
 /** Settings that count from the start of a file. */
-class EngineOptions(val hardware: Boolean = true, val stereo: Boolean = false, val speed: Float = 1f, val subtitles: SubtitleStyle = SubtitleStyle())
+class EngineOptions(val hardware: Boolean = true, val stereo: Boolean = false, val speed: Float = 1f, val subtitles: SubtitleStyle = SubtitleStyle(), val muted: Boolean = false)
 
 /** One way to play a file. Media3 comes first, mpv only for files Media3 can't play. */
 interface Engine {

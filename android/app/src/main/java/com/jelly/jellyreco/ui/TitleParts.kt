@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -122,21 +124,24 @@ fun ListRow(picture: String?, title: String, facts: String, symbol: Int, missing
 
 class Swipe(val text: String, val icon: Int, val color: Color, val go: () -> Unit)
 
-/** Swipe a row left (or right): a bit shows its button, all the way does it at once. */
+/** Swipe a row left (or right): a bit shows its button, all the way does it at once. `more`: further buttons beside `left`'s. */
 @Composable
-fun Swipeable(left: Swipe? = null, right: Swipe? = null, content: @Composable () -> Unit) {
-    val scope = rememberCoroutineScope(); val x = remember { Animatable(0f) }; var width by remember { mutableStateOf(1) }; val open = with(LocalDensity.current) { 80.dp.toPx() }
-    val drag = rememberDraggableState { d -> scope.launch { x.snapTo((x.value + d).coerceIn(if (left == null) 0f else -width.toFloat(), if (right == null) 0f else width.toFloat())) } }
-    val page = LocalPalette.current.page
+fun Swipeable(left: Swipe? = null, right: Swipe? = null, more: List<Swipe> = emptyList(), on: Color = LocalPalette.current.page, content: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope(); val x = remember { Animatable(0f) }; var width by remember { mutableStateOf(1) }; val one = with(LocalDensity.current) { 80.dp.toPx() }
+    val lefts by rememberUpdatedState(listOfNotNull(left) + more); val rights by rememberUpdatedState(listOfNotNull(right))
+    val drag = rememberDraggableState { d -> scope.launch { x.snapTo((x.value + d).coerceIn(if (lefts.isEmpty()) 0f else -width.toFloat(), if (rights.isEmpty()) 0f else width.toFloat())) } }
     Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }.clipToBounds()) {
-        val s = if (x.value < 0) left else if (x.value > 0) right else null
-        if (s != null) Box(Modifier.matchParentSize().background(s.color).press { scope.launch { x.animateTo(0f) }; s.go() }, if (x.value < 0) Alignment.CenterEnd else Alignment.CenterStart) {
-            Column(Modifier.width(80.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { Icon(s.icon, size = 22.dp, color = Color.White); Txt(s.text, size = 12.sp, weight = 600, color = Color.White, lines = 1) }
+        val all = if (x.value < 0) lefts else if (x.value > 0) rights else emptyList()
+        // The first one is at the edge, and it's the one a full swipe does.
+        if (all.isNotEmpty()) Row(Modifier.matchParentSize().background((if (x.value < 0) all.last() else all.first()).color), if (x.value < 0) Arrangement.End else Arrangement.Start, Alignment.CenterVertically) {
+            (if (x.value < 0) all.reversed() else all).forEach { s ->
+                Column(Modifier.width(80.dp).fillMaxHeight().background(s.color).press { scope.launch { x.animateTo(0f) }; s.go() }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(s.icon, size = 22.dp, color = Color.White); Txt(s.text, size = 12.sp, weight = 600, color = Color.White, lines = 1) }
+            }
         }
-        Box(Modifier.offset { IntOffset(x.value.roundToInt(), 0) }.background(page).draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
-            val now = x.value; val side = if (now < 0) left else right
-            if (side != null && abs(now) > width * 0.55f) { x.animateTo(if (now < 0) -width.toFloat() else width.toFloat()); side.go(); x.snapTo(0f) }
-            else if (side != null && (abs(now) > open * 0.6f || abs(v) > 1200 && now * v > 0)) x.animateTo(if (now < 0) -open else open) else x.animateTo(0f)
+        Box(Modifier.offset { IntOffset(x.value.roundToInt(), 0) }.background(on).draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
+            val now = x.value; val side = if (now < 0) lefts else rights; val open = one * side.size
+            if (side.isNotEmpty() && abs(now) > maxOf(width * 0.55f, open * 1.15f)) { x.animateTo(if (now < 0) -width.toFloat() else width.toFloat()); side.first().go(); x.snapTo(0f) }
+            else if (side.isNotEmpty() && (abs(now) > one * 0.6f || abs(v) > 1200 && now * v > 0) && now * v > -1200) x.animateTo(if (now < 0) -open else open) else x.animateTo(0f)
         })) { content() }
     }
 }

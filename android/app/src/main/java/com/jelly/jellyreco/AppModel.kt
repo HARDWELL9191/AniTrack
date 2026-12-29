@@ -34,6 +34,7 @@ import com.jelly.jellyreco.lists.Title
 import com.jelly.jellyreco.player.PlayerActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -172,12 +173,39 @@ class AppModel(context: Context) {
         opened(); user = u
     }
 
+    // The account's own settings on the server
+
+    /** Changed here, not back from the server yet: the switches show these. */
+    val pending = mutableStateMapOf<String, JsonElement>()
+    private val queued = LinkedHashMap<String, JsonElement>(); private var saving: Job? = null; private var savingHome: Job? = null
+    /** Jellyfin saves them all together: one save after the other, so none undoes another. */
+    fun saveAccount(key: String, value: JsonElement) {
+        pending[key] = value; queued[key] = value; if (saving?.isActive == true) return
+        val c = client; val mine = account
+        saving = scope.launch {
+            do {
+                while (queued.isNotEmpty()) { val now = queued.toMap(); queued.clear(); try { c?.changeConfiguration(now) } catch (e: ServerProblem) { if (mine == account) report(e) }; if (mine != account) return@launch }
+                refresh(); if (mine != account) return@launch
+            } while (queued.isNotEmpty())
+            pending.clear()
+        }
+    }
+    fun saveHome(changes: Map<String, String>) { val before = savingHome; val c = client; val mine = account; savingHome = scope.launch { before?.join(); try { c?.saveHomeSettings(changes) } catch (e: ServerProblem) { if (mine == account) report(e) } } }
+    /** Home reads again. */
+    fun changedHome() { version++ }
+
+    /** The iPhone's "Lock with Face ID": fingerprint, face or the phone's own code. */
+    var locked by mutableStateOf(settings.requireUnlock)
+
     fun switchTo(server: SavedServer, user: SavedUser) { store.change { it.copy(server = server.id, user = user.id) }; opened() }
 
     private fun opened() {
         account++
         refreshing?.cancel(); refreshing = null
         looking?.cancel()
+        // What was still waiting goes to the account it was meant for.
+        if (queued.isNotEmpty()) { val rest = queued.toMap(); val old = client; val running = saving; scope.launch { running?.join(); try { old?.changeConfiguration(rest) } catch (_: ServerProblem) {} } }
+        queued.clear(); pending.clear(); saving = null
         user = null; libraries = emptyList(); changed.clear()
         client = open(store.saved)
         settings.dismissedPicks = emptyList(); moving?.cancel(); seenMoving?.cancel(); watchedCounts.clear(); connect()
