@@ -198,8 +198,21 @@ class MpvEngine(private val context: Context, private val options: EngineOptions
     override fun pause() { resumeAfterCall = false; paused(true) }
     override fun seek(seconds: Double) { MPVLib.command(arrayOf("seek", "$seconds", "absolute+exact")); state.update { it.copy(position = seconds) } }
     override fun setSpeed(speed: Float) = MPVLib.setPropertyDouble("speed", speed.toDouble())
-    override fun selectAudio(id: String) = MPVLib.setPropertyString("aid", id)
-    override fun selectSubtitle(id: String?) = MPVLib.setPropertyString("sid", id ?: "no")
+    override fun selectAudio(id: String) = track("aid", id)
+    override fun selectSubtitle(id: String?) = track("sid", id ?: "no")
+    /**
+     * Another track makes mpv read the file again from here. When it had all of the file already, it can miss that (0.42: a request that
+     * comes before its "end of file" mark is taken off starts nothing) and then waits for ever. Going to the same place starts the reading.
+     */
+    private fun track(property: String, id: String) {
+        fun all() = MPVLib.getPropertyString("demuxer-cache-state")?.contains("\"eof\":true") == true
+        val before = all(); MPVLib.setPropertyString(property, id); if (!before && !all()) return
+        val at = MPVLib.getPropertyDouble("time-pos") ?: 0.0
+        main.postDelayed({
+            if (released || state.value.ended || MPVLib.getPropertyBoolean("pause") == true || (MPVLib.getPropertyDouble("time-pos") ?: 0.0) != at) return@postDelayed
+            say("The new track didn't start, reading again"); seek(at)
+        }, 1_500)
+    }
     private var mode = Picture.Fit
     private var pinch: Float? = null
     private var style = options.subtitles

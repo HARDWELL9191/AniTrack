@@ -63,7 +63,8 @@ sealed interface MenuPart
 data class MenuItem(val text: String, val icon: Int? = null, val detail: String? = null, val checked: Boolean = false, val red: Boolean = false, val onClick: () -> Unit) : MenuPart
 data class MenuTitle(val text: String) : MenuPart
 data object MenuLine : MenuPart
-class Menu(val anchor: Rect, val parts: List<MenuPart>)
+/** `lifted`: what was held, drawn again over the page while its menu is open. */
+class Menu(val anchor: Rect, val parts: List<MenuPart>, val lifted: androidx.compose.ui.graphics.layer.GraphicsLayer? = null)
 
 class Overlays {
     var menu by mutableStateOf<Menu?>(null)

@@ -218,7 +218,7 @@ class AppTest {
     }
 
     /** The backup player starts every time, also while its picture area is still finding its size. */
-    @Test fun c5_backupStartsEveryTime() { repeat(6) { file(if (it % 2 == 0) "plain.mkv" else "pgs.mkv", 1.5, backup = true); close() } }
+    @Test fun c5_backupStartsEveryTime() { repeat(12) { file(if (it % 4 == 0) "plain.mkv" else "pgs.mkv", 1.5, backup = true); close() } }
 
     @Test fun c4_everyOtherFormatPlays() {
         val list = java.net.URL("$host/list.txt").readText().trim().lines(); val bad = ArrayList<String>()
@@ -321,7 +321,7 @@ class AppTest {
     /** Opens the film under Recently Added, which may be further down. */
     private fun film() {
         for (i in 0 until 5) {
-            val o = device.findObjects(By.textContains("Test Film")).filter { it.visibleBounds.bottom < device.displayHeight * 8 / 10 }.maxByOrNull { it.visibleBounds.top }
+            val o = device.findObjects(By.textContains("Test Film")).filter { it.visibleBounds.bottom < device.displayHeight * 88 / 100 }.maxByOrNull { it.visibleBounds.top }
             if (o != null) { o.click(); return }
             device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 30); Thread.sleep(1_200)
         }

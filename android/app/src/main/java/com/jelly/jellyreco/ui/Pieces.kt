@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -128,8 +129,10 @@ fun Modifier.pressHold(menu: () -> List<MenuPart>, onClick: () -> Unit): Modifie
     val down by source.collectIsPressedAsState()
     var at by remember { mutableStateOf(Rect.Zero) }
     val now by rememberUpdatedState(menu)
+    val picture = androidx.compose.ui.graphics.rememberGraphicsLayer()
     return this.onGloballyPositioned { at = it.boundsInRoot() }.graphicsLayer { val s = if (down) 0.97f else 1f; scaleX = s; scaleY = s }
-        .combinedClickable(source, null, role = Role.Button, onLongClick = { overlays.menu = Menu(at, now()) }, onClick = onClick)
+        .drawWithContent { if (overlays.menu?.lifted === picture) picture.record { this@drawWithContent.drawContent() }; drawContent() }
+        .combinedClickable(source, null, role = Role.Button, onLongClick = { overlays.menu = Menu(at, now(), picture) }, onClick = onClick)
 }
 
 /** The menu behind press and hold, the same on every cover. */

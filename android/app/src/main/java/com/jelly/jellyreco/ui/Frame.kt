@@ -1,6 +1,11 @@
 package com.jelly.jellyreco.ui
 
 import androidx.activity.compose.BackHandler
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.drawBackdrop
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.draw.drawBehind
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
@@ -140,6 +145,12 @@ fun OverlayHost(backdrop: com.kyant.backdrop.Backdrop?) {
         BackHandler { o.menu = null }
         val s = safe()
         Box(Modifier.fillMaxSize().pointerInput(menu) { detectTapGestures { o.menu = null } }) {
+            // Held: the page behind goes dark and out of focus, and what was held stays sharp on top (the iPhone's long press).
+            menu.lifted?.let { held ->
+                val dim = Color.Black.copy(alpha = if (p.dark) 0.55f else 0.22f)
+                Box(Modifier.fillMaxSize().then(if (backdrop == null) Modifier.background(dim) else Modifier.drawBackdrop(backdrop, { androidx.compose.ui.graphics.RectangleShape }, { blur(14.dp.toPx()) }, highlight = null, shadow = null, onDrawSurface = { drawRect(dim) })))
+                Spacer(Modifier.fillMaxSize().drawBehind { translate(menu.anchor.left, menu.anchor.top) { drawLayer(held) } })
+            }
             CompositionLocalProvider(LocalBackdrop provides backdrop) {
                 // Under what opened it, or above when there's more room there; always whole on the screen.
                 Column(
@@ -259,7 +270,7 @@ fun Sheet(title: String?, open: Boolean, close: () -> Unit, left: @Composable ()
                         @Composable fun word(at: Alignment, weight: Int) = GlassButton({ shut() }, Modifier.align(at).then(if (title == null) Modifier.background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50)) else Modifier).height(44.dp), enabled = !bar.fixed) { Txt(done, Modifier.padding(horizontal = 16.dp), 17.sp, weight, if (title == null) Color(0xFF8E3EA8) else p.accent, 1) }   // over a picture the iPhone's glass turns white
                         Box(Modifier.align(Alignment.CenterStart)) { left() }
                         if (bar.sub != null) Box(Modifier.align(Alignment.CenterStart)) { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { bar.back() } }
-                        else if (done == "Cancel") word(Alignment.CenterStart, 400) else word(Alignment.CenterEnd, 600)
+                        else if (done == "Cancel" || done == "Close" || done == "Later") word(Alignment.CenterStart, 400) else word(Alignment.CenterEnd, 600)
                         bar.button?.let { b -> GlassButton({ bar.go() }, Modifier.align(Alignment.CenterEnd).height(44.dp), if (b.enabled) ButtonKind.Accent else ButtonKind.Glass, b.enabled && !b.busy) { if (b.busy) Spinner(Modifier.padding(horizontal = 16.dp), 20.dp) else Txt(b.text, Modifier.padding(horizontal = 16.dp), 17.sp, 600, if (b.enabled) Color.White else p.secondary, 1) } }
                     }
                     if (rise == Rise.Half) Spacer(Modifier.align(Alignment.TopCenter).padding(top = 5.dp).size(36.dp, 5.dp).background(p.secondary.copy(alpha = 0.6f), RoundedCornerShape(50)))

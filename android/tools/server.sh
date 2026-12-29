@@ -11,6 +11,8 @@ c -X POST $U/Startup/Configuration -d '{"UICulture":"en-US","MetadataCountryCode
 c $U/Startup/User > /dev/null; c -X POST $U/Startup/User -d '{"Name":"tester","Password":"test1234"}'; c -X POST $U/Startup/Complete
 T=$(c -X POST $U/Users/AuthenticateByName -d '{"Username":"tester","Pw":"test1234"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["AccessToken"])')
 H="${H}, Token=\"$T\""
+# New users are hidden from the sign-in page; the first start is tested with one that isn't.
+I=$(c $U/Users/Me | python3 -c 'import json,sys;print(json.load(sys.stdin)["Id"])'); c -X POST $U/Users/$I/Policy -d "$(c $U/Users/Me | python3 -c 'import json,sys;p=json.load(sys.stdin)["Policy"];p["IsHidden"]=False;print(json.dumps(p))')"
 c -X POST "$U/Library/VirtualFolders?name=Movies&collectionType=movies&paths=/media&refreshLibrary=true" -d '{"LibraryOptions":{"EnableInternetProviders":false}}'
 c -X POST "$U/Library/VirtualFolders?name=Anime&collectionType=tvshows&paths=/anime&refreshLibrary=true" -d '{"LibraryOptions":{"EnableInternetProviders":false}}'   # For You runs on AniList for it
 n=0

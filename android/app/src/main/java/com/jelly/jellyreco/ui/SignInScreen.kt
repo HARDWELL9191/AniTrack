@@ -126,7 +126,7 @@ private fun PickServer(found: (Jellyfin, ServerInfo) -> Unit) {
                 Box(Modifier.background(Color(0xFF767680).copy(alpha = if (p.dark) 0.24f else 0.12f), RoundedCornerShape(14.dp)).padding(horizontal = 2.dp, vertical = 3.dp)) { Field(address, "e.g. 192.168.1.20:8096 or jellyfin.example.com", type = KeyboardType.Uri, action = ImeAction.Go, onDone = go) }
                 problem?.let { Txt(it, size = 13.sp, color = p.red) }
             }
-            GlassButton(go, Modifier.fillMaxWidth(), ButtonKind.Accent, !busy && address.text.isNotBlank()) {
+            GlassButton(go, Modifier.fillMaxWidth().height(46.dp), ButtonKind.Accent, !busy && address.text.isNotBlank()) {
                 if (busy) Spinner(size = 22.dp, color = Color.White) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(R.drawable.ic_dns, color = Color.White); Txt("Connect", weight = 600, color = Color.White) }
             }
         }
