@@ -1418,3 +1418,6 @@ html.theme-video .detail-banner { visibility: hidden; }
 .licence-group button:hover { background: var(--press); }
 .licence-group button > small { text-align: right; }
 .licence-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.5; user-select: text; }
+/* (TMDB's logo may be white or black.) */
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .credit-tmdb img { filter: invert(1); } }
+:root[data-theme="light"] .credit-tmdb img { filter: invert(1); }
