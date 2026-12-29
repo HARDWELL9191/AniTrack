@@ -17,7 +17,7 @@ adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own "Viewing full screen" note
 adb logcat -G 16M; adb logcat -c; fail=0
 # Everything that matters, from the start: Android itself only keeps the end.
-(adb logcat -v time JellyReco:V AndroidRuntime:E ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V MediaCodec:W CCodec:W Codec2Client:W libc:F DEBUG:F '*:S' > shots/app-log.txt &)
+(adb logcat -v time JellyReco:V System.out:I AndroidRuntime:E ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V MediaCodec:W CCodec:W Codec2Client:W libc:F DEBUG:F '*:S' > shots/app-log.txt &)
 # A test that waits too long leaves a note: what every thread of the app is doing at that moment, and how busy it is.
 F=/sdcard/Android/data/$P/files/stuck.txt
 (n=0; while sleep 3; do if adb shell "ls $F" 2>/dev/null | grep -q stuck; then n=$((n+1)); I=$(adb shell pidof $P | tr -d '\r'); adb shell top -H -b -n 1 -p "$I" 2>/dev/null | head -25 > shots/stuck-$n.txt; adb shell debuggerd -b "$I" >> shots/stuck-$n.txt 2>&1; adb shell rm "$F"; fi; done) &
@@ -31,6 +31,9 @@ if [ "${ONLY_LOOK:-}" = "" ]; then wm 1080x2400 420; run -e notClass "$P.AppTest
 wm 1206x2622 480; adb shell cmd uimode night yes; sleep 2; run -e class "$P.AppTest#g1_forYou,$P.AppTest#g2_lists" -e look iphone; adb shell cmd uimode night no
 # The For You card on a small, a normal (Pixel 6) and a large phone, and with very large text.
 for s in small:720x1280:320 normal:1080x2400:420 large:1440x3120:480; do IFS=: read n z d <<< "$s"; wm $z $d; run -e class "$P.AppTest#g1_forYou" -e look $n; done
+# A tablet, and a phone on its side.
+wm 1600x2560 320; run -e class "$P.AppTest#g2_lists" -e look tablet
+wm 2400x1080 420; run -e class "$P.AppTest#g1_forYou" -e look side
 wm 1080x2400 420; adb shell settings put system font_scale 1.8; sleep 2; run -e class "$P.AppTest#g1_forYou" -e look bigtext; adb shell settings put system font_scale 1.0
 adb logcat -d -s JellyReco | tail -400
 for t in $(adb shell ls /data/tombstones 2>/dev/null | tr -d '\r' | grep -v pb | head -4); do echo "-- $t"; adb shell cat /data/tombstones/$t | grep -E 'Cmdline|^Abort message|^ +#0[0-9]' | head -14; done

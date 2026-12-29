@@ -92,6 +92,7 @@ fun Field(state: TextFieldState, hint: String, secret: Boolean = false, type: Ke
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = action),
     ) else BasicTextField(
         state, modifier, textStyle = style, cursorBrush = SolidColor(p.accent), decorator = box, onKeyboardAction = done, lineLimits = TextFieldLineLimits.SingleLine,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = type, imeAction = action),
+        // Only a tap opens the keyboard: after a key press (a remote, a keyboard) Android puts the cursor in the first box of a page by itself.
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = type, imeAction = action, showKeyboardOnFocus = false),
     )
 }

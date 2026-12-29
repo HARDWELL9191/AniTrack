@@ -45,6 +45,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
@@ -115,6 +116,9 @@ class AppTest {
     /** Its HEVC decoder can't do 10 bits ("Decoder failed: c2.goldfish.hevc.decoder"): the backup player is right to take over there. */
     private val emulator = android.os.Build.HARDWARE.let { "ranchu" in it || "goldfish" in it }
 
+    /** The first page, before any server. */
+    @Test fun a0_firstPage() { if (App.model.client == null) { open(0); assertNotNull(device.wait(Until.findObject(By.textContains("Jellyfin")), 15_000)); Thread.sleep(1_500); shot("start") } }
+
     @Test fun a1_plainFilePlaysOnMedia3WithTheRightTracks() {
         val (a, s) = file("plain.mkv")
         assertEquals("Media3", a.model.engine.value!!.name)
@@ -135,7 +139,7 @@ class AppTest {
     @Test fun a2_moreMenuAndInfo() {
         file("plain.mkv", 1.0)
         fun more() { if (device.findObject(By.desc("More")) == null) device.click(device.displayWidth / 2, device.displayHeight / 3); tap(By.desc("More")) }
-        inst.runOnMainSync { player()?.model?.engine?.value?.let { if (!it.state.value.paused) it.pause() } }   // paused, the buttons stay
+        player()!!.let { a -> inst.runOnMainSync { a.model.engine.value?.let { if (!it.state.value.paused) it.pause() } } }   // paused, the buttons stay
         more(); for (t in listOf("Playback Speed", "Aspect Ratio", "Lock Rotation", "Lock Controls", "Playback Info")) assertNotNull(t, device.wait(Until.findObject(By.text(t)), 5_000))
         shot("player-more")
         device.findObject(By.text("Aspect Ratio")).click(); device.wait(Until.findObject(By.text("Fill")), 5_000)!!.click(); Thread.sleep(700); shot("player-fill")
@@ -255,7 +259,7 @@ class AppTest {
             inst.runOnMainSync { a.model.engine.value!!.seek(a.model.engine.value!!.state.value.duration - 9) }; until("counts down") { a.model.countdown.value != null }; Thread.sleep(600); shot("next-episode"); assertNotNull(device.findObject(By.textContains("Test Show")) ?: device.findObject(By.textContains("Episode 2")))
             until("the next one plays", 40) { a.model.item.value?.id == all[1].id && a.model.engine.value?.state?.value?.let { it.position > 1 && it.position < 20 } == true }
             until("watched on the server", 20) { false.or(runCatching { runBlocking { c.item(all[0].id) }.played }.getOrDefault(false)) }
-        } finally { inst.runOnMainSync { s.creditsCountdown = before }; close(); runCatching { runBlocking { c.send("DELETE", c.url("UserPlayedItems/${all[0].id}", "userId" to c.userId)) } } }
+        } finally { inst.runOnMainSync { s.creditsCountdown = before }; close(); runBlocking { try { c.send("DELETE", c.url("UserPlayedItems/${all[0].id}", "userId" to c.userId)) } catch (e: java.io.IOException) { println("left watched: $e") } } }
     }
 
     /** What the server converts plays too: the last resort when both players can't read a file. */
@@ -288,7 +292,7 @@ class AppTest {
         for (t in listOf("Home", "For You", "Library", "Search", "Settings")) assertNotNull(t, device.wait(Until.findObject(By.text(t)), 20_000))
         assertNotNull(device.wait(Until.findObject(By.text("My Media")), 20_000)); assertNotNull(device.wait(Until.findObject(By.text("Recently Added in Movies")), 10_000)); Thread.sleep(1_500); shot("home")
         // (The one in Continue Watching plays at once; the last one is under Recently Added.)
-        device.findObjects(By.textContains("Test Film")).maxBy { it.visibleBounds.top }.click(); assertNotNull(device.wait(Until.findObject(By.text("Information")), 10_000) ?: device.wait(Until.findObject(By.desc("Watched")), 5_000)); Thread.sleep(1_500); shot("details"); device.pressBack()
+        film(); assertNotNull(device.wait(Until.findObject(By.text("Information")), 10_000) ?: device.wait(Until.findObject(By.desc("Watched")), 5_000)); Thread.sleep(1_500); shot("details"); device.pressBack()
         open(3); assertNotNull(device.wait(Until.findObject(By.text("Search your server")), 10_000)); Thread.sleep(1_000); shot("search")
         open(2); assertNotNull(device.wait(Until.findObject(By.text("Movies")), 20_000)); Thread.sleep(1_500); shot("library")
         device.findObject(By.text("Movies")).click(); assertNotNull(device.wait(Until.findObject(By.textContains("Test Film")), 10_000)); Thread.sleep(1_500); shot("library-movies")
@@ -304,7 +308,25 @@ class AppTest {
         }
         shot("missing-" + text.replace(' ', '-')); throw AssertionError("no \"$text\" on the page")
     }
+    /** Opens the film under Recently Added, which may be further down. */
+    private fun film() {
+        for (i in 0 until 5) {
+            val o = device.findObjects(By.textContains("Test Film")).filter { it.visibleBounds.bottom < device.displayHeight * 8 / 10 }.maxByOrNull { it.visibleBounds.top }
+            if (o != null) { o.click(); return }
+            device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 30); Thread.sleep(1_200)
+        }
+        shot("not-found"); throw AssertionError("no Test Film")
+    }
     private fun fine(where: String) = device.findObject(By.text("Something went wrong"))?.let { shot("wrong-$where"); throw AssertionError("$where: something went wrong") }
+
+    /** After a key press Android puts the cursor in the first box by itself: the keyboard only opens when it's tapped. */
+    @Test fun f3_keyboardOnlyWhenTapped() {
+        fun shown() = "mInputShown=true" in device.executeShellCommand("dumpsys input_method")
+        signIn(); inst.setInTouchMode(false)
+        try { open(3); assertNotNull(device.wait(Until.findObject(By.text("Search your server")), 10_000)); Thread.sleep(2_500); shot("search-keys"); assertFalse("the keyboard opened by itself", shown()) } finally { inst.setInTouchMode(true) }
+        device.findObject(By.clazz("android.widget.EditText"))!!.click(); val end = SystemClock.elapsedRealtime() + 8_000; while (!shown() && SystemClock.elapsedRealtime() < end) Thread.sleep(200)
+        assertTrue("a tap opens it", shown()); device.pressBack(); Thread.sleep(500)
+    }
 
     @Test fun f2_licencesOpen() {
         signIn(); open(4); row("About").click(); assertNotNull(device.wait(Until.findObject(By.textContains("not endorsed, certified")), 10_000)); Thread.sleep(800); shot("about")
@@ -364,7 +386,7 @@ class AppTest {
     }
 
     @Test fun h5_identify() {
-        signIn(); open(0); assertNotNull(wait("Recently Added in Movies")); Thread.sleep(1_500); device.findObjects(By.textContains("Test Film")).maxBy { it.visibleBounds.top }.click(); (device.wait(Until.findObject(By.desc("More")), 10_000))!!.click()
+        signIn(); open(0); assertNotNull(wait("Recently Added in Movies")); Thread.sleep(1_500); film(); (device.wait(Until.findObject(By.desc("More")), 10_000))!!.click()
         device.wait(Until.findObject(By.text("Identify")), 5_000)!!.click(); assertNotNull(wait("Provider IDs")); assertNotNull(wait("On the server:")); Thread.sleep(800); shot("identify"); fine("identify")
     }
 
@@ -386,6 +408,17 @@ class AppTest {
         assertTrue("a newer app's entry stays", "newThing" in saved("mylist")); assertTrue("the iPhone's own settings stay", "\"iPhoneOnly\":\"stays\"" in saved("settings") && "\"gridColumns\":5" in saved("settings")); assertEquals("""{"pc":1}""", saved("windowssettings"))
         inst.runOnMainSync { m.storage!!.toggle(Title("tmdbMovie", 1, "One")); m.settings.anilistIncludeUnreleased = false }; until("taken off") { "\"sourceId\":1," !in saved("mylist") && "\"sourceId\":2," in saved("mylist") }
         inst.runOnMainSync { m.storage!!.myList.toList().forEach(m.storage!!::remove) }; until("empty again") { "\"sourceId\":4" !in saved("mylist") }
+    }
+
+    /** The AI model runs on the phone and gives the same numbers as on the build machine; a second time it isn't needed. */
+    @Test fun g0_descriptionsAreRead() {
+        val one = AppJson.parseToJsonElement(inst.context.assets.open("samples.json").bufferedReader().readText()).let { it as kotlinx.serialization.json.JsonArray }.first().jsonObject; val text = one["text"]!!.jsonPrimitive.content
+        val (name, genres, tags, about) = text.split(". ", limit = 4)
+        val m = com.jelly.jellyreco.anilist.Media(id = 1, title = com.jelly.jellyreco.anilist.MediaTitle(english = name), genres = genres.split(", "), tags = tags.split(", ").map { com.jelly.jellyreco.anilist.Tag(it) }, description = about); assertEquals(text, com.jelly.jellyreco.anilist.Describer.text(m))
+        val d = App.model.anilist.describer; val t = SystemClock.elapsedRealtime(); val v = runBlocking { d.vectors(listOf(m)) }.getValue(1); println("AI: first text after ${SystemClock.elapsedRealtime() - t} ms")
+        (one["first"] as kotlinx.serialization.json.JsonArray).forEachIndexed { n, x -> assertEquals("number $n", x.jsonPrimitive.content.toFloat(), v[n], 0.03f) }
+        assertEquals("kept", 1, runBlocking { d.known(listOf(m)) }.size)
+        val many = (2..21).map { m.copy(id = it, description = "$about $it") }; val t2 = SystemClock.elapsedRealtime(); assertEquals(20, runBlocking { d.vectors(many) }.size); println("AI: ${(SystemClock.elapsedRealtime() - t2) / 20} ms each")
     }
 
     /** A made-up AniList list with real shows: nothing can be written without a login. */
