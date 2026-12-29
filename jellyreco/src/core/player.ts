@@ -1603,6 +1603,8 @@ export function liveOptions(s: Settings, smooth = s.smoothMotion === "on"): Reco
     "tone-mapping": s.toneMapping,
     "hdr-compute-peak": s.hdrPeakDetect ? "yes" : "no",
     "target-colorspace-hint": "yes",
+    // Picture subtitles (PGS) of HDR discs: white instead of gray (a newer mpv than 0.42.0; older ones ignore it).
+    "image-subs-hdr-peak": "sdr",
     // Flip model by default (HDR passthrough). With it, once the controls hide and nothing covers the
     // video, Windows promotes it to independent flip and FreeSync / G-Sync, if on for JellyReco,
     // drive the display from the player's presents (films stutter): bitblt is the setting for that.

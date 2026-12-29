@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Select } from "./select";
+import { Credits } from "./credits";
 import { type AiAvailable, getEmbedder, type EngineStatus } from "../core/ai";
 import { APP_VERSION } from "../core/api";
 import { getEngine } from "../core/engine";
@@ -52,7 +53,7 @@ export function SettingsPage() {
           {section === "subtitles" && <SubtitleSettings />}
           {section === "forYou" && <><ForYouSettings /><AniListSettings /></>}
           {section === "devices" && <DevicesSettings />}
-          {section === "about" && <About />}
+          {section === "about" && <><About /><Credits /></>}
         </div>
       </div>
     </div>
@@ -518,7 +519,7 @@ function ForYouSettings() {
       <Field label="TMDB API Read Access Token or API key" hint="For You picks come from TMDB (free key at themoviedb.org → Settings → API). Saved to your Jellyfin account, so the iPhone app has it too.">
         <input type="password" defaultValue={s.tmdbKey} onBlur={(e) => { if (e.target.value.trim() !== s.tmdbKey) void model.setTmdbKey(e.target.value).catch((err) => model.fail(err, "TMDB key")); }} spellCheck={false} />
       </Field>
-      <Toggle label="On-device AI ranking" detail={status ? `Engine: ${status.detail}` : "Compares overviews with a small model on this computer"} checked={s.useOnDeviceAI} onChange={(v) => set("useOnDeviceAI", v)} />
+      <Toggle label="On-device AI ranking for anime" detail={`Only for AniList picks: TMDB doesn't allow AI on its movies and shows. ${status ? `Engine: ${status.detail}` : "Runs on this computer"}`} checked={s.useOnDeviceAI} onChange={(v) => set("useOnDeviceAI", v)} />
       {s.useOnDeviceAI && available && !available.error && (available.npu || available.gpu) && (
         <div className="toggle-row"><span className="toggle-text"><span>AI hardware</span><small className="muted">{available.npu
           ? `The NPU is the best choice: it's built for this, uses the least power and leaves the graphics card free for video and games. Automatic uses it.`
@@ -532,7 +533,7 @@ function ForYouSettings() {
       )}
       <Toggle label="Count what you're watching as liked" detail="Shows and movies you're partway through count towards your taste" checked={s.includeWatchingAsLiked} onChange={(v) => { set("includeWatchingAsLiked", v); model.tasteChanged(); }} />
       <Toggle label="Learn from what's on this server" detail="Shows and movies you have but haven't watched yet count a little too, so picks fit your collection. Best when you choose what's on the server." checked={model.learnFromLibrary} onChange={(v) => { set("learnFromLibrary", v); model.tasteChanged(); }} />
-      <p className="muted small">For You never suggests anything already on your server: titles are matched by the TMDB, IMDb and TVDB ids Jellyfin stored, then by title and year. Your taste comes from what you finished, favourited or are watching on your server (the chosen library counts most), what you plan to watch, what you gave up on, and what you marked Not for me. The AI reads your library with read-only requests: it can't change, move or delete anything. My List, Not for me, Already seen and your settings are saved in your account's private JellyReco storage on your server, so they follow you to every device, including the iPhone app. Libraries named "placeholder" or "playlist(s)" never appear.</p>
+      <p className="muted small">For You never suggests anything already on your server: titles are matched by the TMDB, IMDb and TVDB ids Jellyfin stored, then by title and year. Your taste comes from what you finished, favourited or are watching on your server (the chosen library counts most), what you plan to watch, what you gave up on, and what you marked Not for me. For You reads your library with read-only requests: it can't change, move or delete anything. My List, Not for me, Already seen and your settings are saved in your account's private JellyReco storage on your server, so they follow you to every device, including the iPhone app. Libraries named "placeholder" or "playlist(s)" never appear.</p>
       <div className="row-line">
         <button className="glass-button" onClick={() => { model.discovery.reset(); model.reco.loadedAt = 0; model.toast("Picks will be rebuilt", "success"); }}><Icon name="refresh" size={15} /> Rebuild picks now</button>
         <button className="glass-button" onClick={() => ui.openSheet({ kind: "confirm", title: "Reset Not for me on For You picks?", text: "Titles you passed on can be suggested again.", confirmLabel: "Reset", danger: true, run: async () => { await model.storage?.clear("notforme"); model.tasteChanged(); } })}>Reset "Not for me" on For You picks</button>
@@ -563,7 +564,7 @@ function AniListSettings() {
       <Field label="Titles in">
         <Segmented value={s.anilistTitleLanguage} options={[{ value: "", label: "AniList setting" }, { value: "english", label: "English" }, { value: "romaji", label: "Romaji" }, { value: "native", label: "Native" }]} onChange={(v: string) => set("anilistTitleLanguage", v)} />
       </Field>
-      <p className="muted small">For You on the libraries named Anime and Anime Movies runs on your AniList account, the same way as AniReco and the iPhone app: picks are learned from your AniList list, the anime you watched on your server and what fans recommend, Plan to watch puts a show on your AniList Planning list, Not for me is a private, hidden "Not for me" list on AniList (the one AniReco uses), and Already watched marks a show Completed. Anime lists shows your AniList lists. Anything already on your server is never picked. These settings are shared with the iPhone app.</p>
+      <p className="muted small">For You on the libraries named Anime and Anime Movies runs on your AniList account, the same way as AniReco and the iPhone app: picks are learned from your AniList list, the anime you watched on your server and what fans recommend, Plan to watch puts a show on your AniList Planning list, Not for me is a private, hidden "Not for me" list on AniList (the one AniReco uses), and Watched marks a show Completed. Anime lists shows your AniList lists. Anything already on your server is never picked. These settings are shared with the iPhone app.</p>
     </Group>
   );
 }
@@ -610,7 +611,6 @@ function About() {
         <div className="kv-item"><span>Graphics</span><strong>{graphics}</strong></div>
         <div className="kv-item"><span>This device</span><strong>{model.deviceName}</strong></div>
       </div>
-      <p className="muted small">An unofficial Jellyfin client. Playback by mpv and FFmpeg. Recommendations by AniReco's engine with BAAI bge-small-en-v1.5.</p>
     </Group>
   );
 }

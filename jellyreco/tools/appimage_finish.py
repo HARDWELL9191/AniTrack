@@ -4,7 +4,7 @@
 The packer leaves out libraries it expects on every PC (HarfBuzz, FreeType, Fontconfig, zlib...), but the web view needs
 them as new as the ones it was built with. This adds them, points the folders conda-forge bakes into its libraries at
 the PC's own ones, and packs the AppImage again. Only the graphics driver's side stays the PC's (KEEP)."""
-import os, pathlib, re, shutil, subprocess, sys, tempfile
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 appimage = pathlib.Path(sys.argv[1]).resolve()
 base, folders = sys.argv[2], [pathlib.Path(f) / "lib" for f in sys.argv[2:]]
@@ -130,6 +130,26 @@ for f in [f for f in app.rglob("*") if f.is_file() and not f.is_symlink()]:
     elif f.suffix in (".cache", ".sh") and base in f.read_text(errors="replace").replace(f"$APPDIR/{base}", "").replace(f"$APPDIR//{base}", ""):
         bad.append(f"{f.relative_to(app)}: {base}")
 if bad: sys.exit("::error::" + "; ".join(bad[:10]))
+
+# 6b. The licences page: only the libraries that really are in here, and nothing GPL-only.
+owned_file = pathlib.Path(__file__).resolve().parents[1] / "src-tauri/licences-owned.json"
+if owned_file.exists():
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "licences"))
+    from licence_files import gpl_only, write
+    owned, folder = json.loads(owned_file.read_text()), next(app.rglob("licenses/parts.json")).parent
+    made = json.loads((folder / "parts.json").read_text())
+    inside = {f.name for f in app.rglob("*") if f.is_file() or f.is_symlink()}
+    libraries = {f.name for f in app.rglob("*.so*")}
+    def shipped(name):
+        libs = [pathlib.Path(f).name for f in owned[name] if re.search(r"\.so(\.|$)", f)]
+        return any(x in libraries for x in libs) if libs else any((app / "usr" / f).exists() for f in owned[name])
+    parts = [p for p in made["parts"] if "b" not in p or shipped(p["b"])]
+    bad = [f"{p['n']} ({p['l']})" for p in parts if gpl_only(p["l"])]
+    if bad: sys.exit("::error::GPL parts in the AppImage: " + ", ".join(bad))
+    known = {pathlib.Path(f).name for name in owned for f in owned[name]} | {f.name for d in folders for f in d.glob("*.so*")}
+    print("::notice::Libraries of the build machine in the AppImage: " + (", ".join(sorted(n for n in libraries - known if n.startswith("lib"))) or "none"))
+    write(folder, [{k: v for k, v in p.items() if k != "b"} for p in parts], made["texts"])
+    print(f"::notice::Licences: {len(parts)} parts in the AppImage ({len(made['parts'])} on the build machine)")
 
 # 7. Packed the same way: the start program in front, then the files.
 offset = int(out(appimage, "--appimage-offset"))

@@ -31,7 +31,7 @@ use tokenizer::WordPiece;
 pub const SEQ_LEN: usize = 128;
 
 /// Saved vectors; the name changes with the model, so a new model starts fresh.
-const STORE_FILE: &str = "embeddings-bge-small-v1.bin";
+const STORE_FILE: &str = "embeddings-bge-small-v2.bin";
 
 /// Qualcomm's QNN execution provider (the onnxruntime-qnn plugin).
 const QNN_EP: &str = "QNNExecutionProvider";
@@ -124,8 +124,9 @@ impl Engine {
         // Absolute folders: ONNX Runtime reads a relative plugin path from its own folder.
         let absolute = |p: PathBuf| std::path::absolute(&p).unwrap_or(p);
         let paths = Paths { resources: absolute(paths.resources), data: absolute(paths.data) };
-        // Files left by the earlier model (all-MiniLM): its vectors don't mix with bge's.
-        for old in ["embeddings-minilm-v1.bin", "minilm-qnn-ctx.onnx", "minilm-qnn-mixed-ctx.onnx"] {
+        // Files left by the earlier model (all-MiniLM: its vectors don't mix with bge's), and bge's first ones,
+        // which also had TMDB's descriptions (not used with AI any more).
+        for old in ["embeddings-bge-small-v1.bin", "embeddings-minilm-v1.bin", "minilm-qnn-ctx.onnx", "minilm-qnn-mixed-ctx.onnx"] {
             let _ = std::fs::remove_file(paths.data.join(old));
         }
         let store = VectorStore::open(paths.data.join(STORE_FILE));

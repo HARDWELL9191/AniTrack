@@ -3,7 +3,7 @@
 // second: a category. My List / Not for me / Already seen are saved in your account (shared with
 // the iPhone). The libraries named Anime and Anime Movies run on your AniList account instead, as in
 // AniReco and on the iPhone: picks from your AniList list, Plan to watch = AniList Planning, Not for
-// me on AniList, Already watched = Completed (the lists themselves are on Anime lists).
+// me on AniList, Watched = Completed (the lists themselves are on Anime lists).
 
 import { type MouseEvent as RMouseEvent, useEffect, useState } from "react";
 import { type AniListLibrary, type AnimeCategory, ageLabel, aniListLibrary, categoryId, coverURL, FEATURED, formatLabel, LIST_STATUSES, type Media, plainDescription, type Recommendation, seasonLabel } from "../core/anilist";
@@ -258,7 +258,7 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
   else if (anime && !picks.length && error) content = <Empty icon="info" title="Couldn't build picks" text={error}><button className="glass-button" onClick={() => rebuild()}><Icon name="refresh" size={15} /> Try again</button></Empty>;
   else if (anime && !picks.length) content = <Empty icon="wand" title="No picks yet" text={category ? `Nothing new in ${category.name} right now. Try another category.` : "Rate a few shows on your AniList, then try again."}><button className="glass-button" onClick={() => rebuild()}><Icon name="refresh" size={15} /> Try again</button></Empty>;
   else if (!anime && !configured) content = <TmdbKeySetup />;
-  else if (!picks.length && building) content = <Building text={status ?? `Comparing what you finished on your server with what's out there${model.settings.useOnDeviceAI ? ", with on-device AI" : ""}.`} />;
+  else if (!picks.length && building) content = <Building text={status ?? `Comparing what you finished on your server with what's out there.`} />;
   else if (!picks.length && error) content = <Empty icon="info" title="No picks right now" text={error}><button className="glass-button" onClick={() => rebuild()}><Icon name="refresh" size={15} /> Try again</button></Empty>;
   else if (!picks.length) content = <Empty icon="wand" title="No picks right now" text={genre ? `Nothing new in ${genre} right now.` : "Press Try again to look for picks."}><button className="glass-button" onClick={() => rebuild(genre)}><Icon name="refresh" size={15} /> Try again</button></Empty>;
   else if (anime) {
@@ -344,7 +344,7 @@ function AniListConnect({ library }: { library: AniListLibrary }) {
     <div className="panel setup-card">
       <Icon name="sparkles" size={34} />
       <h3>Connect AniList</h3>
-      <p className="muted">{library === "movies" ? "Anime Movies" : "Anime"} picks come from your AniList list, the same way as in AniReco and on the iPhone, and never include anything already on your server. Plan to watch puts a show on your AniList Planning list, Not for me goes to a private "Not for me" list on AniList, Already watched marks it Completed. Your AniList lists are on Anime lists.</p>
+      <p className="muted">{library === "movies" ? "Anime Movies" : "Anime"} picks come from your AniList list, the same way as in AniReco and on the iPhone, and never include anything already on your server. Plan to watch puts a show on your AniList Planning list, Not for me goes to a private "Not for me" list on AniList, Watched marks it Completed. Your AniList lists are on Anime lists.</p>
       <AniListLogin />
     </div>
   );
@@ -397,7 +397,7 @@ export function AniListLogin() {
 
 function footer(model: AppModel, sourceId: string, name: string) {
   const at = model.discovery.builtAt.get(sourceId);
-  return `Built ${at ? relativeTime(at) : "just now"} from what you watched in ${name}, TMDB's also-liked lists${model.discovery.usedAI ? " and on-device AI" : ""}. Nothing here is on your server yet.`;
+  return `Built ${at ? relativeTime(at) : "just now"} from what you watched in ${name}, TMDB's also-liked lists. Nothing here is on your server yet.`;
 }
 
 function Building({ text }: { text: string }) {
@@ -559,7 +559,7 @@ function AniMediaCard({ media, onClick, width = 140 }: { media: Media; onClick: 
 }
 
 /** AniReco's pick card, word for word: "Pick N", match %, facts, score, "Because you liked", chips,
- *  synopsis, "Why would I like this?", then Plan to watch / Details, Not for me / Already watched,
+ *  synopsis, "Why would I like this?", then Plan to watch / Details, Not for me / Watched,
  *  More like this / Another pick. */
 function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { rec: Recommendation; position: number; total: number; moreComing: boolean; onNext: () => void; onHandled: () => void }) {
   const model = useModel();
@@ -613,7 +613,7 @@ function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { 
             : null}
           <button className={`glass-button ${canPlan || added ? "" : "span-2"}`} onClick={details}><Icon name="info" size={16} /> Details</button>
           <button className="glass-button danger" onClick={() => { onHandled(); ani.turnDown(m); model.toast("Won't be suggested again (saved on AniList)", "success"); }}><Icon name="thumbsDown" size={16} /> Not for me</button>
-          {ani.loggedIn && <button className="glass-button" onClick={() => void watched()}><Icon name="eye" size={16} /> Already watched</button>}
+          {ani.loggedIn && <button className="glass-button" onClick={() => void watched()}><Icon name="eye" size={16} /> Watched</button>}
           <button className="glass-button" onClick={details}><Icon name="layers" size={16} /> More like this</button>
           <button className="glass-button" onClick={onNext}><Icon name="shuffle" size={16} /> Another pick</button>
         </div>

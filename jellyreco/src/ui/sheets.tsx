@@ -13,6 +13,7 @@ import { type Media, displayTitle, coverURL } from "../core/anilist";
 import { type ExternalTitle, isAniList, isMovie, metaLine, resized, siteName, titleId, tmdbWebUrl } from "../core/titles";
 import { ExternalAgeBubble, SimilarCard, titleAction, useTitleBubbles, WhyText } from "./foryou";
 import { MatchBadge, ScoreBadge } from "./lists";
+import { Licences } from "./credits";
 import { EditMetadata } from "./metadata";
 import { Slideshow } from "./slideshow";
 import { EditLyrics, EditPlaylist, EditTimer, pickFile } from "./editors";
@@ -51,6 +52,7 @@ function SheetView({ sheet }: { sheet: Sheet }) {
     case "slideshow": return <Slideshow photos={sheet.photos} start={sheet.start} close={close} />;
     case "tmdb": return <TmdbSheet key={titleId(sheet.item)} item={sheet.item} close={close} />;
     case "anilistRate": return <AniListRate key={sheet.media.id} media={sheet.media} finished={sheet.finished} close={close} />;
+    case "licences": return <Licences close={close} />;
     case "rateFinished": return <RateFinished close={close} />;
   }
 }
@@ -125,7 +127,7 @@ function TmdbSheet({ item, close }: { item: ExternalTitle; close: () => void }) 
             <div className="row-line wrap">
               <button className={`glass-button ${onList ? "" : "prominent"}`} onClick={() => void titleAction(model, t, "myList")}><Icon name="bookmark" size={15} /> {anilist ? (onList ? "On Planning" : "Plan to watch") : onList ? "On My List" : "Add to My List"}</button>
               {anilist
-                ? <button className="glass-button" disabled={seen} onClick={() => void titleAction(model, t, "seen")}><Icon name="eye" size={15} /> {seen ? "Completed ✓" : "Already watched"}</button>
+                ? <button className="glass-button" disabled={seen} onClick={() => void titleAction(model, t, "seen")}><Icon name="eye" size={15} /> {seen ? "Completed ✓" : "Watched"}</button>
                 : <button className="glass-button" onClick={() => void titleAction(model, t, seen ? "undoSeen" : "seen")}><Icon name="eye" size={15} /> {seen ? "Seen ✓" : "Already seen"}</button>}
               <button className="glass-button danger" onClick={() => void titleAction(model, t, out ? "undoNotForMe" : "notForMe")}><Icon name="thumbsDown" size={15} /> {out ? "Undo Not for me" : "Not for me"}</button>
               {d?.trailer && <button className="glass-button" onClick={() => void openUrl(d.trailer!)}><Icon name="film" size={15} /> Trailer</button>}

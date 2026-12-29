@@ -448,11 +448,11 @@ function Extras({ item }: { item: Item }) {
   return <Shelf title="Extras">{data.map((x, i) => <ItemCard key={x.Id} item={x} shape="landscape" width={260} onClick={() => void model.player?.playNow(data, i)} />)}</Shelf>;
 }
 
-/** More like this: titles in your library, ranked by the on-device AI (overview meaning) with
+/** More like this: titles in your library, ranked by
  * genres/tags/studios and the server's own similarity list (the iPhone's logic). Read only. */
 function Similar({ item }: { item: Item }) {
   const model = useModel();
-  const { data } = useLoad(() => model.reco.moreLike(item, model.settings.useOnDeviceAI && !model.powerSaver, 25_000), [item.Id]);
+  const { data } = useLoad(() => model.reco.moreLike(item), [item.Id]);
   if (!data?.length) return null;
   return (
     <Shelf title="More like this" icon="layers" subtitle="from your library">

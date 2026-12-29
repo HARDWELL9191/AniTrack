@@ -46,6 +46,8 @@ struct Todo {
     /// mpv has something to draw.
     frame: bool,
     place: Place,
+    /// Something plays: otherwise the video's surface is taken away (its last picture would stay there).
+    show: bool,
     stop: bool,
 }
 
@@ -170,6 +172,16 @@ impl Video {
     }
 }
 
+/// Playback starts (true) or stopped (main thread).
+pub fn show(on: bool) {
+    VIDEO.with(|v| {
+        if let Some(v) = v.borrow().as_ref() {
+            v.shared.todo.lock().unwrap().show = on;
+            v.shared.changed.notify_all();
+        }
+    });
+}
+
 /// Opens the video's surface and connects mpv to it (main thread).
 pub fn attach(api: Arc<Api>, handle: ffi::Handle, widget: &gtk::Widget) -> Result<(), String> {
     let window: gtk::Window = widget.toplevel().and_then(|t| t.downcast().ok()).ok_or("no window")?;
@@ -212,7 +224,7 @@ pub fn attach(api: Arc<Api>, handle: ffi::Handle, widget: &gtk::Widget) -> Resul
     black.damage(0, 0, i32::MAX, i32::MAX);
 
     let place = place_of(widget, &window);
-    let shared = Arc::new(Shared { todo: Mutex::new(Todo { frame: false, place, stop: false }), changed: Condvar::new() });
+    let shared = Arc::new(Shared { todo: Mutex::new(Todo { frame: false, place, show: true, stop: false }), changed: Condvar::new() });
     let (tell, told) = mpsc::channel();
     let thread = {
         let (conn, shared, api, player) = (conn.clone(), shared.clone(), api.clone(), handle as usize);
@@ -527,18 +539,33 @@ fn draw_thread(
     // What the surface was last drawn for (nothing is drawn before the first frame).
     let mut sized: Option<(Place, i32, i32)> = None;
     let mut stats = Stats::new();
+    let mut shown = true;
     loop {
-        let stop = {
+        let (stop, show) = {
             let mut todo = shared.todo.lock().unwrap();
-            while !todo.frame && !todo.stop && sized.is_none_or(|(p, ..)| p == todo.place) {
+            while !todo.frame && !todo.stop && todo.show == shown && sized.is_none_or(|(p, ..)| p == todo.place) {
                 todo = shared.changed.wait(todo).unwrap();
             }
             place = todo.place;
             todo.frame = false;
-            todo.stop
+            (todo.stop, todo.show)
         };
         if stop {
             break;
+        }
+        if show != shown {
+            shown = show;
+            if !show {
+                surface.attach(None, 0, 0);
+                surface.commit();
+                let _ = conn.flush();
+            }
+            // The next picture starts anew. (A surface that was taken away is never asked for one.)
+            state.ready = true;
+            sized = None;
+            if debug() {
+                eprintln!("[video] surface {}", if show { "shown" } else { "taken away" });
+            }
         }
         // SAFETY: a live context, only used on this thread.
         let new = unsafe { update(ctx) } & 1 != 0;
@@ -549,11 +576,11 @@ fn draw_thread(
         };
         let (w, h) = (size(place.w).max(1), size(place.h).max(1));
         let resized = sized != Some((place, w, h));
-        if !new && (!resized || sized.is_none()) {
+        if !new && (!shown || !resized || sized.is_none()) {
             continue;
         }
         // A hidden or minimized window gets no frame callbacks: mpv goes on (sound, position) without drawing.
-        let hidden = !state.ready;
+        let hidden = !shown || !state.ready;
         if hidden && !new {
             // Resized while the compositor hasn't asked for a frame yet: drawn once it has.
             wait_ready(&conn, &mut queue, &mut state, Duration::from_millis(50));
@@ -565,7 +592,7 @@ fn draw_thread(
                 continue;
             }
         }
-        let hidden = !state.ready;
+        let hidden = !shown || !state.ready;
         if resized && !hidden {
             // SAFETY: this thread's window.
             unsafe { (screen.egl.window_resize)(screen.window, w, h, 0, 0) };

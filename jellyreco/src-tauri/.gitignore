@@ -4,3 +4,7 @@
 !/resources/ai/README.txt
 /resources/mpv/*
 !/resources/mpv/README.txt
+/resources/licenses/parts.json
+/resources/licenses/owned.json
+/resources/licenses/THIRD-PARTY-NOTICES.txt
+/licences-owned.json

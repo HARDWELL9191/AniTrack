@@ -9,14 +9,13 @@
 // 3. Well-rated titles in your favourite genres are added (anime = Animation + Japanese).
 // 4. Anything already on your server is removed (TMDB/IMDb/TVDB id or title + year), and anything
 //    on My List or marked Already seen / Not for me.
-// 5. The short list is re-ranked here: genre/keyword match with your taste and the on-device AI
-//    comparing each overview with your favourites (and away from what you passed on).
+// 5. The short list is ranked by those lists, the genre/keyword match with your taste and the ratings.
+//    Never with AI: TMDB's API terms (1.C) don't allow their content to be used with it.
 
-import { type EmbedInput, embed, ALL, type Reco, type Source, TasteProfile, itemInput } from "./reco";
+import { ALL, type Reco, type Source, TasteProfile } from "./reco";
 import type { AccountStorage } from "./storage";
 import { type ExternalTitle, isAnime, isMovie, titleId, titleKey } from "./titles";
 import type { Tmdb } from "./tmdb";
-import { cosine, normalized, accumulate } from "./ai";
 import type { Item } from "./types";
 
 export interface ExternalPick {
@@ -57,11 +56,6 @@ const quality = (t: ExternalTitle) => {
   const confidence = Math.min(1, Math.log10(Math.max(t.voteCount ?? 1, 1)) / 4); // 10k votes = full confidence
   return s * (0.6 + 0.4 * confidence);
 };
-
-export const titleInput = (t: ExternalTitle): EmbedInput => ({
-  key: titleId(t),
-  text: `${t.title}. ${t.genres.join(", ")}. ${t.tags.slice(0, 6).join(", ")}. ${t.overview.slice(0, 500)}`,
-});
 
 /** Everything on the server, indexed every way a TMDB title could match it. */
 export class OwnedIndex {
@@ -115,7 +109,6 @@ export interface DiscoveryContext {
   sources: Source[];
   serverId: string;
   userId: string;
-  useAI: boolean;
 }
 
 // The iPhone keeps its TMDB id map and picks on the device: here they're in this PC's app storage.
@@ -125,8 +118,7 @@ function loadIdMap(): Record<string, number> {
 }
 function saveIdMap(m: Record<string, number>) { try { localStorage.setItem(ID_MAP_KEY, JSON.stringify(m)); } catch { /* */ } }
 
-/** How long For You waits for the on-device AI (its first start can take longer; it carries on in the background). */
-const AI_WAIT_MS = 25_000;
+
 
 export class Discovery {
   picks = new Map<string, ExternalPick[]>();
@@ -134,7 +126,6 @@ export class Discovery {
   errors = new Map<string, string>();
   status = new Map<string, string>();
   builtAt = new Map<string, number>();
-  usedAI = false;
   private generation = new Map<string, number>();
   /** Counts builds; never starts over, so a build from before a reset (another account) can't pass for a new one. */
   private builds = 0;
@@ -340,57 +331,15 @@ export class Discovery {
     for (const s of shortlist) s.tag = Math.max(0, profile.similarity(pseudoItem(s.title)));
     if (!mine()) return;
 
-    // 5) On-device AI: overviews compared with your favourites' (and away from what you passed on).
-    const semantic = new Map<string, number>();
-    const nearest = new Map<string, string[]>();
-    if (c.useAI && shortlist.length) {
-      step("Ranking with on-device AI…");
-      const anchors = history.filter((h) => Math.abs(h.weight) >= 0.5 && (h.item.Overview ?? "").trim()).sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight)).slice(0, 50);
-      const dislikes = (c.storage?.notForMe ?? []).slice(0, 40);
-      const inputs = [...anchors.map((a) => itemInput(a.item)), ...dislikes.map(titleInput), ...shortlist.map((s) => titleInput(s.title))];
-      // The model can be slow to start the first time: never wait more than 25 s.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const vectors = (await Promise.race([embed(inputs), new Promise<null>((r) => { timer = setTimeout(() => r(null), AI_WAIT_MS); })]).catch(() => null)) ?? new Map<string, Float32Array>();
-      clearTimeout(timer);
-      let taste: Float32Array | null = null;
-      const liked: [string, Float32Array][] = [];
-      for (const a of anchors) {
-        const v = vectors.get(a.item.Id);
-        if (!v) continue;
-        if (!taste) taste = new Float32Array(v.length);
-        accumulate(v, a.weight, taste);
-        if (a.weight > 0.8) liked.push([a.item.Name ?? "", v]);
-      }
-      for (const d of dislikes) { const v = vectors.get(titleId(d)); if (v && taste) accumulate(v, -0.8, taste); }
-      if (taste) {
-        const tv = normalized(taste);
-        const raw = new Map<string, number>();
-        for (const s of shortlist) {
-          const v = vectors.get(titleId(s.title));
-          if (!v) continue;
-          raw.set(titleId(s.title), cosine(tv, v));
-          nearest.set(titleId(s.title), liked.map(([n, lv]) => [n, cosine(lv, v)] as const).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n));
-        }
-        const sorted = [...raw.values()].sort((a, b) => a - b);
-        if (sorted.length) {
-          const lo = sorted[0], span = Math.max(sorted[sorted.length - 1] - lo, 0.0001);
-          for (const [k, x] of raw) semantic.set(k, (x - lo) / span);
-        }
-      }
-    }
-    this.usedAI = semantic.size > 0;
-
-    for (const s of shortlist) {
-      const sem = semantic.get(titleId(s.title));
-      s.score = sem !== undefined ? 0.3 * s.collab + 0.24 * s.tag + 0.34 * sem + 0.12 * s.quality : 0.45 * s.collab + 0.37 * s.tag + 0.18 * s.quality;
-    }
+    // 5) The order. (No AI: see the top.)
+    for (const s of shortlist) s.score = 0.45 * s.collab + 0.37 * s.tag + 0.18 * s.quality;
     shortlist.sort((a, b) => b.score - a.score);
     const top = Math.max(shortlist[0]?.score ?? 1, 0.0001);
     const result: ExternalPick[] = shortlist.slice(0, 60).map((s) => ({
       title: s.title,
       score: s.score,
       match: Math.round(Math.max(0.5, Math.min(0.99, 0.56 + 0.43 * (s.score / top))) * 100),
-      because: (reasons.get(titleId(s.title)) ?? nearest.get(titleId(s.title)) ?? []).slice(0, 3),
+      because: (reasons.get(titleId(s.title)) ?? []).slice(0, 3),
       highlights: profile.highlights(pseudoItem(s.title)),
     }));
     if (!mine()) return;

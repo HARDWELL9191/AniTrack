@@ -67,8 +67,11 @@ if m := re.search(r"MPVUI ([\d.]+) \(LePips", git("show", "FETCH_HEAD:Vendor/MPV
 else: print("::warning::The iPhone app's MPVUI version couldn't be read")
 
 old = []
+ahead = re.search(r'^MPV_AHEAD_OF="([\d.]+)"', linux, re.M)
 for where, name, have in parts:
     version, commit = newest(*WHERE[name])
+    if where == "Linux" and name == "mpv" and ahead and version == ahead[1]:
+        print("AHEAD", where, name, have[:10], f"(of {version}, on purpose: prepare_deps_linux.sh)"); continue
     if not version:
         print(f"::notice::{where}: {name}: its project didn't answer"); continue
     current = have in commit if re.fullmatch(r"[0-9a-f]{40}", have) else numbers(have) == numbers(version)

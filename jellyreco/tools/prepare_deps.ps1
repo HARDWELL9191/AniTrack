@@ -1,7 +1,7 @@
 # Fills the installer's resource folders for one Windows architecture ($env:JR_ARCH: arm64 or x64):
 #  resources/mpv : libmpv-2.dll (mpv + FFmpeg: the playback engine) from the newest
-#                  zhongfly/mpv-winbuild release (fallback: shinchiro/mpv-winbuild-cmake), checked to
-#                  really be built for that architecture. x64 uses the baseline build (any 64-bit
+#                  zhongfly/mpv-winbuild release with LGPL builds (nothing GPL goes into the app), checked to
+#                  really be LGPL and built for that architecture. x64 uses the baseline build (any 64-bit
 #                  CPU), not the x86_64-v3 one (Haswell and newer only). Also leaves the matching
 #                  ffmpeg.exe in $env:RUNNER_TEMP\ffmpeg for the playback check (not shipped).
 #  resources/ai  : ONNX Runtime 1.32.0, BAAI bge-small-en-v1.5 with its input fixed to 1 x 128 tokens
@@ -35,26 +35,17 @@ if (-not $sevenZip) {
 # --- libmpv ---------------------------------------------------------------------------------------
 $headers = @{ "User-Agent" = "jellyreco-build"; "Accept" = "application/vnd.github+json" }
 if ($env:GITHUB_TOKEN) { $headers["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
-# "x86_64-" followed by the date: the baseline x64 build, never the x86_64-v3 one.
-$sources = @(
-  @{ Repo = "zhongfly/mpv-winbuild"; Patterns = @("^mpv-dev-$MpvArch-\d{8}-git-[0-9a-f]+\.7z$", "^mpv-dev-lgpl-$MpvArch-\d{8}-git-[0-9a-f]+\.7z$") },
-  @{ Repo = "shinchiro/mpv-winbuild-cmake"; Patterns = @("^mpv-dev-$MpvArch-\d{8}-git-[0-9a-f]+\.7z$") }
-)
+# The LGPL builds only: "x86_64-" followed by the date is the baseline x64 build, never the x86_64-v3 one.
+# (Not every release has them, so it looks back a while; they're a few days older at most.)
+$pattern = "^mpv-dev-lgpl-$MpvArch-\d{8}-git-[0-9a-f]+\.7z$"
+$repo = "zhongfly/mpv-winbuild"
 $picked = $null
-foreach ($s in $sources) {
-  try {
-    $releases = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/$($s.Repo)/releases?per_page=5"
-  } catch { Write-Host "Couldn't list $($s.Repo): $_"; continue }
-  foreach ($rel in $releases) {
-    foreach ($pattern in $s.Patterns) {
-      $asset = $rel.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
-      if ($asset) { $picked = @{ Repo = $s.Repo; Release = $rel; Asset = $asset }; break }
-    }
-    if ($picked) { break }
-  }
-  if ($picked) { break }
+$releases = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/$repo/releases?per_page=30"
+foreach ($rel in $releases) {
+  $asset = $rel.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
+  if ($asset) { $picked = @{ Repo = $repo; Release = $rel; Asset = $asset }; break }
 }
-if (-not $picked) { throw "No $MpvArch libmpv build found (zhongfly/mpv-winbuild, shinchiro/mpv-winbuild-cmake)." }
+if (-not $picked) { throw "No LGPL $MpvArch libmpv build found ($repo)." }
 $archive = Join-Path $work $picked.Asset.name
 Invoke-WebRequest $picked.Asset.browser_download_url -OutFile $archive -Headers @{ "User-Agent" = "jellyreco-build" }
 $mpvDir = Join-Path $work "mpv-dev"
@@ -73,6 +64,11 @@ function Get-PeMachine($path) {
 }
 $machine = Get-PeMachine $dll.FullName
 if ($machine -ne $PeMachine) { throw ("libmpv-2.dll is machine 0x{0:X4}, expected 0x{1:X4} ($Arch)" -f $machine, $PeMachine) }
+# It says itself how it was built. x264, x265 and Rubber Band would make the whole app GPL.
+$text = [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes($dll.FullName))
+# (By text only the GPL parts have; "x264 - core" alone is also in FFmpeg's own H.264 decoder.)
+$gpl = @("-Dgpl=true", "--enable-gpl", "--enable-nonfree", "www.videolan.org/x264.html", "x265 [info]", "N10RubberBand", "libdvdnav:", "Remove logo from input") | Where-Object { $text.Contains($_) }
+if ($gpl -or -not $text.Contains("-Dgpl=false")) { throw "$($picked.Asset.name) isn't an LGPL build ($($gpl -join ', '))" }
 Copy-Item $dll.FullName (Join-Path $mpvOut "libmpv-2.dll") -Force
 # Anything else the DLL ships with (some builds split out d3dcompiler or vulkan loaders).
 Get-ChildItem $dll.DirectoryName -Filter "*.dll" | Where-Object { $_.Name -ne $dll.Name } | ForEach-Object { Copy-Item $_.FullName $mpvOut -Force }
@@ -150,5 +146,12 @@ Invoke-WebRequest "$ModelRepo/vocab.txt" -OutFile (Join-Path $aiOut "vocab.txt")
 python -m pip install --quiet "onnx==1.24.0"
 python -I (Join-Path $PSScriptRoot "static_shapes.py") (Join-Path $aiOut "model.onnx") 128
 if ($LASTEXITCODE -ne 0) { throw "static_shapes.py failed" }
+
+# --- Licences page ---------------------------------------------------------------------------------
+python -I -X utf8 (Join-Path $PSScriptRoot "licences/make_licences.py") "windows-$Arch" (Join-Path $root "src-tauri/resources/licenses")
+if ($LASTEXITCODE -ne 0) { throw "make_licences.py failed" }
+$env:PLAYER_BUILD = $picked.Asset.name
+python -I -X utf8 (Join-Path $PSScriptRoot "licences/sources.py") found "windows-$Arch" (Join-Path $mpvOut "libmpv-2.dll") (Join-Path $root "src-tauri/resources/licenses/parts.json") (Join-Path $root "sources-windows-$Arch.json")
+if ($LASTEXITCODE -ne 0) { throw "sources.py failed" }
 
 Get-ChildItem $mpvOut, $aiOut -Recurse -File | ForEach-Object { "{0,-36} {1,14:N0} bytes" -f $_.Name, $_.Length }

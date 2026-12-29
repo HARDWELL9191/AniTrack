@@ -420,7 +420,7 @@ export class AppModel {
     if (!this.api || !this.user || !this.server) return null;
     return {
       reco: this.reco, tmdb: this.tmdb, storage: this.storage, sources: sourcesOf(this.views),
-      serverId: this.server.id, userId: this.user.Id, useAI: this.settings.useOnDeviceAI && !this.powerSaver,
+      serverId: this.server.id, userId: this.user.Id,
     };
   }
 

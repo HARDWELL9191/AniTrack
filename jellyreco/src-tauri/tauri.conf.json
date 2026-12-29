@@ -68,7 +68,8 @@
     ],
     "resources": {
       "resources/ai/": "ai/",
-      "resources/mpv/": "mpv/"
+      "resources/mpv/": "mpv/",
+      "resources/licenses/": "licenses/"
     },
     "shortDescription": "JellyReco",
     "longDescription": "A Jellyfin client with an mpv player (every video, audio and subtitle format) and personal picks from an on-device AI. Windows on Arm, Windows x64 and Linux x86_64.",

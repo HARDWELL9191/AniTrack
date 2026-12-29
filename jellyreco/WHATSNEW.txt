@@ -1,4 +1,6 @@
-1.1.8
-• Next episode: one pop-up instead of two. When an episode ends with its credits it counts 30 seconds, then the next episode plays.
-• Skip credits only shows when there's more of the episode after them.
-• Rewatching an episode or movie continues where you stopped, also when it's already marked as watched.
+1.1.9
+• HDR movies: picture subtitles are white instead of gray.
+• Linux: the last picture of a video no longer stays behind after you close it.
+• For You: movies and TV shows are picked without AI now, because TMDB doesn't allow it. Anime picks are the same as before.
+• The Already watched button on anime is now called Watched.
+• New in Settings, About: credits and licences.

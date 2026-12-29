@@ -1404,3 +1404,17 @@ html.theme-video .detail-banner { visibility: hidden; }
 .toolbar-row.wrap:has(> .toolbar-spacer) { justify-content: flex-end; }
 .toolbar-row.wrap > .toolbar-spacer { flex: 1 1 0; }
 .field > .segmented { align-self: flex-start; max-width: 100%; }
+
+/* Settings › About: credits and licences */
+.credit-tmdb { display: flex; align-items: center; gap: 16px; }
+.credit-tmdb button { border: 0; background: none; padding: 0; flex: none; }
+.credit-tmdb img { display: block; width: 40px; height: 40px; }
+.credit-tmdb p { font-size: 13px; line-height: 1.45; }
+.credit-list { display: flex; flex-direction: column; gap: 10px; }
+.credit-list > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.licence-group { display: flex; flex-direction: column; }
+.licence-group h3 { font-size: 13px; font-weight: 700; margin: 4px 0; color: var(--muted); }
+.licence-group button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; border: 0; background: none; color: inherit; text-align: left; padding: 7px 10px; border-radius: 10px; }
+.licence-group button:hover { background: var(--press); }
+.licence-group button > small { text-align: right; }
+.licence-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.5; user-select: text; }

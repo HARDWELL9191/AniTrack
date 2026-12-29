@@ -22,6 +22,9 @@ thread_local! {
     static RENDER: RefCell<Option<(Arc<Api>, usize)>> = const { RefCell::new(None) };
     /// The player and the display rate it was told (thousandths of a hertz).
     static PLAYER: std::cell::Cell<(usize, i32)> = const { std::cell::Cell::new((0, 0)) };
+    /// The video is shown, and how often `playing` was called.
+    static SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static TURN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static TICK: RefCell<Option<gtk::TickCallbackId>> = const { RefCell::new(None) };
 }
 
@@ -98,6 +101,7 @@ pub fn on_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
 pub fn attach(api: Arc<Api>, handle: ffi::Handle) -> Result<bool, String> {
     let h = handle as usize;
     on_main(move || {
+        SHOWN.with(|p| p.set(true)); // (shown from the start, as something is about to play)
         if let Some(base) = BASE.with(|b| b.borrow().clone()).filter(|b| super::wl::wanted(b.upcast_ref())) {
             see_through(true);
             match super::wl::attach(api.clone(), h as ffi::Handle, base.upcast_ref()) {
@@ -162,6 +166,46 @@ fn attach_here(api: Arc<Api>, handle: ffi::Handle) -> Result<(), String> {
     }
     area.queue_render();
     Ok(())
+}
+
+/// Playback starts (true) or has stopped. mpv stays ready between two videos: without this the last one's final
+/// picture stayed under the page, and the page see-through, until the app was closed. From any thread.
+pub fn playing(on: bool) {
+    glib::MainContext::default().invoke(move || {
+        let turn = TURN.with(|t| { t.set(t.get() + 1); t.get() });
+        if on {
+            return picture(true);
+        }
+        // Once the player's page is gone (not a black flash before), and not at all between two videos.
+        glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
+            if TURN.with(|t| t.get()) == turn {
+                picture(false);
+            }
+        });
+    });
+}
+
+/// Shows the video under the page, or takes it away and makes the page solid (main thread).
+fn picture(on: bool) {
+    if !open() || SHOWN.with(|p| p.replace(on)) == on {
+        return;
+    }
+    if on {
+        see_through(true);
+    }
+    super::wl::show(on);
+    if let Some(area) = AREA.with(|a| a.borrow().clone()).filter(|_| in_window()) {
+        PENDING.store(false, std::sync::atomic::Ordering::Release);
+        if on {
+            area.show();
+            area.queue_render();
+        } else {
+            area.hide();
+        }
+    }
+    if !on {
+        see_through(false);
+    }
 }
 
 /// A video is open (main thread).

@@ -42,6 +42,13 @@ async fn away<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> R
 
 // MARK: Playback
 
+/// Settings › About › Licences: what tools/licences/make_licences.py put next to the app.
+#[tauri::command]
+async fn licences(app: tauri::AppHandle) -> Result<String, String> {
+    let file = app.path().resource_dir().map_err(|e| e.to_string())?.join("licenses").join("parts.json");
+    away(move || std::fs::read_to_string(file).map_err(|e| e.to_string())).await?
+}
+
 #[tauri::command]
 async fn mpv_info(state: tauri::State<'_, AppState>) -> Result<mpv::Info, String> {
     let engine = state.mpv.clone();
@@ -531,7 +538,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
+            licences, mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
             accounts_save, power_saver, device_name, platform, hide_pointer, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake, tls::certificate_problem, desktop::kde_adaptive_sync_off
         ])
         .run(tauri::generate_context!())

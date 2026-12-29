@@ -289,6 +289,14 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
+        with:
+          name: sources-windows-${{ matrix.arch }}
+          path: |
+            jellyreco/sources-windows-${{ matrix.arch }}.json
+            jellyreco/src-tauri/resources/licenses/parts.json
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
           name: JellyReco-playback-report-${{ matrix.arch }}
@@ -340,7 +348,7 @@ jobs:
       - name: Install packages
         run: npm ci
 
-      - name: Playback engine (FFmpeg 9 + libmpv 0.42) and on-device AI files
+      - name: Playback engine (FFmpeg 9 + libmpv) and on-device AI files
         run: ./tools/ci_run.sh "Dependencies" ./tools/prepare_deps_linux.sh
 
       - name: Version (jellyreco/VERSION, the same for all platforms)
@@ -501,6 +509,17 @@ jobs:
               print("::error::The window looks blank"); sys.exit(1)
           EOF
 
+      - name: Where the source of the LGPL parts is
+        run: |
+          grep -q "THIRD-PARTY" <(ls "$(dirname "$(find "$APPDIR" -path '*licenses/parts.json')")") || { echo "::error::The licences aren't in the AppImage"; exit 1; }
+          export MPV_COMMIT=$(sed -n 's/^MPV_COMMIT="\(.*\)"/\1/p' tools/prepare_deps_linux.sh)
+          python3 -I tools/licences/sources.py found linux "$MPV_PREFIX/lib/libmpv.so" "$(find "$APPDIR" -path '*licenses/parts.json')" sources-linux.json "$RUNNER_TEMP/jellyreco-deps/ffmpeg-version.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sources-linux
+          path: jellyreco/sources-linux.json
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v7
         with:
           name: JellyReco-Linux-x86_64
@@ -521,9 +540,35 @@ jobs:
             ${{ runner.temp }}/after-crash.png
           if-no-files-found: ignore
 
+  # The page with the source of every LGPL part (kept for each version on the third-party-sources branch).
+  sources:
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: sources-*
+          path: found
+      - name: The page
+        run: |
+          v="$(tr -d '[:space:]' < jellyreco/VERSION)"
+          python3 -I jellyreco/tools/licences/sources.py page "JellyReco PC $v" "JellyReco-PC-$v" pages $(find found -name "sources-*.json" | sort)
+          cat pages/*.md; ls -la pages
+      - name: Onto the third-party-sources branch
+        if: github.ref == 'refs/heads/jellyreco'
+        run: |
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git clone -q --depth 1 -b third-party-sources "$url" branch
+          cp pages/* branch/
+          cd branch && git add -A
+          git diff --cached --quiet || { git -c user.name=ci -c user.email=ci@local commit -qm "JellyReco PC $(tr -d '[:space:]' < ../jellyreco/VERSION)"; git push -q "$url" HEAD:third-party-sources; }
+
   # All builds passed: one release with all three files, so the platforms never drift apart.
   publish:
-    needs: [sync-check, player-check, windows, linux]
+    needs: [sync-check, player-check, windows, linux, sources]
     if: github.ref == 'refs/heads/jellyreco'
     runs-on: ubuntu-24.04
     steps:
@@ -574,7 +619,9 @@ jobs:
           NOTES="Version ${V} · $(date -u '+%Y-%m-%d %H:%M UTC') · ${GITHUB_SHA::7}
           Windows on Arm (Snapdragon): JellyReco-Setup-arm64.exe · Windows x64 (Intel / AMD): JellyReco-Setup-x64.exe · Linux x86_64: JellyReco-x86_64.AppImage
 
-          $(sed 1d repo/jellyreco/WHATSNEW.txt)"
+          $(sed 1d repo/jellyreco/WHATSNEW.txt)
+
+          Plays with mpv and FFmpeg (LGPL). Their source, as used here: https://github.com/${GITHUB_REPOSITORY}/tree/third-party-sources"
           gh release delete jellyreco-pc-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release delete jellyrec-pc-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true   # the old, misnamed one
           for f in JellyReco-Setup-arm64.exe JellyReco-Setup-x64.exe JellyReco-x86_64.AppImage JellyReco-x86_64.AppImage.zsync; do

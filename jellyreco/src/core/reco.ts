@@ -5,7 +5,7 @@
 //   up/down, on My List, gave up after a few episodes…)
 // - a taste profile of genres, tags, studios and decades, the match % and "More like this".
 
-import { getEmbedder, cosine } from "./ai";
+import { getEmbedder } from "./ai";
 import type { Jellyfin } from "./api";
 import type { AccountStorage } from "./storage";
 import type { Item } from "./types";
@@ -40,8 +40,6 @@ export function currentSourceId(sources: Source[], saved: string): string {
 
 const FIELDS = ["Overview", "Genres", "Tags", "Studios", "ProductionYear", "CommunityRating", "OfficialRating", "RecursiveItemCount", "ChildCount",
   "ProductionLocations", "OriginalTitle", "DateCreated", "PrimaryImageAspectRatio", "Status", "EndDate", "RunTimeTicks", "ProviderIds"];
-
-const plain = (s?: string | null) => (s ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 // MARK: Taste profile (genres, tags, studios, decade)
 
@@ -114,7 +112,8 @@ export class TasteProfile {
   }
 }
 
-// MARK: On-device AI inputs (same text recipe as the iPhone, so the vectors compare)
+// MARK: On-device AI, for the AniList picks only: TMDB's API terms (1.C) don't allow their content to be used
+// with AI, and Jellyfin's own descriptions mostly come from there.
 
 /** 52-bit FNV-1a of a string: the vector store's id for this exact text. */
 export function vectorKey(s: string): number {
@@ -125,10 +124,6 @@ export function vectorKey(s: string): number {
 }
 
 export interface EmbedInput { key: string; text: string }
-
-export function itemInput(i: Item): EmbedInput {
-  return { key: i.Id, text: `${i.Name ?? ""}. ${(i.Genres ?? []).join(", ")}. ${(i.Tags ?? []).slice(0, 6).join(", ")}. ${plain(i.Overview).slice(0, 500)}` };
-}
 
 /** Vectors by input key (the model runs only for texts it hasn't seen). */
 export async function embed(inputs: EmbedInput[]): Promise<Map<string, Float32Array>> {
@@ -347,10 +342,9 @@ export class Reco {
 
   /**
    * "More like this": unwatched titles on your server close to this one. Local only. Candidates
-   * are Jellyfin's similar items plus the closest titles by genres, tags and studio; the on-device
-   * AI then compares their overviews with this title's.
+   * are Jellyfin's similar items plus the closest titles by genres, tags and studio.
    */
-  async moreLike(item: Item, useAI: boolean, aiWaitMs: number): Promise<{ item: Item; match: number }[]> {
+  async moreLike(item: Item): Promise<{ item: Item; match: number }[]> {
     const c = this.ctx();
     if (!c) return [];
     await this.ensure();
@@ -368,22 +362,10 @@ export class Reco {
     const candidates = [...pool.values()].filter((x) => !x.UserData?.Played && !this.isNotForMe(x));
     if (!candidates.length) return [];
 
-    const semantic = new Map<string, number>();
-    if (useAI) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const vecs = await Promise.race([embed([base, ...candidates].map(itemInput)), new Promise<null>((r) => { timer = setTimeout(() => r(null), aiWaitMs); })]).catch(() => null);
-      clearTimeout(timer);
-      const bv = vecs?.get(base.Id);
-      if (vecs && bv) for (const x of candidates) { const v = vecs.get(x.Id); if (v) semantic.set(x.Id, cosine(bv, v)); }
-    }
-    const sims = [...semantic.values()].sort((a, b) => a - b);
-    const lo = sims[0] ?? 0, hi = sims[sims.length - 1] ?? 1;
-    const span = Math.max(hi - lo, 0.0001);
     const score = (x: Item) => {
       const tag = single.similarity(x);
       const mine = (this.match(x) ?? 60) / 100;
-      const s = semantic.get(x.Id);
-      return s !== undefined ? 0.45 * ((s - lo) / span) + 0.35 * tag + 0.2 * mine : 0.65 * tag + 0.35 * mine;
+      return 0.65 * tag + 0.35 * mine;
     };
     const ranked = candidates.map((x) => ({ x, s: score(x) })).sort((a, b) => b.s - a.s).slice(0, 30);
     const top = Math.max(ranked[0]?.s ?? 1, 0.0001);

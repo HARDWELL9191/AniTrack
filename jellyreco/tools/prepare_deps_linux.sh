@@ -4,8 +4,8 @@
 #    linux_base.py), the newest versions conda-forge does not have (linux_extra.py) and the web view itself, WebKitGTK, built on the same
 #    base by the webkitgtk-build branch. Ubuntu's own packages only give the compilers and what has to come from
 #    the PC anyway (glibc, the graphics driver's libraries).
-#  - FFmpeg 9 (BtbN's GPL shared build: every codec, plus VA-API, NVDEC/CUDA, Vulkan and QSV
-#    decoders), libass, libplacebo and the smaller libraries around them at their newest versions
+#  - FFmpeg 9 (BtbN's LGPL shared build: every codec JellyReco plays, plus VA-API, NVDEC/CUDA, Vulkan and QSV
+#    decoders; nothing GPL goes into the app), libass, libplacebo and the smaller libraries around them at their newest versions
 #    (Ubuntu's are up to three years older), and libmpv built against them, installed
 #    to $PREFIX (found through run paths, never by the machine's own tools), so the app links libmpv and the
 #    AppImage bundler copies it with everything it needs.
@@ -21,14 +21,16 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$(cd "$HERE/.." && pwd)"
 PREFIX="${PREFIX:-/opt/jellyreco-mpv}"
 WORK="${WORK:-${RUNNER_TEMP:-/tmp}/jellyreco-deps}"
-# Sources by commit, so a moved tag can't change what's built: v0.42.0, v7.387.0, 0.17.5.
-MPV_COMMIT="b0841e8c4d156b8403dc1876c4cbd9011eb583f3"
+# Sources by commit, so a moved tag can't change what's built: v7.387.0, 0.17.5. mpv is the one from
+# 28 Dec 2026, between 0.42.0 and 0.43.0, as in the Windows app: libmpv draws with gpu-next from there on, which
+# shows the picture subtitles of HDR discs white instead of gray. Back to the stable release with 0.43.0.
+MPV_COMMIT="ec8b33a694830f50e9eb77e98de522963db94eb4"
+MPV_AHEAD_OF="0.42.0"   # (latest_check.py: fine for as long as this is the newest stable one)
 PLACEBO_COMMIT="275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
 LIBASS_COMMIT="64ebcac709d949e6059bdacf5356c3af7848e8e5"
-# 8.0.1, 2026.5, 4.0.0, 3.8.12, 1.5.0. (lcms2, zimg, libjpeg-turbo and uchardet come with the base.)
+# 8.0.1, 2026.5, 3.8.12. (lcms2, zimg, libjpeg-turbo and uchardet come with the base.)
 UNIBREAK_COMMIT="ff24f284a567a006c183b3507b6c650d6ec68b94"
 SHADERC_COMMIT="a990be083b48bd2357fe0c2db553ca92ac125494"
-RUBBERBAND_COMMIT="1d95888bec3ae0a17c0c4af791810d5a63f6bc35"
 LIBARCHIVE_COMMIT="68acf70c1fb6e490e45bbd0c29590945c29a069d"
 BLURAY_TAG="1.5.2"
 BASE="/opt/jr"   # (the web view is built for this folder)
@@ -88,25 +90,25 @@ export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig:$BASE/lib/pkgco
 export CMAKE_PREFIX_PATH="$PREFIX:$BASE" CPPFLAGS="-I$PREFIX/include -I$BASE/include"
 export LDFLAGS="-L$PREFIX/lib -L$BASE/lib -Wl,-rpath,$PREFIX/lib -Wl,-rpath,$BASE/lib -Wl,-rpath-link,$BASE/lib"
 
-echo "::group::FFmpeg $FFMPEG_SERIES (BtbN, GPL, shared)"
+echo "::group::FFmpeg $FFMPEG_SERIES (BtbN, LGPL, shared)"
 # The newest release in the series from BtbN's "latest" release, e.g.
-# ffmpeg-n9.1-latest-linux64-gpl-shared-9.1.tar.xz.
+# ffmpeg-n9.1-latest-linux64-lgpl-shared-9.1.tar.xz.
 api="https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
 auth=(); [ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
 name="$( (curl -fsSL "${auth[@]}" "$api" || echo '{"assets": []}') | python3 -c "
 import json, re, sys
 names = [a['name'] for a in json.load(sys.stdin).get('assets', [])]
-pat = re.compile(r'ffmpeg-n${FFMPEG_SERIES}\.(\d+)-latest-linux64-gpl-shared-${FFMPEG_SERIES}\.\d+\.tar\.xz$')
+pat = re.compile(r'ffmpeg-n${FFMPEG_SERIES}\.(\d+)-latest-linux64-lgpl-shared-${FFMPEG_SERIES}\.\d+\.tar\.xz$')
 best = sorted((int(m.group(1)), n) for n in names if (m := pat.match(n)))
 print(best[-1][1] if best else '')")"
 # Without the API (rate limits): the newest minor version that downloads.
 if [ -z "$name" ]; then
   for minor in 9 8 7 6 5 4 3 2 1 0; do
-    try="ffmpeg-n$FFMPEG_SERIES.$minor-latest-linux64-gpl-shared-$FFMPEG_SERIES.$minor.tar.xz"
+    try="ffmpeg-n$FFMPEG_SERIES.$minor-latest-linux64-lgpl-shared-$FFMPEG_SERIES.$minor.tar.xz"
     if curl -fsSL -r 0-0 -o /dev/null "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$try"; then name="$try"; break; fi
   done
 fi
-[ -n "$name" ] || { echo "::error::No FFmpeg $FFMPEG_SERIES.x linux64 gpl-shared build in BtbN's latest release"; exit 1; }
+[ -n "$name" ] || { echo "::error::No FFmpeg $FFMPEG_SERIES.x linux64 lgpl-shared build in BtbN's latest release"; exit 1; }
 echo "Using $name"
 curl -fsSL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name" -o "$WORK/ffmpeg.tar.xz"
 rm -rf "$WORK/ffmpeg" && mkdir -p "$WORK/ffmpeg"
@@ -119,6 +121,12 @@ for pc in "$WORK/ffmpeg/lib/pkgconfig/"*.pc; do
 done
 LD_LIBRARY_PATH="$PREFIX/lib" "$PREFIX/bin/ffmpeg" -hide_banner -version > "$WORK/ffmpeg-version.txt"
 sed -n 1p "$WORK/ffmpeg-version.txt"
+grep -qE -- "--enable-(gpl|nonfree)" "$WORK/ffmpeg-version.txt" && { echo "::error::This FFmpeg has GPL parts"; exit 1; }
+# Only for the checks, never in the app: the GPL build, which can also make the test films (x264, x265).
+testname="${name/lgpl-shared/gpl}"
+curl -fsSL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$testname" -o "$WORK/ffmpeg-test.tar.xz"
+rm -rf "$WORK/ffmpeg-test" && mkdir -p "$WORK/ffmpeg-test"
+tar -xJf "$WORK/ffmpeg-test.tar.xz" -C "$WORK/ffmpeg-test" --strip-components=1
 echo "::endgroup::"
 
 # A source tree at one commit (with its submodules).
@@ -130,23 +138,20 @@ source_at() {
   git -C "$WORK/$1" submodule --quiet update --init --recursive --depth 1
 }
 
-echo "::group::Newest libunibreak, shaderc, Rubber Band, libarchive and libbluray"
+echo "::group::Newest libunibreak, shaderc, libarchive and libbluray"
 source_at unibreak https://github.com/adah1972/libunibreak "$UNIBREAK_COMMIT"
 (cd "$WORK/unibreak" && { [ -x configure ] || autoreconf -fi; } && ./configure --prefix="$PREFIX" --disable-static --enable-shared && make -j"$(nproc)" && $SUDO make install) > "$WORK/unibreak.log" 2>&1 || { tail -40 "$WORK/unibreak.log"; exit 1; }
 source_at shaderc https://github.com/google/shaderc "$SHADERC_COMMIT"
 (cd "$WORK/shaderc" && python3 utils/git-sync-deps > /dev/null 2>&1 && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
   -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DSPIRV_SKIP_EXECUTABLES=ON -DENABLE_GLSLANG_BINARIES=OFF > /dev/null \
   && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
-source_at rubberband https://github.com/breakfastquay/rubberband "$RUBBERBAND_COMMIT"
-(cd "$WORK/rubberband" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Dfft=builtin -Dresampler=builtin \
-  -Djni=disabled -Dladspa=disabled -Dlv2=disabled -Dvamp=disabled -Dcmdline=disabled -Dtests=disabled && meson compile -C build && $SUDO meson install -C build --quiet)
 source_at libarchive https://github.com/libarchive/libarchive "$LIBARCHIVE_COMMIT"
 (cd "$WORK/libarchive" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_TEST=OFF -DENABLE_TAR=OFF \
   -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_OPENSSL=OFF -DENABLE_NETTLE=ON -DENABLE_ACL=OFF -DENABLE_XATTR=OFF > /dev/null && cmake --build build | tail -1 && $SUDO cmake --install build > /dev/null)
 source_at bluray https://code.videolan.org/videolan/libbluray.git "refs/tags/$BLURAY_TAG"
 (cd "$WORK/bluray" && meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Ddefault_library=shared -Denable_docs=false -Denable_tools=false -Denable_devtools=false \
   -Denable_examples=false -Dbdj_jar=disabled -Dembed_udfread=true && meson compile -C build && $SUDO meson install -C build --quiet)
-for pc in libunibreak shaderc rubberband libarchive libbluray; do echo "$pc $(pkg-config --modversion "$pc") from $(pkg-config --variable=prefix "$pc")"; [ "$(pkg-config --variable=prefix "$pc")" = "$PREFIX" ]; done
+for pc in libunibreak shaderc libarchive libbluray; do echo "$pc $(pkg-config --modversion "$pc") from $(pkg-config --variable=prefix "$pc")"; [ "$(pkg-config --variable=prefix "$pc")" = "$PREFIX" ]; done
 echo "::endgroup::"
 
 echo "::group::libass and libplacebo"
@@ -178,20 +183,23 @@ cat "$WORK/mpv/MPV_VERSION"
 # security holes (CVE-2026-112058).
 # mpv's own Vulkan output is left out for the same reason (the app draws with OpenGL).
 # JACK is left out too (as before): it would have to be on every PC for the app to start.
+# -Dgpl=false: the LGPL parts only. That leaves out mpv's own X11 windows and the zero-copy VA-API path that goes
+# through them (on X11, decoded frames are copied), and Rubber Band (GPL): speed changes use mpv's own scaletempo2.
 grep -q "libva.found() and features\['wayland'\]" "$WORK/mpv/meson.build"
 sed -i "s/libva.found() and features\['wayland'\]/libva.found()/" "$WORK/mpv/meson.build"
 (
   cd "$WORK/mpv"
   meson setup build --prefix="$PREFIX" --libdir=lib --buildtype=release -Db_lto=false \
-    -Dlibmpv=true -Dcplayer=false -Dtests=false -Dmanpage-build=disabled -Dhtml-build=disabled -Dpdf-build=disabled \
+    -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dtests=false -Dmanpage-build=disabled -Dhtml-build=disabled -Dpdf-build=disabled \
     -Dlua=disabled -Djavascript=disabled -Dcdda=disabled -Dlibcurl=disabled \
-    -Dgl=enabled -Degl=enabled -Dwayland=disabled -Dx11=enabled -Dvaapi=enabled -Dvaapi-wayland=enabled -Dvulkan=disabled \
-    -Dpulse=enabled -Dalsa=enabled -Dpipewire=enabled -Duchardet=enabled -Dlcms2=enabled -Dzimg=enabled -Drubberband=enabled \
+    -Dgl=enabled -Degl=enabled -Dwayland=disabled -Dx11=disabled -Dvaapi=enabled -Dvaapi-wayland=enabled -Dvulkan=disabled \
+    -Dpulse=enabled -Dalsa=enabled -Dpipewire=enabled -Duchardet=enabled -Dlcms2=enabled -Dzimg=enabled -Drubberband=disabled \
     -Dlibbluray=enabled -Dlibarchive=enabled -Ddvdnav=disabled -Djack=disabled
   meson compile -C build
   $SUDO meson install -C build --quiet
 )
 ls -la "$PREFIX/lib/libmpv.so"*
+grep -aq -- "-Dgpl=false" "$PREFIX/lib/libmpv.so" || { echo "::error::This libmpv has GPL parts"; exit 1; }
 echo "::endgroup::"
 
 echo "::group::On-device AI (ONNX Runtime $ORT_VERSION + WebGPU plugin $WEBGPU_EP_VERSION + OpenVINO plugin $OPENVINO_EP_VERSION, bge-small)"
@@ -231,8 +239,12 @@ python3 -m venv "$WORK/venv"
 ls -la "$AI"
 echo "::endgroup::"
 
+echo "::group::Licences"
+python3 -I "$HERE/licences/make_licences.py" linux "$APP/src-tauri/resources/licenses" --base "$BASE" --pkgs "${MAMBA_ROOT_PREFIX:-$HOME/mamba}/pkgs" --extra "$WORK/extra"
+echo "::endgroup::"
+
 if [ -n "${GITHUB_ENV:-}" ]; then
-  echo "FFMPEG_BIN=$PREFIX/bin/ffmpeg" >> "$GITHUB_ENV"
+  echo "FFMPEG_BIN=$WORK/ffmpeg-test/bin/ffmpeg" >> "$GITHUB_ENV"
   echo "MPV_PREFIX=$PREFIX" >> "$GITHUB_ENV"
   echo "PKG_CONFIG_LIBDIR=$PKG_CONFIG_LIBDIR" >> "$GITHUB_ENV"
   # The packer (linuxdeploy and its GTK plugin) looks for GTK here instead of among Ubuntu's.

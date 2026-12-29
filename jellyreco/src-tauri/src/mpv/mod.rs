@@ -248,6 +248,19 @@ impl Engine {
     }
 
     pub fn command(&self, args: &[String]) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        if args.first().is_some_and(|a| a == "loadfile") {
+            gl::playing(true);
+        }
+        let result = self.run(args);
+        #[cfg(target_os = "linux")]
+        if args.first().is_some_and(|a| a == "stop") {
+            gl::playing(false);
+        }
+        result
+    }
+
+    fn run(&self, args: &[String]) -> Result<(), String> {
         let (api, h, _in_use) = self.handle()?;
         let owned: Vec<_> = args.iter().map(|a| ffi::cstring(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
