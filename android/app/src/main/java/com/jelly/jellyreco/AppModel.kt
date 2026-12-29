@@ -94,7 +94,7 @@ class AppModel(context: Context) {
         anilist.sync()
     }
     private fun saveKey(key: String) { tmdbKey = key; store.secret(secretKey(), key.ifEmpty { null }) }
-    fun setTmdbKey(key: String) { saveKey(key.trim()); storage?.changed("tmdbkey"); discovery.keyChanged() }
+    fun changeTmdbKey(key: String) { saveKey(key.trim()); storage?.changed("tmdbkey"); discovery.keyChanged() }
 
     /** Does what's on the server say something about you? Unless you chose: only for its administrator. */
     val learnFromLibrary get() = when (settings.learnFromLibrary) { "yes" -> true; "no" -> false; else -> admin }
