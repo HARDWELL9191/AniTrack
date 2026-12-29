@@ -24,10 +24,11 @@ final class ZoomUITests: XCTestCase {
             app.launchEnvironment["JELLYRECO_SEEK"] = seek ? "1" : "0"
             app.launch()
             let state = app.staticTexts["zoom-state"]
-            wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 150)
+            wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 180)
             let label = state.label
             print("RESULT zoom \(file) pip=\(pip) seek=\(seek): \(label)")
             app.terminate()
+            XCTAssertTrue(label.contains("stuck=0"), "\(file): a half-done change stayed on the screen. \(label)")
             var boxes: [String: (sub: Box, video: Box)] = [:]
             for part in label.split(separator: " ") {
                 let pair = part.split(separator: "=", maxSplits: 1)

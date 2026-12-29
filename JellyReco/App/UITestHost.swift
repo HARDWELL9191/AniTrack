@@ -471,6 +471,18 @@ private struct ZoomHost: View {
         c.setFill(false); await note("back")
         await turn(landscape: false); await note("tallfit")
         c.setFill(true); await note("tallfill")
+        // Again and again: does each change get to the screen, or does a half-done one stay there?
+        await turn(landscape: true); c.setFill(false)
+        try? await Task.sleep(for: .milliseconds(1500))
+        let place = Self.subtitle() ?? .null
+        var stuck: [String] = []
+        for i in 1...16 {
+            c.setFill(i % 2 == 1)
+            try? await Task.sleep(for: .milliseconds(900))
+            let now = Self.subtitle() ?? .null
+            if now.isNull || abs(now.maxY - place.maxY) > 3 || abs(now.width - place.width) > 4 { stuck.append("\(i):\(now.isNull ? "none" : Self.text(now))") }
+        }
+        seen.append("changes=16 stuck=\(stuck.count)" + (stuck.isEmpty ? "" : "[\(stuck.joined(separator: ";"))]"))
         status = "READY screen=\(screen) drawn=\(Self.drawnBy) " + seen.joined(separator: " ") + (missing.isEmpty ? "" : " | missing:" + missing)
     }
 
@@ -544,7 +556,7 @@ private struct ZoomHost: View {
             }
             look(0..<w, 0..<h, every: 6)
             guard x1 >= 0 else { continue }
-            look(max(0, x0 - 12)..<min(w, x1 + 13), max(0, y0 - 12)..<min(h, y1 + 13), every: 1)
+            look(max(0, x0 - 48)..<min(w, x1 + 49), max(0, y0 - 24)..<min(h, y1 + 25), every: 1)   // (thin letters at the ends)
             drawnBy = n == 0 ? "picture" : "layer"
             let b = layer.bounds, sx = b.width / CGFloat(w), sy = b.height / CGFloat(h)
             return place(layer, CGRect(x: CGFloat(x0) * sx, y: CGFloat(y0) * sy, width: CGFloat(x1 - x0 + 1) * sx, height: CGFloat(y1 - y0 + 1) * sy))
