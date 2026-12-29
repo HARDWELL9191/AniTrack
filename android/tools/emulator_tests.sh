@@ -2,6 +2,9 @@
 # Runs on the emulator (see the workflow). Screenshots end up in shots/.
 set -uo pipefail
 mkdir -p shots; P=com.jelly.jellyreco; R="$P.test/androidx.test.runner.AndroidJUnitRunner"
+# Android 17's emulator doesn't let its own video decoder read what apps send it (a fault of its security rules, not of apps, and
+# not on real phones): those rules only warn here, or no app could play a video on it.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 37 ]; then adb root; sleep 3; adb wait-for-device; adb shell setenforce 0; adb shell getenforce; fi
 # Installed only once Android has really started (its own services were still crashing on Android 17 otherwise).
 # "Booted" can come before a restart of its system: ready is only when its services answer five times in a row.
 ready() { local ok=0 i; for i in $(seq 150); do

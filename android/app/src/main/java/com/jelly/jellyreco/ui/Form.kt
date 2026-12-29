@@ -116,13 +116,13 @@ private fun Line(from: Dp = 16.dp): Modifier {
 }
 
 @Composable
-fun FormRow(modifier: Modifier = Modifier, icon: Int? = null, minHeight: Dp = 50.dp, enabled: Boolean = true, onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
+fun FormRow(modifier: Modifier = Modifier, icon: Int? = null, tint: Color? = null, minHeight: Dp = 50.dp, enabled: Boolean = true, onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
     val p = LocalPalette.current
     Row(
         Line(if (icon != null) 54.dp else 16.dp).then(if (onClick != null) Modifier.press(enabled, onClick) else Modifier).fillMaxWidth().alpha(if (enabled) 1f else 0.4f).defaultMinSize(minHeight = minHeight)
             .padding(start = if (icon != null) 14.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp).then(modifier),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) { icon?.let { Box(Modifier.width(28.dp), Alignment.Center) { Icon(it, size = 24.dp, color = p.accent) } }; content() }
+    ) { icon?.let { Box(Modifier.width(28.dp), Alignment.Center) { Icon(it, size = 24.dp, color = tint ?: p.accent) } }; content() }
 }
 
 @Composable
@@ -138,7 +138,7 @@ fun Chevron() = Icon(R.drawable.ic_chevron_right, size = 18.dp, color = LocalPal
 
 /** Does something. */
 @Composable
-fun ActionRow(title: String, icon: Int? = null, red: Boolean = false, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) = FormRow(icon = icon, enabled = enabled, onClick = onClick) {
+fun ActionRow(title: String, icon: Int? = null, red: Boolean = false, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) = FormRow(icon = icon, tint = if (red) LocalPalette.current.red else null, enabled = enabled, onClick = onClick) {
     Words(title, null, if (red) LocalPalette.current.red else LocalPalette.current.accent); if (busy) Spinner(size = 20.dp)
 }
 
@@ -230,7 +230,7 @@ fun TextFieldRow(title: String, value: String, hint: String = "", help: String? 
     val p = LocalPalette.current; val state = rememberTextFieldState(value); val go by rememberUpdatedState(change)
     LaunchedEffect(value) { if ("${state.text}" != value) state.setTextAndPlaceCursorAtEnd(value) }
     LaunchedEffect(state) { snapshotFlow { "${state.text}" }.drop(1).collect { go(it) } }
-    if (number) Row(Modifier.defaultMinSize(minHeight = 30.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Txt(title, Modifier.weight(1f), 17.sp); Box(Modifier.widthIn(max = 120.dp)) { Field(state, hint, type = KeyboardType.Number, action = ImeAction.Done, plain = true) } }
+    if (number) Row(Modifier.defaultMinSize(minHeight = 30.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Txt(title, Modifier.weight(1f), 17.sp); Box(Modifier.widthIn(max = 120.dp)) { Field(state, hint, type = KeyboardType.Number, action = ImeAction.Done, plain = true, end = true) } }
     else { Txt(title, size = 15.sp); Field(state, hint, secret, action = ImeAction.Done, plain = true) }
     help?.let { Txt(it, size = 12.sp, color = p.secondary) }
 }

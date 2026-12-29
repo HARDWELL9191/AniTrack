@@ -108,3 +108,13 @@ class Skipper(private val setting: Setting) {
 
     companion object { const val LEAD = 30.0; private val KINDS = setOf("Intro", "Recap", "Outro", "Preview", "Commercial") }
 }
+
+/** Says when a player hangs: the film is there, it should play, and for 12 seconds nothing moves. A slow server isn't that: then there's nothing to play. */
+class HangWatch(private val limit: Double = 12.0) {
+    private var at = -1.0; private var since = 0.0
+    fun hangs(now: Double, s: EngineState): Boolean {
+        val enough = s.buffered - s.position >= 5 || s.duration > 0 && s.buffered >= s.duration - 0.5
+        if (s.paused || s.ended || s.failure != null || !enough || s.position != at) { at = s.position; since = now; return false }
+        return now - since >= limit
+    }
+}

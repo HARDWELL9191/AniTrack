@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,13 +79,13 @@ fun Spinner(modifier: Modifier = Modifier, size: Dp = 36.dp, color: Color = Loca
 
 /** A text box; what's typed is in `state`. */
 @Composable
-fun Field(state: TextFieldState, hint: String, secret: Boolean = false, type: KeyboardType = KeyboardType.Text, action: ImeAction = ImeAction.Next, plain: Boolean = false, onDone: (() -> Unit)? = null) {
+fun Field(state: TextFieldState, hint: String, secret: Boolean = false, type: KeyboardType = KeyboardType.Text, action: ImeAction = ImeAction.Next, plain: Boolean = false, end: Boolean = false, onDone: (() -> Unit)? = null) {
     val p = LocalPalette.current
-    val style = textStyle(17.sp)
+    val style = textStyle(17.sp, align = if (end) TextAlign.End else TextAlign.Start)
     val modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint }
     val done = onDone?.let { go -> KeyboardActionHandler { go() } }
     val box = TextFieldDecorator { inner ->
-        Box(if (plain) Modifier.fillMaxWidth() else Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 12.dp), Alignment.CenterStart) { if (state.text.isEmpty()) Txt(hint, size = 17.sp, color = p.secondary); inner() }
+        Box(if (plain) Modifier.fillMaxWidth() else Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 12.dp), if (end) Alignment.CenterEnd else Alignment.CenterStart) { if (state.text.isEmpty()) Txt(hint, size = 17.sp, color = p.secondary); inner() }
     }
     if (secret) BasicSecureTextField(
         state, modifier, textStyle = style, cursorBrush = SolidColor(p.accent), decorator = box, onKeyboardAction = done,

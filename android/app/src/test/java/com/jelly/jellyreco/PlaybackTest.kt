@@ -98,4 +98,11 @@ class PlaybackTest {
         val l = listOf(sub(2, "PGSSUB", "eng"), sub(3, "subrip", "eng", true), sub(4, "subrip", "eng"), sub(5, "ass", "ger"))
         assertEquals(4, PlaybackRules.textInstead(2, l)); assertNull(PlaybackRules.textInstead(5, l)); assertEquals("pgssub", PlaybackRules.subtitleFormat("PGSSUB", false)); assertNull(PlaybackRules.subtitleFormat("dvdsub", false)); assertEquals("srt", PlaybackRules.subtitleFormat("mov_text", true)); assertNotNull(l)
     }
+
+    @Test fun aHangingPlayerIsNoticed() {
+        val s = com.jelly.jellyreco.player.EngineState(loading = true, position = 0.04, buffered = 59.9, duration = 60.0); fun after(x: com.jelly.jellyreco.player.EngineState, seconds: Int) = com.jelly.jellyreco.player.HangWatch().let { w -> (0..seconds step 2).any { w.hangs(it.toDouble(), x) } }
+        assertTrue(after(s, 14)); assertTrue("not at once", !after(s, 10)); assertTrue("a slow server", !after(s.copy(buffered = 1.0), 60)); assertTrue("paused", !after(s.copy(paused = true), 60)); assertTrue("the end", !after(s.copy(ended = true), 60))
+        val w = com.jelly.jellyreco.player.HangWatch(); assertTrue("it moves", (0..60 step 2).none { w.hangs(it.toDouble(), s.copy(position = it / 1.0, buffered = 100.0, duration = 200.0)) })
+        assertTrue("stuck close to the end", after(s.copy(position = 58.0, buffered = 60.0), 14))
+    }
 }

@@ -261,8 +261,8 @@ class AppTest {
     }
 
     /** Scrolls down to a row, a bit at a time. */
-    private fun row(text: String): UiObject2 {
-        fun there() = device.findObjects(By.text(text)).lastOrNull { it.visibleBounds.bottom < device.displayHeight * 0.9 && it.visibleBounds.top > device.displayHeight * 0.09 }   // not under the bars
+    private fun row(text: String, icon: Boolean = true): UiObject2 {
+        fun there() = device.findObjects(By.text(text)).lastOrNull { it.visibleBounds.bottom < device.displayHeight * 0.9 && it.visibleBounds.top > device.displayHeight * 0.09 && (!icon || it.visibleBounds.left > device.displayWidth * 0.13) }   // not under the bars
         device.wait(Until.findObject(By.text(text)), 3_000); Thread.sleep(300)
         for (down in listOf(true, false)) repeat(10) {
             there()?.let { return it }
@@ -274,7 +274,7 @@ class AppTest {
 
     @Test fun f2_licencesOpen() {
         signIn(); open(4); row("About").click(); assertNotNull(device.wait(Until.findObject(By.textContains("not endorsed, certified")), 10_000)); Thread.sleep(800); shot("about")
-        row("Licences").click(); row("AndroidX and Jetpack Compose").click()
+        row("Licences", false).click(); row("AndroidX and Jetpack Compose", false).click()
         assertNotNull(device.wait(Until.findObject(By.textContains("Apache License")), 10_000)); shot("licence")
     }
 

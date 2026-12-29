@@ -133,6 +133,13 @@ class Media3Engine(private val context: Context, font: Typeface?, private val op
             if (player.isPlaying) main.postDelayed(this, if (fast) 250 else 1_000)
         }
     }
+    // Some decoders hang without ever saying so: the backup player gets its turn then.
+    private val hang = HangWatch()
+    private val watch = object : Runnable {
+        override fun run() {
+            position(); if (hang.hangs(android.os.SystemClock.elapsedRealtime() / 1000.0, state.value)) state.update { it.copy(loading = false, failure = "The decoder hangs") } else main.postDelayed(this, 2_000)
+        }
+    }
 
     init {
         player.setVideoSurfaceView(surface)
@@ -189,6 +196,7 @@ class Media3Engine(private val context: Context, font: Typeface?, private val op
         player.setPlaybackSpeed(options.speed); if (options.muted) player.volume = 0f
         player.prepare()
         player.play()
+        main.removeCallbacks(watch); main.postDelayed(watch, 2_000)
     }
 
     private fun Format.key() = (id ?: "").substringAfter(':')
