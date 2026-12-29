@@ -439,5 +439,8 @@ private fun InfoCard(activity: PlayerActivity, model: PlayerModel, engine: Engin
 private fun battery(c: Context): String {
     val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     val level = i?.let { it.getIntExtra("level", 0) * 100 / it.getIntExtra("scale", 100) } ?: return ""
-    return "$level %, %.0f °C".format(Locale.ROOT, i.getIntExtra("temperature", 0) / 10.0)
+    return batteryText(level, i.getIntExtra("temperature", 0))
 }
+
+/** `tenths`: Android gives the temperature in tenths of a degree. */
+fun batteryText(level: Int, tenths: Int) = "$level %, ${Math.round(tenths / 10.0)} °C"

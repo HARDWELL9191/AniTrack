@@ -67,7 +67,7 @@ jobs:
           keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/key.p12" -storepass:env PASS -alias jellyreco > /tmp/k 2>&1 || { echo "::error::the key doesn't open with ANDROID_KEY_PASSWORD"; exit 1; }
           echo "the key opens"; echo "ANDROID_KEY_FILE=$RUNNER_TEMP/key.p12" >> $GITHUB_ENV
       - name: Rules (same cases as iPhone and PC)
-        run: cd android && gradle --console=plain :app:testDebugUnitTest 2>&1 | grep -vE '^(> Task|$)' | tail -60; exit ${PIPESTATUS[0]}
+        run: cd android && gradle --console=plain :app:testDebugUnitTest 2>&1 | grep -vE '^(> Task|$)' | tail -90; exit ${PIPESTATUS[0]}
       - name: App
         env: { ANDROID_KEY_PASSWORD: "${{ secrets.ANDROID_KEY_PASSWORD }}" }
         run: |

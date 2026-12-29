@@ -3,7 +3,11 @@
 set -uo pipefail
 mkdir -p shots; P=com.jelly.jellyreco; R="$P.test/androidx.test.runner.AndroidJUnitRunner"
 # Installed only once Android has really started (its own services were still crashing on Android 17 otherwise).
-for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell dumpsys user 2>/dev/null | grep -q RUNNING_UNLOCKED && adb shell pm path android > /dev/null 2>&1 && break; sleep 2; done; sleep 10
+# "Booted" can come before a restart of its system: ready is only when its services answer five times in a row.
+ok=0; for i in $(seq 150); do
+  if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path android 2>/dev/null | grep -q package: && adb shell service check activity 2>/dev/null | grep -q ': found' && adb shell dumpsys user 2>/dev/null | grep -q RUNNING_UNLOCKED; then ok=$((ok+1)); else ok=0; fi
+  [ $ok -ge 5 ] && break; sleep 3
+done; echo "Android ready after $i checks"
 adb install -r -g "$1"; adb install -r "$2"
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own "Viewing full screen" note
