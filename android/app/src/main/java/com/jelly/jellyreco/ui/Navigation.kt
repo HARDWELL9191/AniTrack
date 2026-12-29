@@ -1,5 +1,7 @@
 package com.jelly.jellyreco.ui
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,6 +21,9 @@ sealed interface Page {
     data class Person(val id: String, val name: String) : Page
     data object Favourites : Page
     data object Collections : Page
+    data object AnimeLists : Page
+    data class TitleList(val movies: Boolean) : Page
+    data object NotForMe : Page
 }
 
 /** An open page. What it loaded stays with it, so going back shows it at once, at the same spot. */
@@ -27,6 +32,9 @@ class Entry(val page: Page, val key: String) {
     @Suppress("UNCHECKED_CAST") fun <T : Any> keep(name: String, make: () -> T): T = kept.getOrPut(name, make) as T
 }
 
+/** `title` null: the page draws its own top, with only the button over it. */
+class SheetPage(val title: String?, val done: String, val content: @Composable (PaddingValues, close: () -> Unit) -> Unit) { var open by mutableStateOf(false); var shown = false }
+
 /** The tabs, each with its own pages on top of each other. */
 class Navigator {
     var tab by mutableIntStateOf(0)
@@ -34,7 +42,10 @@ class Navigator {
     private fun entry(p: Page) = Entry(p, "${count++}")
     val stacks = List(5) { mutableStateListOf(entry(Page.Root)) }
     val stack get() = stacks[tab]
-    fun open(p: Page) { stack += entry(p) }
+    fun open(p: Page) { sheets.clear(); stack += entry(p) }
+    /** Pages that slid up over everything, each on top of the one before; kept when the phone is turned. */
+    val sheets = mutableStateListOf<SheetPage>()
+    fun sheet(title: String?, done: String = "Done", content: @Composable (PaddingValues, () -> Unit) -> Unit) { sheets += SheetPage(title, done, content) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     /** Tapping the tab you're on goes back to its first page. */
     fun tap(t: Int) { if (t == tab) while (stack.size > 1) back() else tab = t }

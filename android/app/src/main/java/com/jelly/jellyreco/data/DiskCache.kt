@@ -13,6 +13,7 @@ class DiskCache(private val folder: File) {
     suspend fun clear(start: String) = withContext(Dispatchers.IO) { folder.listFiles().orEmpty().filter { it.name.startsWith(file(start).name.removeSuffix(".json")) }.forEach { it.delete() } }
     /** Written whole or not at all. */
     suspend fun <T> save(name: String, s: KSerializer<T>, value: T) = withContext(Dispatchers.IO) {
-        runCatching { folder.mkdirs(); val f = file(name); val new = File(folder, f.name + ".${System.nanoTime()}"); new.writeText(AppJson.encodeToString(s, value)); new.renameTo(f) }; Unit
+        // A full disk only means it isn't kept.
+        val kept = runCatching { folder.mkdirs(); val f = file(name); val new = File(folder, f.name + ".${System.nanoTime()}"); new.writeText(AppJson.encodeToString(s, value)); new.renameTo(f) }; if (kept.isFailure) android.util.Log.w("JellyReco", "not kept: $name")
     }
 }

@@ -154,4 +154,7 @@ private fun Show(entry: Entry, tab: Int) = when (val p = entry.page) {
     is Page.Person -> PersonScreen(p.id, p.name)
     Page.Favourites -> FavouritesScreen()
     Page.Collections -> CollectionsScreen()
+    Page.AnimeLists -> com.jelly.jellyreco.ui.AnimeListsScreen()
+    is Page.TitleList -> com.jelly.jellyreco.ui.TitleListScreen(p.movies)
+    Page.NotForMe -> com.jelly.jellyreco.ui.NotForMeScreen()
 }

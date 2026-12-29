@@ -144,7 +144,19 @@ fun itemMenu(i: Item): () -> List<MenuPart> {
             add(MenuItem("Details", R.drawable.ic_info) { nav.open(Page.Details(i)) })
             add(if (m.played(i)) MenuItem("Mark as unwatched", R.drawable.ic_visibility_off) { m.scope.launch { m.togglePlayed(i) } } else MenuItem("Mark as watched", R.drawable.ic_check_circle) { m.scope.launch { m.togglePlayed(i) } })
             add(if (m.favourite(i)) MenuItem("Remove from favourites", R.drawable.ic_heart_minus) { m.scope.launch { m.toggleFavourite(i) } } else MenuItem("Add to favourites", R.drawable.ic_heart) { m.scope.launch { m.toggleFavourite(i) } })
+            if (i.type in setOf("Movie", "Series", "Season", "Episode", "Video")) add(if (m.onList(i)) MenuItem("Remove from My List", R.drawable.ic_bookmark_off) { m.toggleList(i) } else MenuItem("Add to My List", R.drawable.ic_bookmark) { m.toggleList(i) })
+            if (i.type == "Movie" || i.type == "Series") add(MenuItem("More like this", R.drawable.ic_stacks) { nav.sheet("Like ${i.name}") { padding, _ -> MoreLikeThis(i, padding) } })
         }
+    }
+}
+
+/** Unwatched titles on your server like this one, best match first. */
+@Composable
+private fun MoreLikeThis(i: Item, padding: PaddingValues) {
+    val m = App.model; var all by remember { mutableStateOf<List<Item>?>(null) }; androidx.compose.runtime.LaunchedEffect(Unit) { all = m.library.moreLike(i) }; val list = all
+    if (list == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() } else if (list.isEmpty()) Box(Modifier.padding(padding)) { Empty("Nothing similar yet", R.drawable.ic_stacks, "Nothing unwatched in your library is close to ${i.name}.") }
+    else androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(fit(104)), Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        items(list.size, key = { list[it].id }) { n -> Box(Modifier.fillMaxWidth(), Alignment.TopCenter) { PosterCard(list[n], fit(104)) } }
     }
 }
 
@@ -157,9 +169,10 @@ fun PosterCard(i: Item, width: Dp) {
         Box(Modifier.size(width, width * 1.5f).clip(RoundedCornerShape(10.dp))) {
             Picture(m.client?.poster(i, (width.value * 3).toInt()), Modifier.fillMaxSize(), if (i.type == "Series") R.drawable.ic_tv else R.drawable.ic_movie)
             Row(Modifier.align(Alignment.TopStart).padding(5.dp), Arrangement.spacedBy(4.dp)) {
-                i.age?.let { AgeBubble(it) }
+                m.library.age(i)?.let { AgeBubble(it) }
                 if (s.showFavoriteIndicator && d?.favourite == true) GlassIcon(R.drawable.ic_heart_fill, p.pinkGlass.copy(alpha = 0.75f), label = "Favourite")
             }
+            if (s.showRatingBadges) m.library.match(i)?.let { MatchBubble(it, Modifier.align(Alignment.BottomStart).padding(5.dp)) }
             Indicator(i, d, Modifier.align(Alignment.TopEnd).padding(5.dp))
             d?.percent?.takeIf { s.showProgressIndicator && it > 0 && it < 100 && !d.played }?.let { ProgressBar(it / 100, Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 7.dp)) }
         }
@@ -186,6 +199,7 @@ fun LandscapeCard(i: Item, width: Dp, onClick: () -> Unit) {
             Picture(m.client?.landscape(i, (width.value * 3).toInt()), Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
             if (d?.played == true) GlassIcon(R.drawable.ic_check, p.accent.copy(alpha = 0.75f), Modifier.align(Alignment.TopEnd).padding(6.dp), "Watched")
+            if (m.settings.showRatingBadges) m.library.match(i)?.let { MatchBubble(it, Modifier.align(Alignment.TopStart).padding(6.dp)) }
             Column(Modifier.align(Alignment.BottomStart).padding(10.dp), Arrangement.spacedBy(5.dp)) {
                 if (i.ticks != null && d != null && d.position > 0) Txt("${Fmt.runtime(maxOf(0, i.ticks - d.position) / 1e7)} left", size = 11.sp, weight = 600, color = Color.White.copy(alpha = 0.9f))
                 d?.percent?.takeIf { it > 0 && it < 100 }?.let { ProgressBar(it / 100) }

@@ -115,13 +115,13 @@ fun SwitchRow(title: String, on: Boolean, detail: String? = null, change: (Boole
 
 /** A text box; what's typed is in `state`. */
 @Composable
-fun Field(state: TextFieldState, hint: String, secret: Boolean = false, type: KeyboardType = KeyboardType.Text, action: ImeAction = ImeAction.Next, onDone: (() -> Unit)? = null) {
+fun Field(state: TextFieldState, hint: String, secret: Boolean = false, type: KeyboardType = KeyboardType.Text, action: ImeAction = ImeAction.Next, plain: Boolean = false, onDone: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val style = textStyle(17.sp)
     val modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint }
     val done = onDone?.let { go -> KeyboardActionHandler { go() } }
     val box = TextFieldDecorator { inner ->
-        Box(Modifier.defaultMinSize(minHeight = 52.dp).padding(horizontal = 16.dp), Alignment.CenterStart) { if (state.text.isEmpty()) Txt(hint, size = 17.sp, color = p.secondary); inner() }
+        Box(if (plain) Modifier.fillMaxWidth() else Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 12.dp), Alignment.CenterStart) { if (state.text.isEmpty()) Txt(hint, size = 17.sp, color = p.secondary); inner() }
     }
     if (secret) BasicSecureTextField(
         state, modifier, textStyle = style, cursorBrush = SolidColor(p.accent), decorator = box, onKeyboardAction = done,

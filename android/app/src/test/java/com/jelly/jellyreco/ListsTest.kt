@@ -75,6 +75,6 @@ class ListsTest {
     @Test fun foundOnYourServer() {
         val i = ServerIndex(listOf(Item("1", name = "Dune", type = "Movie", year = 1984), Item("2", name = "Dune", type = "Movie", year = 2021, ids = mapOf("Tmdb" to "438631")), Item("3", name = "Overlord", type = "Series", year = 2015)))
         assertEquals("2", i.find(Title("tmdbMovie", 438631))?.id); assertEquals("1", i.find(Title("tmdbMovie", 841, "Dune", year = 1984))?.id); assertNull(i.find(Title("tmdbMovie", 5, "Dune", year = 2000)))
-        assertEquals("3", i.find(Media(9, title = MediaTitle("Overlord II"), format = "TV", seasonYear = 2018))?.id)
+        assertEquals("3", i.find(Media(9, title = MediaTitle("Overlord Season 2"), format = "TV", seasonYear = 2018))?.id)
     }
 }

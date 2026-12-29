@@ -98,6 +98,10 @@ fun LibrariesScreen() {
         Refreshable({ m.refresh() }, padding.calculateTopPadding()) {
             LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = gridPadding(padding), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(m.libraries, key = { it.id }) { LibraryTile(it, Modifier.fillMaxWidth()) { nav.open(Page.Library(it)) } }
+                item { SymbolTile("Anime lists", R.drawable.ic_edit_list, p.accent) { nav.open(Page.AnimeLists) } }
+                item { SymbolTile("Movie list", R.drawable.ic_movies, p.accent) { nav.open(Page.TitleList(true)) } }
+                item { SymbolTile("TV Show list", R.drawable.ic_show, p.accent) { nav.open(Page.TitleList(false)) } }
+                item { SymbolTile("Not for me", R.drawable.ic_thumb_down, Color.Gray) { nav.open(Page.NotForMe) } }
                 item { SymbolTile("Favourites", R.drawable.ic_heart_fill, p.pink) { nav.open(Page.Favourites) } }
                 item { SymbolTile("Collections", R.drawable.ic_collections, Color(0xFFAF52DE)) { nav.open(Page.Collections) } }
             }
@@ -108,7 +112,7 @@ fun LibrariesScreen() {
 @Composable
 private fun SymbolTile(title: String, icon: Int, tint: Color, onClick: () -> Unit) = Box(
     Modifier.fillMaxWidth().height(100.dp).press(onClick = onClick).background(Brush.linearGradient(listOf(tint.copy(alpha = 0.55f), tint.copy(alpha = 0.2f))), RoundedCornerShape(18.dp)),
-) { Icon(icon, Modifier.align(Alignment.Center), 38.dp, Color.White.copy(alpha = 0.9f)); TileName(title, Modifier.align(Alignment.BottomStart)) }
+) { Icon(icon, Modifier.align(Alignment.Center), 40.dp, Color.White.copy(alpha = 0.9f)); TileName(title, Modifier.align(Alignment.BottomStart)) }
 
 // One library
 

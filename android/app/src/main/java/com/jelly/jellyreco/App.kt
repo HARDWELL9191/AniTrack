@@ -7,7 +7,6 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.jelly.jellyreco.anilist.AnimeSeries
-import com.jelly.jellyreco.data.Anime
 import com.jelly.jellyreco.data.Http
 
 class App : Application(), SingletonImageLoader.Factory {
@@ -31,6 +30,5 @@ class App : Application(), SingletonImageLoader.Factory {
 
     companion object {
         lateinit var model: AppModel; private set
-        var picks: List<Anime> = emptyList()
     }
 }

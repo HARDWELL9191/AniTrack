@@ -92,7 +92,7 @@ class Discovery(private val m: AppModel) {
     suspend fun ensure(source: String) {
         if (!picks[source].isNullOrEmpty()) return
         val name = cacheName(source); val saved = m.cache.load(name, Kept.serializer())
-        if (saved != null && saved.picks.isNotEmpty() && name == cacheName(source)) { picks[source] = saved.picks; if (System.currentTimeMillis() - saved.at < 12 * 3_600_000L) return }
+        if (saved != null && saved.picks.isNotEmpty() && name == cacheName(source)) { picks[source] = saved.picks; savedAt[source] = saved.at; if (System.currentTimeMillis() - saved.at < 12 * 3_600_000L) return }
         build(source, null)
     }
     suspend fun build(source: String, genre: String?) {
@@ -173,7 +173,8 @@ class Discovery(private val m: AppModel) {
         if (genre == null) savedAt[source] = System.currentTimeMillis()
         m.cache.save(cacheName(source), Kept.serializer(), Kept(picks[source]!!, savedAt[source] ?: 0)); m.cache.save("tmdb-idmap", IDS, HashMap(idMap))
     }
-    private val savedAt = HashMap<String, Long>()
+    private val savedAt = mutableStateMapOf<String, Long>()
+    fun builtAt(source: String) = savedAt[source] ?: 0L
 
     private fun animeLike(i: Item): Boolean { val g = i.genres.orEmpty().map { it.lowercase() }; return "anime" in g || ("animation" in g && i.places.orEmpty().any { it.contains("japan", true) }) }
 

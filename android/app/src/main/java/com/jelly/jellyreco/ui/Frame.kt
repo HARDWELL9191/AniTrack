@@ -33,7 +33,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.jelly.jellyreco.App
 import com.jelly.jellyreco.R
 import com.kyant.backdrop.backdrops.layerBackdrop
+import kotlinx.coroutines.delay
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /** The row of buttons at the top (44 high) with its space below, and a page's big title under it. */
@@ -106,7 +109,16 @@ fun Frame(title: String, over: Boolean = false, small: Boolean = false, actions:
 /** The open menu, the message box and what else lies over everything. */
 @Composable
 fun OverlayHost(backdrop: com.kyant.backdrop.Backdrop?) {
-    val o = LocalOverlays.current; val p = LocalPalette.current; val m = App.model
+    val o = LocalOverlays.current; val p = LocalPalette.current; val m = App.model; val nav = LocalNavigator.current
+    for (x in nav.sheets.toList()) key(x) {
+        LaunchedEffect(Unit) { x.open = true; x.shown = true }
+        LaunchedEffect(x.open) { if (!x.open && x.shown) { delay(400); nav.sheets.remove(x) } }
+        val close = { x.open = false }
+        Sheet(x.title, x.open, close, done = x.done) { x.content(it, close) }
+    }
+    // "How did you like it?", also after finishing something in the player.
+    m.anilist.finishedPrompt?.let { x -> LaunchedEffect(x.id) { m.anilist.finishedPrompt = null; nav.sheet("", "Skip") { padding, close -> Box(Modifier.padding(padding)) { RatePrompt(m, x, true, close) } } } }
+    m.anilist.ratePrompt?.let { x -> LaunchedEffect(x.id) { m.anilist.ratePrompt = null; nav.sheet("", "Skip") { padding, close -> Box(Modifier.padding(padding)) { RatePrompt(m, x, false, close) } } } }
     o.menu?.let { menu ->
         BackHandler { o.menu = null }
         val s = safe()
@@ -167,16 +179,19 @@ fun Ask(title: String, text: String, yes: String, red: Boolean = false, cancel: 
 
 /** A page that slides up over the others, with Done at the top (the iPhone's sheets). */
 @Composable
-fun Sheet(title: String, open: Boolean, close: () -> Unit, left: @Composable () -> Unit = {}, done: String = "Done", content: @Composable (PaddingValues) -> Unit) {
+fun Sheet(title: String?, open: Boolean, close: () -> Unit, left: @Composable () -> Unit = {}, done: String = "Done", content: @Composable (PaddingValues) -> Unit) {
     val p = LocalPalette.current; val s = safe()
     if (open) BackHandler { close() }
     AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { close() } }) }
     AnimatedVisibility(open, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
         Box(Modifier.fillMaxSize().padding(top = s.calculateTopPadding() + 24.dp).clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(p.page).pointerInput(Unit) { detectTapGestures { } }.imePadding()) {
             CompositionLocalProvider(LocalBackdrop provides null) {
-                content(PaddingValues(top = 68.dp, bottom = s.calculateBottomPadding() + 24.dp))
-                Row(Modifier.fillMaxWidth().background(p.page.copy(alpha = 0.94f)).padding(horizontal = 16.dp).height(64.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    left(); Txt(title, Modifier.weight(1f), 17.sp, 700, lines = 1); TextButton(done, close)
+                content(PaddingValues(top = if (title == null) 0.dp else 68.dp, bottom = s.calculateBottomPadding() + 24.dp))
+                // The title in the middle, the buttons 44 high at the sides.
+                Box((if (title == null) Modifier else Modifier.background(p.page.copy(alpha = 0.94f))).fillMaxWidth().padding(horizontal = 16.dp).height(68.dp)) {
+                    title?.let { Txt(it, Modifier.align(Alignment.Center).padding(horizontal = 84.dp), 17.sp, 600, lines = 1) }
+                    Box(Modifier.align(Alignment.CenterStart)) { left() }
+                    GlassButton(close, Modifier.align(Alignment.CenterEnd).height(44.dp)) { Txt(done, Modifier.padding(horizontal = 16.dp), 17.sp, 600, p.accent, 1) }
                 }
             }
         }

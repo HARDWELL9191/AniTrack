@@ -1,6 +1,6 @@
 package com.jelly.jellyreco
 
-import com.jelly.jellyreco.data.AniList
+import com.jelly.jellyreco.anilist.AgeRatings
 import com.jelly.jellyreco.data.AppJson
 import com.jelly.jellyreco.data.Item
 import com.jelly.jellyreco.data.Jellyfin
@@ -55,11 +55,11 @@ class RulesTest {
     }
 
     @Test fun ages() {
-        assertEquals("13+", AniList.ageLabel("PG", "Teens 13 or older"))
-        assertEquals("PG", AniList.ageLabel("PG", "Children"))
-        assertEquals("17+", AniList.ageLabel("R", null))
-        assertEquals("18+", AniList.ageLabel("R18", null))
-        assertEquals(null, AniList.ageLabel(null, null))
+        assertEquals("13+", AgeRatings.label("PG", "Teens 13 or older"))
+        assertEquals("PG", AgeRatings.label("PG", "Children"))
+        assertEquals("17+", AgeRatings.label("R", null))
+        assertEquals("18+", AgeRatings.label("R18", null))
+        assertEquals(null, AgeRatings.label(null, null))
     }
 
     @Test fun addresses() {
