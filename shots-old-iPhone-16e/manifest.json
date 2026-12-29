@@ -1,0 +1,128 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "DB014DED-8B50-4AD9-BA42-B8B067E71D6C.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick_0_13230CF9-8F36-4328-98F1-CDE685C0C290.png",
+        "timestamp" : 1798503633.184
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "14C6EE9F-BCE5-4CFE-826F-73C3872B206A",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.20.30 AM",
+        "timestamp" : 1798503630.741
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "662829BF-6C5C-498E-8BD5-BD247343FBBB",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.20.31 AM",
+        "timestamp" : 1798503631.322
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "1CA1313B-7D84-4E1C-B11F-1D1826981D9D.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.20.08 AM.mp4",
+        "timestamp" : 1798503608.625
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCard()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCard"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "AADCDDB2-E745-4DE0-890B-0CAF164F6BFB.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-large-text_0_37E1E53D-266D-487E-81C1-085F0E119F57.png",
+        "timestamp" : 1798503666.563
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "42AEB95F-DCF0-4087-8415-D8C56DAEB8E6",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.21.04 AM",
+        "timestamp" : 1798503664.126
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "E002C01A-061B-458A-BB6A-18B1419B5600",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.21.04 AM",
+        "timestamp" : 1798503664.552
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "38E84E04-49B9-422E-AFBA-895A5B3E29C4.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.20.51 AM.mp4",
+        "timestamp" : 1798503651.778
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardLargeText()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardLargeText"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "0BE08104-DB1B-4268-8946-828BB1FBC5B1.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-tmdb_0_312B9B43-1D4C-4A2B-BBDE-A1C806CEAEB7.png",
+        "timestamp" : 1798503683.523
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "2D657EBA-071F-4EA7-B978-9EC128BFEDE7",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.21.21 AM",
+        "timestamp" : 1798503681.284
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "EC0EB6AF-FA64-4A22-8F0F-B46A74D0A4AF",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.21.21 AM",
+        "timestamp" : 1798503681.736
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "8DBD1BE9-53F5-4C3C-80A2-ECAEF299BCD3.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.21.09 AM.mp4",
+        "timestamp" : 1798503669.851
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardMovies()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardMovies"
+  }
+]

@@ -1,0 +1,183 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination id=7E1769CC-131B-4490-87AE-57176C9F0C1C "-only-testing:JellyRecoUITests/ListsUITests/testPickCard" "-only-testing:JellyRecoUITests/ListsUITests/testPickCardMovies" "-only-testing:JellyRecoUITests/ListsUITests/testPickCardLargeText" -derivedDataPath build -resultBundlePath /Users/runner/work/_temp/new-iPhone-SE-3rd-generation.xcresult CODE_SIGNING_ALLOWED=NO
+
+Build settings from command line:
+    CODE_SIGNING_ALLOWED = NO
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  MPVUI: /Users/runner/work/AniTrack/AniTrack/new/Vendor/MPVUI
+
+Writing result bundle at path:
+	/Users/runner/work/_temp/new-iPhone-SE-3rd-generation.xcresult
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:7E1769CC-131B-4490-87AE-57176C9F0C1C, OS:26.5, name:iPhone-SE-3rd-generation }
+{ platform:iOS Simulator, arch:x86_64, id:7E1769CC-131B-4490-87AE-57176C9F0C1C, OS:26.5, name:iPhone-SE-3rd-generation }
+2026-12-29 00:13:31.226784+0000 JellyRecoUITests-Runner[16358:53243] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-29 00:13:37.127.
+Test Suite 'JellyRecoUITests.xctest' started at 2026-12-29 00:13:37.131.
+Test Suite 'ListsUITests' started at 2026-12-29 00:13:37.132.
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' started.
+2026-12-29 00:13:40.826 xcodebuild[15627:51027] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:13:40.827 xcodebuild[15627:51027] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     0.01s Start Test at 2026-12-29 00:13:37.143
+    t =     0.33s Set Up
+    t =     0.39s Open com.jelly.jellyreco
+    t =     0.39s     Launch com.jelly.jellyreco
+objc[16358]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x106464310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x106dec398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     9.42s         Setting up automation session
+    t =    11.87s         Wait for com.jelly.jellyreco to idle
+    t =    13.72s Waiting 30.0s for "lists-state" StaticText to exist
+    t =    14.77s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =    14.78s         Checking existence of `"lists-state" StaticText`
+    t =    16.29s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    16.29s     Find the "lists-state" StaticText
+    t =    16.39s Find the "lists-state" StaticText
+RESULT lists lists-pick: LISTS ready
+    t =    16.50s Find the "lists-state" StaticText
+    t =    19.61s Swipe up Target Application 'com.jelly.jellyreco'
+    t =    19.61s     Wait for com.jelly.jellyreco to idle
+    t =    19.61s     Find the Target Application 'com.jelly.jellyreco'
+    t =    19.70s     Check for interrupting elements affecting "JellyReco" Application
+    t =    19.81s     Synthesize event
+    t =    20.30s     Wait for com.jelly.jellyreco to idle
+    t =    22.00s Find the Target Application 'com.jelly.jellyreco'
+    t =    22.26s Added attachment named 'pick-lists-pick'
+    t =    22.26s Checking existence of `"Plan to watch" Button`
+    t =    22.40s Checking existence of `"Details" Button`
+    t =    22.52s Checking existence of `"Not for me" Button`
+    t =    22.68s Checking existence of `"Already watched" Button`
+    t =    23.03s Checking existence of `"More like this" Button`
+    t =    23.19s Checking existence of `"Another pick" Button`
+    t =    23.41s Find the "Plan to watch" Button
+    t =    23.63s Find the "Details" Button
+    t =    23.94s Find the "Not for me" Button
+    t =    24.08s Find the "Already watched" Button
+    t =    24.25s Find the "More like this" Button
+    t =    24.55s Find the "Another pick" Button
+    t =    24.78s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick 375.0: Plan to watch 151.0x48.0, Details 151.0x48.0, Not for me 151.0x48.0, Already watched 151.0x48.0, More like this 151.0x48.0, Another pick 151.0x48.0
+    t =    24.86s Find the Target Application 'com.jelly.jellyreco'
+    t =    24.92s Find the Target Application 'com.jelly.jellyreco'
+    t =    25.00s Find the Target Application 'com.jelly.jellyreco'
+    t =    25.08s Find the Target Application 'com.jelly.jellyreco'
+    t =    25.14s Find the Target Application 'com.jelly.jellyreco'
+    t =    25.20s Find the Target Application 'com.jelly.jellyreco'
+    t =    25.51s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' passed (25.895 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' started.
+    t =     0.00s Start Test at 2026-12-29 00:14:03.035
+    t =     0.05s Set Up
+    t =     0.05s Open com.jelly.jellyreco
+    t =     0.05s     Launch com.jelly.jellyreco
+    t =     0.05s         Terminate com.jelly.jellyreco:17111
+2026-12-29 00:14:04.156 xcodebuild[15627:51027] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:14:04.156 xcodebuild[15627:51027] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.39s         Setting up automation session
+    t =     6.14s         Wait for com.jelly.jellyreco to idle
+    t =     7.83s Waiting 30.0s for "lists-state" StaticText to exist
+    t =     8.87s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =     8.87s         Checking existence of `"lists-state" StaticText`
+    t =    10.17s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    10.17s     Find the "lists-state" StaticText
+    t =    10.22s Find the "lists-state" StaticText
+RESULT lists lists-pick: LISTS ready
+    t =    10.31s Find the "lists-state" StaticText
+    t =    13.35s Swipe up Target Application 'com.jelly.jellyreco'
+    t =    13.35s     Wait for com.jelly.jellyreco to idle
+    t =    13.35s     Find the Target Application 'com.jelly.jellyreco'
+    t =    13.41s     Check for interrupting elements affecting "JellyReco" Application
+    t =    13.46s     Synthesize event
+    t =    13.91s     Wait for com.jelly.jellyreco to idle
+    t =    15.45s Find the Target Application 'com.jelly.jellyreco'
+    t =    15.67s Added attachment named 'pick-lists-pick-large-text'
+    t =    15.67s Checking existence of `"Plan to watch" Button`
+    t =    15.74s Checking existence of `"Details" Button`
+    t =    15.83s Checking existence of `"Not for me" Button`
+    t =    15.91s Checking existence of `"Already watched" Button`
+    t =    16.00s Checking existence of `"More like this" Button`
+    t =    16.08s Checking existence of `"Another pick" Button`
+    t =    16.23s Find the "Plan to watch" Button
+    t =    16.36s Find the "Details" Button
+    t =    16.42s Find the "Not for me" Button
+    t =    16.54s Find the "Already watched" Button
+    t =    16.65s Find the "More like this" Button
+    t =    16.77s Find the "Another pick" Button
+    t =    16.88s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick-large-text 375.0: Plan to watch 151.0x49.0, Details 151.0x49.0, Not for me 151.0x49.0, Already watched 151.0x49.0, More like this 151.0x49.0, Another pick 151.0x49.0
+    t =    16.93s Find the Target Application 'com.jelly.jellyreco'
+    t =    16.97s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.01s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.07s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.11s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.17s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.23s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' passed (17.474 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' started.
+    t =     0.00s Start Test at 2026-12-29 00:14:20.510
+    t =     0.04s Set Up
+    t =     0.04s Open com.jelly.jellyreco
+    t =     0.04s     Launch com.jelly.jellyreco
+    t =     0.04s         Terminate com.jelly.jellyreco:18173
+2026-12-29 00:14:25.585 xcodebuild[15627:51027] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:14:25.585 xcodebuild[15627:51027] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     5.91s         Setting up automation session
+    t =     7.80s         Wait for com.jelly.jellyreco to idle
+    t =     9.33s Waiting 30.0s for "lists-state" StaticText to exist
+    t =    10.38s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =    10.38s         Checking existence of `"lists-state" StaticText`
+    t =    11.89s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    11.89s     Find the "lists-state" StaticText
+    t =    12.03s Find the "lists-state" StaticText
+RESULT lists lists-pick-tmdb: LISTS ready
+    t =    12.10s Find the "lists-state" StaticText
+    t =    15.19s Swipe up Target Application 'com.jelly.jellyreco'
+    t =    15.19s     Wait for com.jelly.jellyreco to idle
+    t =    15.20s     Find the Target Application 'com.jelly.jellyreco'
+    t =    15.25s     Check for interrupting elements affecting "JellyReco" Application
+    t =    15.31s     Synthesize event
+    t =    15.76s     Wait for com.jelly.jellyreco to idle
+    t =    17.25s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.46s Added attachment named 'pick-lists-pick-tmdb'
+    t =    17.47s Checking existence of `"Add to My List" Button`
+    t =    17.51s Checking existence of `"Details" Button`
+    t =    17.57s Checking existence of `"Not for me" Button`
+    t =    17.62s Checking existence of `"Already seen" Button`
+    t =    17.66s Checking existence of `"More like this" Button`
+    t =    17.71s Checking existence of `"Another pick" Button`
+    t =    17.84s Find the "Add to My List" Button
+    t =    17.91s Find the "Details" Button
+    t =    17.98s Find the "Not for me" Button
+    t =    18.07s Find the "Already seen" Button
+    t =    18.23s Find the "More like this" Button
+    t =    18.36s Find the "Another pick" Button
+    t =    18.45s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick-tmdb 375.0: Add to My List 151.0x50.0, Details 151.0x50.0, Not for me 151.0x50.0, Already seen 151.0x50.0, More like this 151.0x50.0, Another pick 151.0x50.0
+    t =    18.53s Find the Target Application 'com.jelly.jellyreco'
+    t =    18.58s Find the Target Application 'com.jelly.jellyreco'
+    t =    18.62s Find the Target Application 'com.jelly.jellyreco'
+    t =    18.67s Find the Target Application 'com.jelly.jellyreco'
+    t =    18.72s Find the Target Application 'com.jelly.jellyreco'
+    t =    18.77s Find the Target Application 'com.jelly.jellyreco'
+    t =    18.82s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' passed (19.065 seconds).
+Test Suite 'ListsUITests' passed at 2026-12-29 00:14:39.575.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 62.434 (62.443) seconds
+Test Suite 'JellyRecoUITests.xctest' passed at 2026-12-29 00:14:39.576.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 62.434 (62.445) seconds
+Test Suite 'Selected tests' passed at 2026-12-29 00:14:39.576.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 62.434 (62.449) seconds
+2026-12-29 00:14:40.616 xcodebuild[15627:51027] [MT] IDETestOperationsObserverDebug: 94.372 elapsed -- Testing started completed.
+2026-12-29 00:14:40.616 xcodebuild[15627:51027] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-29 00:14:40.616 xcodebuild[15627:51027] [MT] IDETestOperationsObserverDebug: 94.372 sec, +94.372 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/_temp/new-iPhone-SE-3rd-generation.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

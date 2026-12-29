@@ -1,0 +1,311 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination id=097585C1-90E8-4559-B0E9-A7DA8F2CD2A6 "-only-testing:JellyRecoUITests/ListsUITests/testPickCard" "-only-testing:JellyRecoUITests/ListsUITests/testPickCardMovies" "-only-testing:JellyRecoUITests/ListsUITests/testPickCardLargeText" -derivedDataPath build -resultBundlePath /Users/runner/work/_temp/new-iPhone-17-Pro.xcresult CODE_SIGNING_ALLOWED=NO
+
+Build settings from command line:
+    CODE_SIGNING_ALLOWED = NO
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  MPVUI: /Users/runner/work/AniTrack/AniTrack/new/Vendor/MPVUI
+
+Writing result bundle at path:
+	/Users/runner/work/_temp/new-iPhone-17-Pro.xcresult
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:097585C1-90E8-4559-B0E9-A7DA8F2CD2A6, OS:26.5, name:iPhone-17-Pro }
+{ platform:iOS Simulator, arch:x86_64, id:097585C1-90E8-4559-B0E9-A7DA8F2CD2A6, OS:26.5, name:iPhone-17-Pro }
+2026-12-29 00:35:45.425305+0000 JellyRecoUITests-Runner[51881:156022] [Default] Running tests...
+2026-12-29 00:35:45.723748+0000 JellyRecoUITests-Runner[51881:156405] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+    t =      nans Interface orientation changed to Portrait
+2026-12-29 00:35:47.474796+0000 JellyRecoUITests-Runner[51881:156403] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Suite 'Selected tests' started at 2026-12-29 00:35:47.538.
+Test Suite 'JellyRecoUITests.xctest' started at 2026-12-29 00:35:47.539.
+Test Suite 'ListsUITests' started at 2026-12-29 00:35:47.539.
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' started.
+    t =     0.00s Start Test at 2026-12-29 00:35:47.540
+    t =     0.16s Set Up
+    t =     0.18s Open com.jelly.jellyreco
+    t =     0.18s     Launch com.jelly.jellyreco
+2026-12-29 00:35:49.942 xcodebuild[50782:153028] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:35:49.942 xcodebuild[50782:153028] [MT] IDELaunchParametersSnapshot: no debugger version
+objc[51881]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x106fc4310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x106ea8398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     8.10s         Setting up automation session
+    t =    10.58s         Wait for com.jelly.jellyreco to idle
+    t =    12.41s Waiting 30.0s for "lists-state" StaticText to exist
+    t =    13.48s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =    13.48s         Checking existence of `"lists-state" StaticText`
+    t =    14.88s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    14.88s     Find the "lists-state" StaticText
+    t =    14.94s Find the "lists-state" StaticText
+RESULT lists lists-pick: LISTS ready
+    t =    15.00s Find the "lists-state" StaticText
+    t =    18.06s Swipe up Target Application 'com.jelly.jellyreco'
+    t =    18.06s     Wait for com.jelly.jellyreco to idle
+    t =    18.07s     Find the Target Application 'com.jelly.jellyreco'
+    t =    18.13s     Check for interrupting elements affecting "JellyReco" Application
+    t =    38.32s     Synthesize event
+    t =    49.40s     Wait for com.jelly.jellyreco to idle
+    t =    50.41s Find the Target Application 'com.jelly.jellyreco'
+    t =    52.49s Added attachment named 'pick-lists-pick'
+    t =    52.49s Checking existence of `"Plan to watch" Button`
+    t =    52.56s Checking existence of `"Details" Button`
+    t =    52.66s Checking existence of `"Not for me" Button`
+    t =    52.71s Checking existence of `"Already watched" Button`
+    t =    52.76s Checking existence of `"More like this" Button`
+    t =    52.80s Checking existence of `"Another pick" Button`
+    t =    52.87s Find the "Plan to watch" Button
+    t =    55.98s Find the "Details" Button
+    t =    56.45s Find the "Not for me" Button
+    t =    56.53s Find the "Already watched" Button
+    t =    56.58s Find the "More like this" Button
+    t =    56.62s Find the "Another pick" Button
+    t =    56.68s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick 402.0: Plan to watch 164.0x48.0, Details 164.0x48.0, Not for me 164.0x48.0, Already watched 164.0x48.0, More like this 164.0x48.0, Another pick 164.0x48.0
+    t =    56.71s Find the Target Application 'com.jelly.jellyreco'
+    t =    56.75s Find the Target Application 'com.jelly.jellyreco'
+    t =    56.78s Find the Target Application 'com.jelly.jellyreco'
+    t =    56.81s Find the Target Application 'com.jelly.jellyreco'
+    t =    56.84s Find the Target Application 'com.jelly.jellyreco'
+    t =    56.88s Find the Target Application 'com.jelly.jellyreco'
+    t =    56.92s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' passed (57.319 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' started.
+    t =     0.00s Start Test at 2026-12-29 00:36:44.860
+    t =     0.05s Set Up
+    t =     0.05s Open com.jelly.jellyreco
+    t =     0.05s     Launch com.jelly.jellyreco
+    t =     0.05s         Terminate com.jelly.jellyreco:52434
+2026-12-29 00:36:46.930 xcodebuild[50782:153028] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:36:46.930 xcodebuild[50782:153028] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     9.91s         Setting up automation session
+    t =    14.04s         Wait for com.jelly.jellyreco to idle
+    t =    16.44s Waiting 30.0s for "lists-state" StaticText to exist
+    t =    17.49s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =    17.49s         Checking existence of `"lists-state" StaticText`
+    t =    18.68s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    18.68s     Find the "lists-state" StaticText
+    t =    18.71s     Find the "lists-state" StaticText
+    t =    18.75s     Capturing element debug description
+    t =    18.89s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    18.92s         Find: Descendants matching type StaticText
+    t =    18.92s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    18.92s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    18.94s         Find: Descendants matching type StaticText
+    t =    18.95s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    19.63s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    19.63s     Find the "lists-state" StaticText
+    t =    19.67s     Find the "lists-state" StaticText
+    t =    19.69s     Capturing element debug description
+    t =    19.85s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    19.86s         Find: Descendants matching type StaticText
+    t =    19.86s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    19.87s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    19.88s         Find: Descendants matching type StaticText
+    t =    19.88s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    20.75s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    20.76s     Find the "lists-state" StaticText
+    t =    21.55s     Find the "lists-state" StaticText
+    t =    21.74s     Capturing element debug description
+    t =    22.09s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    22.10s         Find: Descendants matching type StaticText
+    t =    22.11s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    22.11s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    22.11s         Find: Descendants matching type StaticText
+    t =    22.12s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    22.70s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    22.70s     Find the "lists-state" StaticText
+    t =    22.74s     Find the "lists-state" StaticText
+    t =    22.78s     Capturing element debug description
+    t =    22.98s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    22.99s         Find: Descendants matching type StaticText
+    t =    22.99s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    23.00s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    23.00s         Find: Descendants matching type StaticText
+    t =    23.01s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    23.69s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    23.72s     Find the "lists-state" StaticText
+    t =    23.77s     Find the "lists-state" StaticText
+    t =    23.79s     Capturing element debug description
+    t =    23.96s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    23.96s         Find: Descendants matching type StaticText
+    t =    23.96s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    23.97s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    23.98s         Find: Descendants matching type StaticText
+    t =    23.98s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    24.69s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    24.69s     Find the "lists-state" StaticText
+    t =    24.73s     Find the "lists-state" StaticText
+    t =    24.75s     Capturing element debug description
+    t =    24.92s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    24.93s         Find: Descendants matching type StaticText
+    t =    24.94s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    24.94s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    24.95s         Find: Descendants matching type StaticText
+    t =    24.95s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    25.63s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    25.65s     Find the "lists-state" StaticText
+    t =    25.75s     Find the "lists-state" StaticText
+    t =    25.76s     Capturing element debug description
+    t =    25.87s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    25.88s         Find: Descendants matching type StaticText
+    t =    25.88s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    25.89s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    25.90s         Find: Descendants matching type StaticText
+    t =    25.90s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    26.63s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    26.63s     Find the "lists-state" StaticText
+    t =    26.70s     Find the "lists-state" StaticText
+    t =    26.71s     Capturing element debug description
+    t =    26.82s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    26.84s         Find: Descendants matching type StaticText
+    t =    26.84s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    26.84s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    26.85s         Find: Descendants matching type StaticText
+    t =    26.85s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    27.70s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    27.70s     Find the "lists-state" StaticText
+    t =    27.72s     Find the "lists-state" StaticText
+    t =    27.74s     Capturing element debug description
+    t =    27.84s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    27.85s         Find: Descendants matching type StaticText
+    t =    27.85s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    27.85s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    27.86s         Find: Descendants matching type StaticText
+    t =    27.87s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    28.63s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    28.63s     Find the "lists-state" StaticText
+    t =    28.64s     Find the "lists-state" StaticText
+    t =    28.65s     Capturing element debug description
+    t =    28.78s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    28.79s         Find: Descendants matching type StaticText
+    t =    28.79s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    28.79s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    28.80s         Find: Descendants matching type StaticText
+    t =    28.81s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    29.68s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    29.68s     Find the "lists-state" StaticText
+    t =    29.74s     Find the "lists-state" StaticText
+    t =    29.75s     Capturing element debug description
+    t =    29.92s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    29.93s         Find: Descendants matching type StaticText
+    t =    29.93s         Find: Elements matching predicate '"lists-state" IN identifiers'
+    t =    29.93s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    29.94s         Find: Descendants matching type StaticText
+    t =    29.94s         Requesting snapshot of accessibility hierarchy for app with pid 54302
+    t =    30.70s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    30.71s     Find the "lists-state" StaticText
+    t =    30.79s     Find the "lists-state" StaticText
+    t =    30.91s Find the "lists-state" StaticText
+RESULT lists lists-pick: LISTS FAIL: AniList didn't answer
+    t =    30.93s Find the "lists-state" StaticText
+    t =    30.94s Terminate com.jelly.jellyreco:54302
+    t =    97.01s Open com.jelly.jellyreco
+    t =    97.01s     Launch com.jelly.jellyreco
+2026-12-29 00:38:21.892 xcodebuild[50782:153028] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:38:21.892 xcodebuild[50782:153028] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    97.97s         Setting up automation session
+    t =   101.94s         Wait for com.jelly.jellyreco to idle
+    t =   104.11s Waiting 30.0s for "lists-state" StaticText to exist
+    t =   105.16s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =   105.17s         Checking existence of `"lists-state" StaticText`
+    t =   106.54s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =   106.55s     Find the "lists-state" StaticText
+    t =   106.72s Find the "lists-state" StaticText
+RESULT lists lists-pick: LISTS ready
+    t =   106.78s Find the "lists-state" StaticText
+    t =   110.40s Swipe up Target Application 'com.jelly.jellyreco'
+    t =   110.40s     Wait for com.jelly.jellyreco to idle
+    t =   110.40s     Find the Target Application 'com.jelly.jellyreco'
+    t =   110.48s     Check for interrupting elements affecting "JellyReco" Application
+    t =   110.58s     Synthesize event
+    t =   111.89s     Wait for com.jelly.jellyreco to idle
+    t =   113.05s Find the Target Application 'com.jelly.jellyreco'
+    t =   113.55s Added attachment named 'pick-lists-pick-large-text'
+    t =   113.55s Checking existence of `"Plan to watch" Button`
+    t =   113.60s Checking existence of `"Details" Button`
+    t =   113.64s Checking existence of `"Not for me" Button`
+    t =   113.67s Checking existence of `"Already watched" Button`
+    t =   113.72s Checking existence of `"More like this" Button`
+    t =   113.76s Checking existence of `"Another pick" Button`
+    t =   113.81s Find the "Plan to watch" Button
+    t =   113.88s Find the "Details" Button
+    t =   113.93s Find the "Not for me" Button
+    t =   113.98s Find the "Already watched" Button
+    t =   114.05s Find the "More like this" Button
+    t =   114.12s Find the "Another pick" Button
+    t =   114.18s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick-large-text 402.0: Plan to watch 164.0x51.0, Details 164.0x51.0, Not for me 164.0x51.0, Already watched 164.0x51.0, More like this 164.0x51.0, Another pick 164.0x51.0
+    t =   114.22s Find the Target Application 'com.jelly.jellyreco'
+    t =   114.27s Find the Target Application 'com.jelly.jellyreco'
+    t =   114.30s Find the Target Application 'com.jelly.jellyreco'
+    t =   114.35s Find the Target Application 'com.jelly.jellyreco'
+    t =   114.40s Find the Target Application 'com.jelly.jellyreco'
+    t =   114.46s Find the Target Application 'com.jelly.jellyreco'
+    t =   114.52s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' passed (114.831 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' started.
+    t =     0.00s Start Test at 2026-12-29 00:38:39.695
+    t =     0.11s Set Up
+    t =     0.12s Open com.jelly.jellyreco
+    t =     0.12s     Launch com.jelly.jellyreco
+    t =     0.12s         Terminate com.jelly.jellyreco:58588
+2026-12-29 00:38:40.827 xcodebuild[50782:153028] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:38:40.835 xcodebuild[50782:153028] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     1.62s         Setting up automation session
+    t =     4.06s         Wait for com.jelly.jellyreco to idle
+    t =     6.04s Waiting 30.0s for "lists-state" StaticText to exist
+    t =     7.11s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =     7.11s         Checking existence of `"lists-state" StaticText`
+    t =     8.39s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =     8.39s     Find the "lists-state" StaticText
+    t =     8.51s Find the "lists-state" StaticText
+RESULT lists lists-pick-tmdb: LISTS ready
+    t =     8.57s Find the "lists-state" StaticText
+    t =    11.62s Swipe up Target Application 'com.jelly.jellyreco'
+    t =    11.62s     Wait for com.jelly.jellyreco to idle
+    t =    11.63s     Find the Target Application 'com.jelly.jellyreco'
+    t =    11.69s     Check for interrupting elements affecting "JellyReco" Application
+    t =    11.73s     Synthesize event
+    t =    12.20s     Wait for com.jelly.jellyreco to idle
+    t =    13.68s Find the Target Application 'com.jelly.jellyreco'
+    t =    13.93s Added attachment named 'pick-lists-pick-tmdb'
+    t =    13.93s Checking existence of `"Add to My List" Button`
+    t =    13.99s Checking existence of `"Details" Button`
+    t =    14.04s Checking existence of `"Not for me" Button`
+    t =    14.12s Checking existence of `"Already seen" Button`
+    t =    14.18s Checking existence of `"More like this" Button`
+    t =    14.25s Checking existence of `"Another pick" Button`
+    t =    14.34s Find the "Add to My List" Button
+    t =    14.38s Find the "Details" Button
+    t =    14.42s Find the "Not for me" Button
+    t =    14.48s Find the "Already seen" Button
+    t =    14.52s Find the "More like this" Button
+    t =    14.57s Find the "Another pick" Button
+    t =    14.64s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick-tmdb 402.0: Add to My List 164.0x50.0, Details 164.0x50.0, Not for me 164.0x50.0, Already seen 164.0x50.0, More like this 164.0x50.0, Another pick 164.0x50.0
+    t =    14.67s Find the Target Application 'com.jelly.jellyreco'
+    t =    14.69s Find the Target Application 'com.jelly.jellyreco'
+    t =    14.72s Find the Target Application 'com.jelly.jellyreco'
+    t =    14.75s Find the Target Application 'com.jelly.jellyreco'
+    t =    14.78s Find the Target Application 'com.jelly.jellyreco'
+    t =    14.82s Find the Target Application 'com.jelly.jellyreco'
+    t =    14.85s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' passed (15.090 seconds).
+Test Suite 'ListsUITests' passed at 2026-12-29 00:38:54.784.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 187.241 (187.245) seconds
+Test Suite 'JellyRecoUITests.xctest' passed at 2026-12-29 00:38:54.786.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 187.241 (187.247) seconds
+Test Suite 'Selected tests' passed at 2026-12-29 00:38:54.786.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 187.241 (187.248) seconds
+2026-12-29 00:38:56.168 xcodebuild[50782:153028] [MT] IDETestOperationsObserverDebug: 206.465 elapsed -- Testing started completed.
+2026-12-29 00:38:56.168 xcodebuild[50782:153028] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-29 00:38:56.168 xcodebuild[50782:153028] [MT] IDETestOperationsObserverDebug: 206.465 sec, +206.465 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/_temp/new-iPhone-17-Pro.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

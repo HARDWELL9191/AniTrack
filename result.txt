@@ -1,0 +1,133 @@
+== old iPhone-SE-3rd-generation
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick 375.0: Plan to watch 151.0x47.0, Details 151.0x47.0, Not for me 151.0x47.0, Already watched 151.0x45.0, More like this 151.0x68.0, Another pick 151.0x47.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("44.5") is not equal to ("47.0") +/- ("1.0") - Already watched: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("68.0") is not equal to ("47.0") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertLessThan failed: ("68.0") is not less than ("56.0") - More like this: one line
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' failed (25.454 seconds).
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick-large-text 375.0: Plan to watch 151.0x73.0, Details 151.0x51.0, Not for me 151.0x51.0, Already watched 151.0x48.0, More like this 151.0x75.0, Another pick 151.0x73.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("72.5") is not less than ("70.0") - Plan to watch: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("50.5") is not equal to ("72.5") +/- ("1.0") - Details: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("51.0") is not equal to ("72.5") +/- ("1.0") - Not for me: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("47.5") is not equal to ("72.5") +/- ("1.0") - Already watched: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("74.5") is not equal to ("72.5") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("74.5") is not less than ("70.0") - More like this: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("72.5") is not less than ("70.0") - Another pick: one line
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' failed (17.885 seconds).
+RESULT lists lists-pick-tmdb: LISTS ready
+RESULT pick buttons lists-pick-tmdb 375.0: Add to My List 151.0x46.0, Details 151.0x47.0, Not for me 151.0x47.0, Already seen 151.0x46.0, More like this 151.0x68.0, Another pick 151.0x47.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("47.0") is not equal to ("45.5") +/- ("1.0") - Details: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("47.0") is not equal to ("45.5") +/- ("1.0") - Not for me: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("68.0") is not equal to ("45.5") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertLessThan failed: ("68.0") is not less than ("56.0") - More like this: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("47.0") is not equal to ("45.5") +/- ("1.0") - Another pick: one height
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' failed (15.306 seconds).
+== new iPhone-SE-3rd-generation
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick 375.0: Plan to watch 151.0x48.0, Details 151.0x48.0, Not for me 151.0x48.0, Already watched 151.0x48.0, More like this 151.0x48.0, Another pick 151.0x48.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' passed (25.895 seconds).
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick-large-text 375.0: Plan to watch 151.0x49.0, Details 151.0x49.0, Not for me 151.0x49.0, Already watched 151.0x49.0, More like this 151.0x49.0, Another pick 151.0x49.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' passed (17.474 seconds).
+RESULT lists lists-pick-tmdb: LISTS ready
+RESULT pick buttons lists-pick-tmdb 375.0: Add to My List 151.0x50.0, Details 151.0x50.0, Not for me 151.0x50.0, Already seen 151.0x50.0, More like this 151.0x50.0, Another pick 151.0x50.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' passed (19.065 seconds).
+== old iPhone-16e
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick 390.0: Plan to watch 158.0x48.0, Details 158.0x48.0, Not for me 158.0x48.0, Already watched 158.0x45.0, More like this 158.0x50.0, Another pick 158.0x48.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("45.33333333333337") is not equal to ("48.0") +/- ("1.0") - Already watched: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("50.0") is not equal to ("48.0") +/- ("1.0") - More like this: one height
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' failed (44.510 seconds).
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick-large-text 390.0: Plan to watch 158.0x77.0, Details 158.0x53.0, Not for me 158.0x77.0, Already watched 158.0x49.0, More like this 158.0x80.0, Another pick 158.0x77.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("76.99999999999983") is not less than ("70.0") - Plan to watch: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("52.99999999999994") is not equal to ("76.99999999999983") +/- ("1.0") - Details: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("77.33333333333343") is not less than ("70.0") - Not for me: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("49.33333333333343") is not equal to ("76.99999999999983") +/- ("1.0") - Already watched: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("79.66666666666663") is not equal to ("76.99999999999983") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("79.66666666666663") is not less than ("70.0") - More like this: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("76.99999999999994") is not less than ("70.0") - Another pick: one line
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' failed (18.119 seconds).
+RESULT lists lists-pick-tmdb: LISTS ready
+RESULT pick buttons lists-pick-tmdb 390.0: Add to My List 158.0x47.0, Details 158.0x48.0, Not for me 158.0x48.0, Already seen 158.0x47.0, More like this 158.0x50.0, Another pick 158.0x48.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("48.0") is not equal to ("46.99999999999994") +/- ("1.0") - Not for me: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("50.0") is not equal to ("46.99999999999994") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("48.0") is not equal to ("46.99999999999994") +/- ("1.0") - Another pick: one height
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' failed (18.285 seconds).
+== new iPhone-16e
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick 390.0: Plan to watch 158.0x48.0, Details 158.0x48.0, Not for me 158.0x48.0, Already watched 158.0x48.0, More like this 158.0x48.0, Another pick 158.0x48.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' passed (54.540 seconds).
+RESULT lists lists-pick: LISTS FAIL: AniList didn't answer
+RESULT lists lists-pick: LISTS FAIL: AniList didn't answer
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick-large-text 390.0: Plan to watch 158.0x51.0, Details 158.0x51.0, Not for me 158.0x51.0, Already watched 158.0x51.0, More like this 158.0x51.0, Another pick 158.0x51.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' passed (200.073 seconds).
+RESULT lists lists-pick-tmdb: LISTS ready
+RESULT pick buttons lists-pick-tmdb 390.0: Add to My List 158.0x50.0, Details 158.0x50.0, Not for me 158.0x50.0, Already seen 158.0x50.0, More like this 158.0x50.0, Another pick 158.0x50.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' passed (16.209 seconds).
+== old iPhone-17-Pro
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick 402.0: Plan to watch 164.0x48.0, Details 164.0x48.0, Not for me 164.0x48.0, Already watched 164.0x46.0, More like this 164.0x50.0, Another pick 164.0x48.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("45.66666666666657") is not equal to ("48.0") +/- ("1.0") - Already watched: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("50.0") is not equal to ("48.0") +/- ("1.0") - More like this: one height
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' failed (37.071 seconds).
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick-large-text 402.0: Plan to watch 164.0x77.0, Details 164.0x53.0, Not for me 164.0x53.0, Already watched 164.0x49.0, More like this 164.0x80.0, Another pick 164.0x77.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("76.99999999999994") is not less than ("70.0") - Plan to watch: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("53.0") is not equal to ("76.99999999999994") +/- ("1.0") - Details: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("53.33333333333343") is not equal to ("76.99999999999994") +/- ("1.0") - Not for me: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("49.33333333333343") is not equal to ("76.99999999999994") +/- ("1.0") - Already watched: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("79.66666666666657") is not equal to ("76.99999999999994") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("79.66666666666657") is not less than ("70.0") - More like this: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("77.0") is not less than ("70.0") - Another pick: one line
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' failed (15.623 seconds).
+RESULT lists lists-pick-tmdb: LISTS ready
+RESULT pick buttons lists-pick-tmdb 402.0: Add to My List 164.0x47.0, Details 164.0x48.0, Not for me 164.0x48.0, Already seen 164.0x48.0, More like this 164.0x50.0, Another pick 164.0x48.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("48.0") is not equal to ("46.99999999999994") +/- ("1.0") - Not for me: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("48.0") is not equal to ("46.99999999999994") +/- ("1.0") - Already seen: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("50.0") is not equal to ("46.99999999999994") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("48.0") is not equal to ("46.99999999999994") +/- ("1.0") - Another pick: one height
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' failed (15.919 seconds).
+== new iPhone-17-Pro
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick 402.0: Plan to watch 164.0x48.0, Details 164.0x48.0, Not for me 164.0x48.0, Already watched 164.0x48.0, More like this 164.0x48.0, Another pick 164.0x48.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' passed (57.319 seconds).
+RESULT lists lists-pick: LISTS FAIL: AniList didn't answer
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick-large-text 402.0: Plan to watch 164.0x51.0, Details 164.0x51.0, Not for me 164.0x51.0, Already watched 164.0x51.0, More like this 164.0x51.0, Another pick 164.0x51.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' passed (114.831 seconds).
+RESULT lists lists-pick-tmdb: LISTS ready
+RESULT pick buttons lists-pick-tmdb 402.0: Add to My List 164.0x50.0, Details 164.0x50.0, Not for me 164.0x50.0, Already seen 164.0x50.0, More like this 164.0x50.0, Another pick 164.0x50.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' passed (15.090 seconds).
+== old iPhone-17-Pro-Max
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick 440.0: Plan to watch 183.0x50.0, Details 183.0x50.0, Not for me 183.0x50.0, Already watched 183.0x48.0, More like this 183.0x52.0, Another pick 183.0x50.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("48.0") is not equal to ("50.33333333333337") +/- ("1.0") - Already watched: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("52.33333333333337") is not equal to ("50.33333333333337") +/- ("1.0") - More like this: one height
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' failed (99.393 seconds).
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick-large-text 440.0: Plan to watch 183.0x87.0, Details 183.0x58.0, Not for me 183.0x58.0, Already watched 183.0x54.0, More like this 183.0x89.0, Another pick 183.0x87.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("86.66666666666657") is not less than ("70.0") - Plan to watch: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("57.666666666666686") is not equal to ("86.66666666666657") +/- ("1.0") - Details: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("58.00000000000006") is not equal to ("86.66666666666657") +/- ("1.0") - Not for me: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("54.00000000000006") is not equal to ("86.66666666666657") +/- ("1.0") - Already watched: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("89.33333333333337") is not equal to ("86.66666666666657") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("89.33333333333337") is not less than ("70.0") - More like this: one line
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("86.66666666666663") is not less than ("70.0") - Another pick: one line
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' failed (23.924 seconds).
+RESULT lists lists-pick-tmdb: LISTS ready
+RESULT pick buttons lists-pick-tmdb 440.0: Add to My List 183.0x49.0, Details 183.0x50.0, Not for me 183.0x50.0, Already seen 183.0x50.0, More like this 183.0x52.0, Another pick 183.0x50.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("52.33333333333337") is not equal to ("49.33333333333337") +/- ("1.0") - More like this: one height
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' failed (17.124 seconds).
+== new iPhone-17-Pro-Max
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick 440.0: Plan to watch 183.0x51.0, Details 183.0x51.0, Not for me 183.0x51.0, Already watched 183.0x51.0, More like this 183.0x51.0, Another pick 183.0x51.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' passed (33.206 seconds).
+RESULT lists lists-pick: LISTS ready
+RESULT pick buttons lists-pick-large-text 440.0: Plan to watch 183.0x56.0, Details 183.0x56.0, Not for me 183.0x56.0, Already watched 183.0x56.0, More like this 183.0x56.0, Another pick 183.0x56.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' passed (18.221 seconds).
+RESULT lists lists-pick-tmdb: LISTS ready
+RESULT pick buttons lists-pick-tmdb 440.0: Add to My List 183.0x52.0, Details 183.0x52.0, Not for me 183.0x52.0, Already seen 183.0x52.0, More like this 183.0x52.0, Another pick 183.0x52.0
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' passed (17.280 seconds).

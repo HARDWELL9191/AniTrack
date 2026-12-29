@@ -1,0 +1,209 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project JellyReco.xcodeproj -scheme JellyReco -destination id=191BC23B-AE45-4835-80B3-7B96113BB175 "-only-testing:JellyRecoUITests/ListsUITests/testPickCard" "-only-testing:JellyRecoUITests/ListsUITests/testPickCardMovies" "-only-testing:JellyRecoUITests/ListsUITests/testPickCardLargeText" -derivedDataPath build -resultBundlePath /Users/runner/work/_temp/old-iPhone-16e.xcresult CODE_SIGNING_ALLOWED=NO
+
+Build settings from command line:
+    CODE_SIGNING_ALLOWED = NO
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  MPVUI: /Users/runner/work/AniTrack/AniTrack/old/Vendor/MPVUI
+
+Writing result bundle at path:
+	/Users/runner/work/_temp/old-iPhone-16e.xcresult
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:191BC23B-AE45-4835-80B3-7B96113BB175, OS:26.5, name:iPhone-16e }
+{ platform:iOS Simulator, arch:x86_64, id:191BC23B-AE45-4835-80B3-7B96113BB175, OS:26.5, name:iPhone-16e }
+2026-12-29 00:19:58.965091+0000 JellyRecoUITests-Runner[23386:75091] [Default] Running tests...
+objc[23386]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x10ab2c310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10abd4398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-29 00:20:07.180.
+Test Suite 'JellyRecoUITests.xctest' started at 2026-12-29 00:20:07.180.
+Test Suite 'ListsUITests' started at 2026-12-29 00:20:07.181.
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' started.
+    t =     0.00s Start Test at 2026-12-29 00:20:07.182
+    t =     1.45s Set Up
+2026-12-29 00:20:13.593 xcodebuild[21217:68892] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:20:13.594 xcodebuild[21217:68892] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     1.46s Open com.jelly.jellyreco
+    t =     1.46s     Launch com.jelly.jellyreco
+    t =    11.92s         Setting up automation session
+    t =    14.50s         Wait for com.jelly.jellyreco to idle
+    t =    16.37s Waiting 30.0s for "lists-state" StaticText to exist
+    t =    17.48s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =    17.56s         Checking existence of `"lists-state" StaticText`
+    t =    19.51s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =    19.51s     Find the "lists-state" StaticText
+    t =    20.14s Find the "lists-state" StaticText
+RESULT lists lists-pick: LISTS ready
+    t =    20.22s Find the "lists-state" StaticText
+    t =    23.33s Swipe up Target Application 'com.jelly.jellyreco'
+    t =    23.33s     Wait for com.jelly.jellyreco to idle
+    t =    23.34s     Find the Target Application 'com.jelly.jellyreco'
+    t =    23.40s     Check for interrupting elements affecting "JellyReco" Application
+    t =    23.55s     Synthesize event
+    t =    24.14s     Wait for com.jelly.jellyreco to idle
+    t =    25.63s Find the Target Application 'com.jelly.jellyreco'
+    t =    26.00s Added attachment named 'pick-lists-pick'
+    t =    26.01s Checking existence of `"Plan to watch" Button`
+    t =    26.07s Checking existence of `"Details" Button`
+    t =    26.14s Checking existence of `"Not for me" Button`
+    t =    27.19s Checking existence of `"Already watched" Button`
+    t =    28.52s Checking existence of `"More like this" Button`
+    t =    29.00s Checking existence of `"Another pick" Button`
+    t =    29.46s Find the "Plan to watch" Button
+    t =    29.81s Find the "Details" Button
+    t =    30.12s Find the "Not for me" Button
+    t =    30.44s Find the "Already watched" Button
+    t =    31.39s Find the "More like this" Button
+    t =    32.10s Find the "Another pick" Button
+    t =    32.25s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick 390.0: Plan to watch 158.0x48.0, Details 158.0x48.0, Not for me 158.0x48.0, Already watched 158.0x45.0, More like this 158.0x50.0, Another pick 158.0x48.0
+    t =    32.32s Find the Target Application 'com.jelly.jellyreco'
+    t =    32.48s Find the Target Application 'com.jelly.jellyreco'
+    t =    32.59s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("45.33333333333337") is not equal to ("48.0") +/- ("1.0") - Already watched: one height
+    t =    33.24s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCard] : XCTAssertEqualWithAccuracy failed: ("50.0") is not equal to ("48.0") +/- ("1.0") - More like this: one height
+    t =    33.31s Find the Target Application 'com.jelly.jellyreco'
+    t =    33.38s Find the Target Application 'com.jelly.jellyreco'
+    t =    33.42s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCard]' failed (44.510 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' started.
+    t =     0.00s Start Test at 2026-12-29 00:20:51.693
+    t =     0.09s Set Up
+    t =     0.10s Open com.jelly.jellyreco
+    t =     0.10s     Launch com.jelly.jellyreco
+    t =     0.10s         Terminate com.jelly.jellyreco:24554
+2026-12-29 00:20:53.214 xcodebuild[21217:68892] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:20:53.215 xcodebuild[21217:68892] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.93s         Setting up automation session
+    t =     5.00s         Wait for com.jelly.jellyreco to idle
+    t =     6.47s Waiting 30.0s for "lists-state" StaticText to exist
+    t =     7.51s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =     7.51s         Checking existence of `"lists-state" StaticText`
+    t =     8.74s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =     8.74s     Find the "lists-state" StaticText
+    t =     8.87s Find the "lists-state" StaticText
+RESULT lists lists-pick: LISTS ready
+    t =     9.21s Find the "lists-state" StaticText
+    t =    12.33s Swipe up Target Application 'com.jelly.jellyreco'
+    t =    12.33s     Wait for com.jelly.jellyreco to idle
+    t =    12.34s     Find the Target Application 'com.jelly.jellyreco'
+    t =    12.40s     Check for interrupting elements affecting "JellyReco" Application
+    t =    12.43s     Synthesize event
+    t =    12.86s     Wait for com.jelly.jellyreco to idle
+    t =    14.58s Find the Target Application 'com.jelly.jellyreco'
+    t =    14.87s Added attachment named 'pick-lists-pick-large-text'
+    t =    14.87s Checking existence of `"Plan to watch" Button`
+    t =    14.98s Checking existence of `"Details" Button`
+    t =    15.11s Checking existence of `"Not for me" Button`
+    t =    15.24s Checking existence of `"Already watched" Button`
+    t =    15.31s Checking existence of `"More like this" Button`
+    t =    15.38s Checking existence of `"Another pick" Button`
+    t =    15.44s Find the "Plan to watch" Button
+    t =    15.49s Find the "Details" Button
+    t =    15.58s Find the "Not for me" Button
+    t =    15.65s Find the "Already watched" Button
+    t =    15.72s Find the "More like this" Button
+    t =    15.79s Find the "Another pick" Button
+    t =    15.89s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick-large-text 390.0: Plan to watch 158.0x77.0, Details 158.0x53.0, Not for me 158.0x77.0, Already watched 158.0x49.0, More like this 158.0x80.0, Another pick 158.0x77.0
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("76.99999999999983") is not less than ("70.0") - Plan to watch: one line
+    t =    15.92s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("52.99999999999994") is not equal to ("76.99999999999983") +/- ("1.0") - Details: one height
+    t =    15.96s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("77.33333333333343") is not less than ("70.0") - Not for me: one line
+    t =    15.99s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("49.33333333333343") is not equal to ("76.99999999999983") +/- ("1.0") - Already watched: one height
+    t =    16.02s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertEqualWithAccuracy failed: ("79.66666666666663") is not equal to ("76.99999999999983") +/- ("1.0") - More like this: one height
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("79.66666666666663") is not less than ("70.0") - More like this: one line
+    t =    16.07s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:256: error: -[JellyRecoUITests.ListsUITests testPickCardLargeText] : XCTAssertLessThan failed: ("76.99999999999994") is not less than ("70.0") - Another pick: one line
+    t =    16.11s Find the Target Application 'com.jelly.jellyreco'
+    t =    16.14s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardLargeText]' failed (18.119 seconds).
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' started.
+    t =     0.00s Start Test at 2026-12-29 00:21:09.812
+    t =     0.04s Set Up
+    t =     0.04s Open com.jelly.jellyreco
+    t =     0.04s     Launch com.jelly.jellyreco
+    t =     0.04s         Terminate com.jelly.jellyreco:25300
+2026-12-29 00:21:10.957 xcodebuild[21217:68892] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-29 00:21:10.958 xcodebuild[21217:68892] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.17s         Setting up automation session
+    t =     4.05s         Wait for com.jelly.jellyreco to idle
+    t =     5.57s Waiting 30.0s for "lists-state" StaticText to exist
+    t =     6.61s     Checking `Expect predicate `existsNoRetry == 1` for object "lists-state" StaticText`
+    t =     6.61s         Checking existence of `"lists-state" StaticText`
+    t =     8.07s Checking `Expect predicate `label == "LISTS ready" OR label BEGINSWITH "LISTS FAIL"` for object "lists-state" StaticText`
+    t =     8.07s     Find the "lists-state" StaticText
+    t =     8.19s Find the "lists-state" StaticText
+RESULT lists lists-pick-tmdb: LISTS ready
+    t =     8.27s Find the "lists-state" StaticText
+    t =    11.32s Swipe up Target Application 'com.jelly.jellyreco'
+    t =    11.32s     Wait for com.jelly.jellyreco to idle
+    t =    11.33s     Find the Target Application 'com.jelly.jellyreco'
+    t =    11.40s     Check for interrupting elements affecting "JellyReco" Application
+    t =    11.46s     Synthesize event
+    t =    11.93s     Wait for com.jelly.jellyreco to idle
+    t =    13.43s Find the Target Application 'com.jelly.jellyreco'
+    t =    13.71s Added attachment named 'pick-lists-pick-tmdb'
+    t =    13.72s Checking existence of `"Add to My List" Button`
+    t =    13.87s Checking existence of `"Details" Button`
+    t =    14.30s Checking existence of `"Not for me" Button`
+    t =    14.71s Checking existence of `"Already seen" Button`
+    t =    15.40s Checking existence of `"More like this" Button`
+    t =    15.71s Checking existence of `"Another pick" Button`
+    t =    15.88s Find the "Add to My List" Button
+    t =    16.06s Find the "Details" Button
+    t =    16.35s Find the "Not for me" Button
+    t =    16.54s Find the "Already seen" Button
+    t =    16.70s Find the "More like this" Button
+    t =    16.99s Find the "Another pick" Button
+    t =    17.31s Find the Target Application 'com.jelly.jellyreco'
+RESULT pick buttons lists-pick-tmdb 390.0: Add to My List 158.0x47.0, Details 158.0x48.0, Not for me 158.0x48.0, Already seen 158.0x47.0, More like this 158.0x50.0, Another pick 158.0x48.0
+    t =    17.46s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.59s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("48.0") is not equal to ("46.99999999999994") +/- ("1.0") - Not for me: one height
+    t =    17.65s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.70s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("50.0") is not equal to ("46.99999999999994") +/- ("1.0") - More like this: one height
+    t =    17.75s Find the Target Application 'com.jelly.jellyreco'
+/Users/runner/work/AniTrack/AniTrack/old/JellyRecoUITests/ListsUITests.swift:253: error: -[JellyRecoUITests.ListsUITests testPickCardMovies] : XCTAssertEqualWithAccuracy failed: ("48.0") is not equal to ("46.99999999999994") +/- ("1.0") - Another pick: one height
+    t =    17.82s Find the Target Application 'com.jelly.jellyreco'
+    t =    17.91s Tear Down
+Test Case '-[JellyRecoUITests.ListsUITests testPickCardMovies]' failed (18.285 seconds).
+Test Suite 'ListsUITests' failed at 2026-12-29 00:21:28.097.
+	 Executed 3 tests, with 12 failures (0 unexpected) in 80.914 (80.917) seconds
+Test Suite 'JellyRecoUITests.xctest' failed at 2026-12-29 00:21:28.098.
+	 Executed 3 tests, with 12 failures (0 unexpected) in 80.914 (80.917) seconds
+Test Suite 'Selected tests' failed at 2026-12-29 00:21:28.098.
+	 Executed 3 tests, with 12 failures (0 unexpected) in 80.914 (80.919) seconds
+2026-12-29 00:22:24.170 xcodebuild[21217:68892] [MT] IDETestOperationsObserverDebug: 242.398 elapsed -- Testing started completed.
+2026-12-29 00:22:24.171 xcodebuild[21217:68892] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-29 00:22:24.171 xcodebuild[21217:68892] [MT] IDETestOperationsObserverDebug: 242.398 sec, +242.398 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/_temp/old-iPhone-16e.xcresult
+
+Failing tests:
+	ListsUITests.testPickCard()
+	ListsUITests.testPickCard()
+	ListsUITests.testPickCardLargeText()
+	ListsUITests.testPickCardLargeText()
+	ListsUITests.testPickCardLargeText()
+	ListsUITests.testPickCardLargeText()
+	ListsUITests.testPickCardLargeText()
+	ListsUITests.testPickCardLargeText()
+	ListsUITests.testPickCardLargeText()
+	ListsUITests.testPickCardMovies()
+	ListsUITests.testPickCardMovies()
+	ListsUITests.testPickCardMovies()
+
+** TEST EXECUTE FAILED **
+
+Testing started

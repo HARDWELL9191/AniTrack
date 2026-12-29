@@ -1,0 +1,128 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "3865A48E-C0D2-4005-9DB5-27944EB438AB.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick_0_C9B671F4-3489-40E3-B973-3BCC85D3F292.png",
+        "timestamp" : 1798505002.049
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "F510EAE8-8DD4-4744-8A5F-A06FC1072F98",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.43.18 AM",
+        "timestamp" : 1798504998.19
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "A1451690-487F-43AA-AAAB-8C6B990B2A33",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.43.18 AM",
+        "timestamp" : 1798504998.814
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "ED31D6D7-4293-4767-BC42-284C7BBF1E34.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.43.01 AM.mp4",
+        "timestamp" : 1798504981.895
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCard()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCard"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "93AE7984-BB17-48D6-B2DA-7945EC5F98A6.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-large-text_0_E184C6BE-03CE-4EEB-9154-EA5257233DCE.png",
+        "timestamp" : 1798505101.579
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "7C564A96-51F2-44B3-918F-A90669CCC3AB",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.44.58 AM",
+        "timestamp" : 1798505098.959
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "D1786BA4-3158-40B9-BC45-59AFA669F8CC",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.44.59 AM",
+        "timestamp" : 1798505099.523
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "C78782A4-F27A-46BD-9387-097AB687B6B9.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.44.40 AM.mp4",
+        "timestamp" : 1798505080.446
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardLargeText()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardLargeText"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "1B632AFA-CB70-4D84-9084-B0DD9C7803C2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-tmdb_0_18350FA6-22AD-4FB0-B3A5-C6C94D574AFA.png",
+        "timestamp" : 1798505118.795
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "EED35996-6AFC-43A9-A4CD-585ECE427244",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.45.16 AM",
+        "timestamp" : 1798505116.57
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "0C47590D-2121-464C-9D3D-C70C44B1FABC",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.45.16 AM",
+        "timestamp" : 1798505116.994
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "63CB888C-071E-4FDB-9F78-729AE83E3005",
+        "deviceName" : "iPhone-17-Pro-Max",
+        "exportedFileName" : "3B261DBB-9864-48DD-8EFF-70870FF6D924.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.45.04 AM.mp4",
+        "timestamp" : 1798505104.328
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardMovies()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardMovies"
+  }
+]

@@ -1,0 +1,128 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "116ABAF0-3D8D-48A2-93A8-83D91B935F07.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick_0_6D9510F5-2666-4423-928A-54E163690615.png",
+        "timestamp" : 1798503046.463
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "4DFC1004-339C-4AF9-AD97-1BBE7BFBC5AA",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.10.44 AM",
+        "timestamp" : 1798503044.102
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "0688B9FB-CD12-4B0C-A4AF-200BECD9922D",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.10.44 AM",
+        "timestamp" : 1798503044.652
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "C93082BF-6571-42B1-B554-475153965C26.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.10.27 AM.mp4",
+        "timestamp" : 1798503027.228
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCard()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCard"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "01AD33AB-7A23-4693-9A84-8B2B374E66B5.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-large-text_0_AC2B7CD9-C9A8-471D-8D0A-F26487DEC9F6.png",
+        "timestamp" : 1798503065.445
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "7C43A308-763B-4955-A55A-6EA12850803F",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.11.03 AM",
+        "timestamp" : 1798503063.18
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "AF43E9FA-9531-45CF-9F62-02D2BA54F698",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.11.03 AM",
+        "timestamp" : 1798503063.646
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "C6F5C33B-B719-441D-8B45-FCB3970FDBB9.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.10.51 AM.mp4",
+        "timestamp" : 1798503051.623
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardLargeText()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardLargeText"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "448FA26B-63AE-429B-89A4-50FEE6460F03.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-tmdb_0_A01F66B0-B25A-4DFA-86DB-79612F858A06.png",
+        "timestamp" : 1798503083.184
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "A352A035-672E-4630-8AC8-8BBDD2A595BC",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-29 at 12.11.21 AM",
+        "timestamp" : 1798503081.121
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "DCADDC02-5B53-4C6A-B25A-BD5A7CFED11A",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-29 at 12.11.21 AM",
+        "timestamp" : 1798503081.553
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "B8F039AE-CB4F-40B1-B397-1C5C1FA2B2F4.mp4",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-29 at 12.11.09 AM.mp4",
+        "timestamp" : 1798503069.524
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardMovies()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardMovies"
+  }
+]

@@ -1,0 +1,47 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "65525F98-0DE9-433F-9538-C620F310F531.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick_0_C7946EA3-E90C-42F6-A085-3AD0B09239C9.png",
+        "timestamp" : 1798503239.388
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCard()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCard"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "923803A9-6041-434E-9022-44EB497C0C71.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-large-text_0_CA5D401E-BA19-4DA0-A126-7FF1C4B3ACD5.png",
+        "timestamp" : 1798503258.702
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardLargeText()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardLargeText"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "7E1769CC-131B-4490-87AE-57176C9F0C1C",
+        "deviceName" : "iPhone-SE-3rd-generation",
+        "exportedFileName" : "F92D4AA0-C9DB-4BDB-8731-DB39882A3BB2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-tmdb_0_D0D05447-0033-4A3D-A391-3A0EFA85195B.png",
+        "timestamp" : 1798503277.973
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardMovies()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardMovies"
+  }
+]

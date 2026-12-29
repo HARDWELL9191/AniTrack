@@ -1,0 +1,47 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "9317162E-348F-4FCD-A53E-4D7B71DD0278.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick_0_C2552EC0-7545-4915-8CE3-944E88AD5C83.png",
+        "timestamp" : 1798503853.757
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCard()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCard"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "E1F48CD0-309A-4066-85D9-49DB0C3D05B1.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-large-text_0_6A709F64-0B74-401E-8BBC-EBFEDC990BB7.png",
+        "timestamp" : 1798504055.55
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardLargeText()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardLargeText"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "191BC23B-AE45-4835-80B3-7B96113BB175",
+        "deviceName" : "iPhone-16e",
+        "exportedFileName" : "9406E5F2-F47A-4D3F-8AA5-D170C19FD999.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-tmdb_0_CF70AB15-4182-4652-828A-471295252E11.png",
+        "timestamp" : 1798504071.507
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardMovies()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardMovies"
+  }
+]

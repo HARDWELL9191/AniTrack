@@ -1,0 +1,47 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "097585C1-90E8-4559-B0E9-A7DA8F2CD2A6",
+        "deviceName" : "iPhone-17-Pro",
+        "exportedFileName" : "E4E8F826-C046-4CCF-B92D-041E773842F0.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick_0_3550F89A-F3CF-4423-9C08-A5FF04FCE345.png",
+        "timestamp" : 1798504600.029
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCard()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCard"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "097585C1-90E8-4559-B0E9-A7DA8F2CD2A6",
+        "deviceName" : "iPhone-17-Pro",
+        "exportedFileName" : "F9B2D1BB-DF91-4F60-B00F-1BCCB68A35D6.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-large-text_0_5928321D-73B6-40DC-826D-7D50173CFB82.png",
+        "timestamp" : 1798504718.409
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardLargeText()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardLargeText"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "097585C1-90E8-4559-B0E9-A7DA8F2CD2A6",
+        "deviceName" : "iPhone-17-Pro",
+        "exportedFileName" : "F50EA6B3-77E7-40C3-8276-01D92E191EB2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "pick-lists-pick-tmdb_0_7F20021E-C60F-481E-ACD5-D8DBDA11E762.png",
+        "timestamp" : 1798504733.623
+      }
+    ],
+    "testIdentifier" : "ListsUITests/testPickCardMovies()",
+    "testIdentifierURL" : "test://com.apple.xcode/JellyReco/JellyRecoUITests/ListsUITests/testPickCardMovies"
+  }
+]
