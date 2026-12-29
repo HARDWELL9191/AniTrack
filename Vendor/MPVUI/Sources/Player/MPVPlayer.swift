@@ -101,6 +101,11 @@ public final class MPVPlayer {
     @ObservationIgnored
     private var storedSampleBufferDisplayLayer: AVSampleBufferDisplayLayer?
     private var storedSampleBufferOSDLayer: AVSampleBufferDisplayLayer?
+    #if os(iOS)
+    // JellyReco: where subtitles are shown while the video is zoomed (MPVSubtitleSurface).
+    @ObservationIgnored weak var subtitleHost: MPVSubtitleHostView?
+    @ObservationIgnored weak var nativeVideoSurface: MPVPlatformVideoPlayer?
+    #endif
     @ObservationIgnored
     private var pictureInPictureSurfaceToken: UUID?
     @ObservationIgnored

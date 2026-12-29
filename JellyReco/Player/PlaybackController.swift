@@ -1239,9 +1239,8 @@ final class PlaybackController {
     @ObservationIgnored private var fillHidden: Double = 0
     @ObservationIgnored private var fillScale: Double = 1
 
-    /// While the video is zoomed to fill, part of the picture is off screen (subtitles are drawn
-    /// at the picture's size, so they're cropped with it): lift subtitles into the
-    /// visible area and scale them back to their normal size.
+    /// Only the Metal renderer zooms subtitles with the picture: in Fill they're put back where they are in
+    /// Fit, at their normal size. (On the native layer they have a surface of their own: always 0 and 1.)
     func applyFill(hiddenFraction: Double, scale: Double, textScale: Double) {
         guard hiddenFraction != fillHidden || max(scale, 1) != fillScale || textScale != self.textScale else { return }
         fillHidden = hiddenFraction
