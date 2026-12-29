@@ -53,19 +53,19 @@ The parts under the LGPL or MPL, exactly as used in this version. mpv's and FFmp
 
 ## windows-arm64
 
-- mpv: <https://github.com/mpv-player/mpv/tree/ec8b33a69> ([copy](mpv-ec8b33a69.tar.gz))
-- FFmpeg: <https://github.com/FFmpeg/FFmpeg/tree/d65878e7c> ([copy](ffmpeg-d65878e7c.tar.gz))
+- mpv: <https://github.com/mpv-player/mpv/tree/79b602564> ([copy](mpv-79b602564.tar.gz))
+- FFmpeg: <https://github.com/FFmpeg/FFmpeg/tree/d54a7f722> ([copy](ffmpeg-d54a7f722.tar.gz))
 - How the player library is built (the LGPL build): <https://github.com/zhongfly/mpv-winbuild/tree/1379aa1e4041613cf63c2b98a0bb4faddce84128>
 - Its recipes: <https://github.com/shinchiro/mpv-winbuild-cmake/tree/75033c1e5b207aee88d0c44a5839331ba64dfb5d>
-- libplacebo: <https://github.com/haasn/libplacebo/tree/aaafef9d3f42daadb89511a04a83f6355443abae>
+- libplacebo: <https://github.com/haasn/libplacebo/tree/8e74fd1e09442e418f26b5f088533998f3df1325>
 - libbluray: <https://code.videolan.org/videolan/libbluray/-/tree/c0aaaab2150192aa329dd11c5531db545e5d902b>
 - libudfread: <https://code.videolan.org/videolan/libudfread/-/tree/8394f9d70c83138e87a688b65af07f4caa6119ec>
 - FriBidi: <https://github.com/fribidi/fribidi/tree/15393e4937aa95bcf865d92143735746aeb654fa>
 - uchardet: <https://gitlab.freedesktop.org/uchardet/uchardet/-/tree/06029ec3340cdf6bf9a6a537dafb3f39eda0560e>
 - LAME: <https://gitlab.com/shinchiro/lame/-/tree/9a5b35c430a2e6d150d65a96c7d7acdd64962a8f>
 - SoX Resampler: <https://gitlab.com/shinchiro/soxr/-/tree/945b592b70470e29f917f4de89b4281fbbd540c0>
-- OpenAL Soft: <https://github.com/kcat/openal-soft/tree/f27113ef16e91bb384e0bd68b1ff87717f85b334>
-- libssh: <https://gitlab.com/libssh/libssh-mirror/-/tree/61243d661d938c8aada4983039ec05ce31822b2d>
+- OpenAL Soft: <https://github.com/kcat/openal-soft/tree/5408cdb7af1e17f6cd0640c45dd599d134a0246b>
+- libssh: <https://gitlab.com/libssh/libssh-mirror/-/tree/d5011b4f100416d031e52c07540843cf74a96490>
 - VapourSynth: <https://github.com/vapoursynth/vapoursynth/tree/5534fe0e6c095da8d67b5ec6c7448f334d00bccf>
 - subrandr: <https://github.com/afishhh/subrandr/tree/caf1dc6b85ed47da45a0e33185c4fbfb1adb5616>
 - GMP: <https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz>
@@ -78,19 +78,19 @@ The parts under the LGPL or MPL, exactly as used in this version. mpv's and FFmp
 
 ## windows-x64
 
-- mpv: <https://github.com/mpv-player/mpv/tree/ec8b33a69> ([copy](mpv-ec8b33a69.tar.gz))
-- FFmpeg: <https://github.com/FFmpeg/FFmpeg/tree/d65878e7c> ([copy](ffmpeg-d65878e7c.tar.gz))
+- mpv: <https://github.com/mpv-player/mpv/tree/79b602564> ([copy](mpv-79b602564.tar.gz))
+- FFmpeg: <https://github.com/FFmpeg/FFmpeg/tree/d54a7f722> ([copy](ffmpeg-d54a7f722.tar.gz))
 - How the player library is built (the LGPL build): <https://github.com/zhongfly/mpv-winbuild/tree/1379aa1e4041613cf63c2b98a0bb4faddce84128>
 - Its recipes: <https://github.com/shinchiro/mpv-winbuild-cmake/tree/75033c1e5b207aee88d0c44a5839331ba64dfb5d>
-- libplacebo: <https://github.com/haasn/libplacebo/tree/aaafef9d3f42daadb89511a04a83f6355443abae>
+- libplacebo: <https://github.com/haasn/libplacebo/tree/8e74fd1e09442e418f26b5f088533998f3df1325>
 - libbluray: <https://code.videolan.org/videolan/libbluray/-/tree/c0aaaab2150192aa329dd11c5531db545e5d902b>
 - libudfread: <https://code.videolan.org/videolan/libudfread/-/tree/8394f9d70c83138e87a688b65af07f4caa6119ec>
 - FriBidi: <https://github.com/fribidi/fribidi/tree/15393e4937aa95bcf865d92143735746aeb654fa>
 - uchardet: <https://gitlab.freedesktop.org/uchardet/uchardet/-/tree/06029ec3340cdf6bf9a6a537dafb3f39eda0560e>
 - LAME: <https://gitlab.com/shinchiro/lame/-/tree/9a5b35c430a2e6d150d65a96c7d7acdd64962a8f>
 - SoX Resampler: <https://gitlab.com/shinchiro/soxr/-/tree/945b592b70470e29f917f4de89b4281fbbd540c0>
-- OpenAL Soft: <https://github.com/kcat/openal-soft/tree/f27113ef16e91bb384e0bd68b1ff87717f85b334>
-- libssh: <https://gitlab.com/libssh/libssh-mirror/-/tree/61243d661d938c8aada4983039ec05ce31822b2d>
+- OpenAL Soft: <https://github.com/kcat/openal-soft/tree/5408cdb7af1e17f6cd0640c45dd599d134a0246b>
+- libssh: <https://gitlab.com/libssh/libssh-mirror/-/tree/d5011b4f100416d031e52c07540843cf74a96490>
 - VapourSynth: <https://github.com/vapoursynth/vapoursynth/tree/5534fe0e6c095da8d67b5ec6c7448f334d00bccf>
 - subrandr: <https://github.com/afishhh/subrandr/tree/caf1dc6b85ed47da45a0e33185c4fbfb1adb5616>
 - GMP: <https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz>
