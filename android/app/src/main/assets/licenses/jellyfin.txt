@@ -1,0 +1,1 @@
+JellyReco is an unofficial client for Jellyfin and is not affiliated with the Jellyfin project. It talks to your own server and contains no Jellyfin code.

@@ -1,0 +1,400 @@
+[
+ {
+  "name": "AndroidX and Jetpack Compose",
+  "by": "The Android Open Source Project",
+  "version": "",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/androidx/androidx",
+  "match": [
+   "androidx."
+  ],
+  "libs": [
+   "libandroidx.graphics.path.so"
+  ]
+ },
+ {
+  "name": "Media3 (ExoPlayer)",
+  "by": "The Android Open Source Project",
+  "version": "1.11.2",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/androidx/media/tree/1.11.2",
+  "match": [
+   "androidx.media3:",
+   "project ':ffmpeg'"
+  ]
+ },
+ {
+  "name": "Liquid Glass (Backdrop)",
+  "by": "Kyant",
+  "version": "2.0.2",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/Kyant0/AndroidLiquidGlass",
+  "match": [
+   "io.github.kyant0:"
+  ]
+ },
+ {
+  "name": "Kotlin, coroutines and serialization",
+  "by": "JetBrains s.r.o. and contributors",
+  "version": "",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/JetBrains/kotlin",
+  "match": [
+   "org.jetbrains.kotlin:",
+   "org.jetbrains.kotlinx:",
+   "org.jetbrains:",
+   "org.jetbrains.androidx",
+   "org.jetbrains.compose"
+  ]
+ },
+ {
+  "name": "OkHttp and Okio",
+  "by": "Square, Inc.",
+  "version": "5.5.1",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/square/okhttp",
+  "match": [
+   "com.squareup.okhttp3:",
+   "com.squareup.okio:"
+  ]
+ },
+ {
+  "name": "Public Suffix List",
+  "by": "Mozilla and the Public Suffix List contributors",
+  "version": "",
+  "licence": "Mozilla Public License 2.0",
+  "file": "mpl-2.0.txt",
+  "source": "https://github.com/publicsuffix/list",
+  "note": "Part of OkHttp, not changed. Its source is the linked list itself.",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "Coil",
+  "by": "Coil Contributors",
+  "version": "3.7.0",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/coil-kt/coil",
+  "match": [
+   "io.coil-kt.coil3:"
+  ]
+ },
+ {
+  "name": "Accompanist",
+  "by": "The Android Open Source Project",
+  "version": "0.37.3",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/google/accompanist",
+  "match": [
+   "com.google.accompanist:"
+  ]
+ },
+ {
+  "name": "Checker Framework annotations",
+  "by": "the Checker Framework developers",
+  "version": "",
+  "licence": "MIT License",
+  "file": "checker.txt",
+  "source": "https://github.com/typetools/checker-framework",
+  "note": "",
+  "match": [
+   "org.checkerframework:"
+  ],
+  "libs": []
+ },
+ {
+  "name": "Guava and annotations",
+  "by": "Google LLC, the JSpecify Authors",
+  "version": "",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/google/guava",
+  "match": [
+   "com.google.guava:",
+   "com.google.errorprone:",
+   "org.jspecify:",
+   "com.google.code.findbugs:",
+   "com.google.j2objc:"
+  ]
+ },
+ {
+  "name": "Material Symbols (icons)",
+  "by": "Google LLC",
+  "version": "",
+  "licence": "Apache License 2.0",
+  "file": "apache-2.0.txt",
+  "source": "https://github.com/google/material-design-icons",
+  "match": [],
+  "note": "Changed into Android's drawing format."
+ },
+ {
+  "name": "FFmpeg (sound decoders)",
+  "by": "the FFmpeg developers",
+  "version": "6.0",
+  "licence": "LGPL 2.1 or later",
+  "file": "lgpl-2.1.txt",
+  "source": "https://github.com/FFmpeg/FFmpeg/tree/release/6.0",
+  "note": "This software uses libraries from the FFmpeg project under the LGPLv2.1. It's built without FFmpeg's GPL parts and isn't changed.\n\nThis part is a separate file inside the app (libffmpegJNI.so). You may change it and put your own version in: build it with the linked source and https://github.com/HARDWELL9191/AniTrack/tree/jellyreco-android/android/tools, replace the file in the APK and sign it with your own key.",
+  "match": [],
+  "libs": [
+   "libffmpegJNI.so"
+  ]
+ },
+ {
+  "name": "FFmpeg (backup player)",
+  "by": "the FFmpeg developers",
+  "version": "9.1",
+  "licence": "LGPL 3 or later",
+  "file": "lgpl-3.0.txt",
+  "source": "https://github.com/FFmpeg/FFmpeg/tree/n9.1",
+  "note": "This software uses libraries from the FFmpeg project under the LGPLv3. It's built without FFmpeg's GPL parts and isn't changed.\n\nThis part is a separate file inside the app (the libav… and libsw… files). You may change it and put your own version in: build it with the linked source and https://github.com/HARDWELL9191/AniTrack/tree/jellyreco-android/android/tools, replace the file in the APK and sign it with your own key.",
+  "match": [],
+  "libs": [
+   "libavcodec.so",
+   "libavformat.so",
+   "libavutil.so",
+   "libavfilter.so",
+   "libavdevice.so",
+   "libswscale.so",
+   "libswresample.so"
+  ]
+ },
+ {
+  "name": "mpv",
+  "by": "the mpv, mplayer2 and MPlayer developers",
+  "version": "0.42.0",
+  "licence": "LGPL 2.1 or later",
+  "file": "mpv.txt",
+  "source": "https://github.com/mpv-player/mpv/tree/v0.42.0",
+  "note": "Built without mpv's GPL parts and not changed.\n\nThis part is a separate file inside the app (libmpv.so). You may change it and put your own version in: build it with the linked source and https://github.com/HARDWELL9191/AniTrack/tree/jellyreco-android/android/tools, replace the file in the APK and sign it with your own key.",
+  "match": [],
+  "libs": [
+   "libmpv.so"
+  ]
+ },
+ {
+  "name": "libplacebo",
+  "by": "Niklas Haas and contributors",
+  "version": "7.387.0",
+  "licence": "LGPL 2.1 or later",
+  "file": "libplacebo.txt",
+  "source": "https://github.com/haasn/libplacebo/tree/v7.387.0",
+  "note": "Inside libmpv.so, not changed.\n\nThis part is a separate file inside the app (libmpv.so). You may change it and put your own version in: build it with the linked source and https://github.com/HARDWELL9191/AniTrack/tree/jellyreco-android/android/tools, replace the file in the APK and sign it with your own key.",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "FriBidi",
+  "by": "the FriBidi developers",
+  "version": "",
+  "licence": "LGPL 2.1 or later",
+  "file": "fribidi.txt",
+  "source": "https://github.com/fribidi/fribidi",
+  "note": "Inside libass.so and libmpv.so, not changed.\n\nThis part is a separate file inside the app (libass.so and libmpv.so). You may change it and put your own version in: build it with the linked source and https://github.com/HARDWELL9191/AniTrack/tree/jellyreco-android/android/tools, replace the file in the APK and sign it with your own key.",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "mpv-android (bridge to mpv)",
+  "by": "Ilya Zhuravlev, sfan5 and contributors",
+  "version": "",
+  "licence": "MIT License",
+  "file": "mpv-android.txt",
+  "source": "https://github.com/mpv-android/mpv-android",
+  "note": "",
+  "match": [],
+  "libs": [
+   "libplayer.so"
+  ]
+ },
+ {
+  "name": "libass-android",
+  "by": "peerless2012",
+  "version": "0.5.1",
+  "licence": "MIT License",
+  "file": "libass-android.txt",
+  "source": "https://github.com/peerless2012/libass-android",
+  "note": "",
+  "match": [
+   "io.github.peerless2012:"
+  ],
+  "libs": [
+   "libass.so",
+   "libasskt.so"
+  ]
+ },
+ {
+  "name": "libass",
+  "by": "the libass contributors",
+  "version": "",
+  "licence": "ISC License",
+  "file": "libass.txt",
+  "source": "https://github.com/libass/libass",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "HarfBuzz",
+  "by": "the HarfBuzz contributors",
+  "version": "",
+  "licence": "Old MIT License",
+  "file": "harfbuzz.txt",
+  "source": "https://github.com/harfbuzz/harfbuzz",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "FreeType",
+  "by": "David Turner, Robert Wilhelm, Werner Lemberg and contributors",
+  "version": "",
+  "licence": "FreeType License",
+  "file": "freetype.txt",
+  "source": "https://freetype.org",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "Fontconfig",
+  "by": "Keith Packard and contributors",
+  "version": "",
+  "licence": "MIT-style",
+  "file": "fontconfig.txt",
+  "source": "https://gitlab.freedesktop.org/fontconfig/fontconfig",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "libunibreak",
+  "by": "Wu Yongwei, Tom Hacohen and contributors",
+  "version": "",
+  "licence": "zlib License",
+  "file": "libunibreak.txt",
+  "source": "https://github.com/adah1972/libunibreak",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "Expat",
+  "by": "the Expat maintainers",
+  "version": "",
+  "licence": "MIT License",
+  "file": "expat.txt",
+  "source": "https://github.com/libexpat/libexpat",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "libxml2",
+  "by": "Daniel Veillard and contributors",
+  "version": "",
+  "licence": "MIT License",
+  "file": "libxml2.txt",
+  "source": "https://gitlab.gnome.org/GNOME/libxml2",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "Mbed TLS",
+  "by": "the Mbed TLS contributors",
+  "version": "",
+  "licence": "Apache License 2.0",
+  "file": "mbedtls.txt",
+  "source": "https://github.com/Mbed-TLS/mbedtls",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "curl",
+  "by": "Daniel Stenberg and contributors",
+  "version": "",
+  "licence": "curl License",
+  "file": "curl.txt",
+  "source": "https://github.com/curl/curl",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "dav1d",
+  "by": "VideoLAN and the dav1d authors",
+  "version": "1.6.0",
+  "licence": "BSD 2-Clause",
+  "file": "dav1d.txt",
+  "source": "https://code.videolan.org/videolan/dav1d",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "LLVM C++ library",
+  "by": "the LLVM Project",
+  "version": "",
+  "licence": "Apache License 2.0 with LLVM exception",
+  "file": "libcxx.txt",
+  "source": "https://github.com/llvm/llvm-project",
+  "note": "",
+  "match": [],
+  "libs": [
+   "libc++_shared.so"
+  ]
+ },
+ {
+  "name": "Inter (font)",
+  "by": "The Inter Project Authors",
+  "version": "",
+  "licence": "SIL Open Font License 1.1",
+  "file": "inter.txt",
+  "source": "https://github.com/rsms/inter",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "AniList",
+  "by": "AniList",
+  "version": "",
+  "licence": "Data by AniList",
+  "file": "anilist.txt",
+  "source": "https://anilist.co",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "Kitsu",
+  "by": "Kitsu",
+  "version": "",
+  "licence": "Data by Kitsu",
+  "file": "kitsu.txt",
+  "source": "https://kitsu.app",
+  "note": "",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "Jellyfin",
+  "by": "the Jellyfin project",
+  "version": "",
+  "licence": "Unofficial client",
+  "file": "jellyfin.txt",
+  "source": "https://jellyfin.org",
+  "note": "",
+  "match": [],
+  "libs": []
+ }
+]

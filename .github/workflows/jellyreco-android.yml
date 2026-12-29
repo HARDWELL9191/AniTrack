@@ -1,0 +1,134 @@
+# JellyReco for Android: builds the player parts, the app, and tests it on emulators.
+# A release only goes out when this is started by hand with "publish" on.
+name: JellyReco Android
+on:
+  push:
+    branches: [jellyreco-android]
+  workflow_dispatch:
+    inputs:
+      publish: { type: boolean, default: false, description: "Publish the version in android/VERSION under Releases" }
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}-${{ inputs.publish }}
+  cancel-in-progress: true
+jobs:
+  engines:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: engines.tar.zst
+          key: engines-${{ hashFiles('android/tools/versions.env', 'android/tools/build_mpv.sh', 'android/tools/build_ffmpeg_audio.sh') }}
+      - name: Tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq nasm ninja-build autoconf automake libtool pkg-config gettext autopoint gperf wget
+          pip3 install --break-system-packages -q meson jinja2 jsonschema
+          . android/tools/versions.env; (yes 2>/dev/null || true) | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;$NDK" > /dev/null
+      - name: Audio decoder (LGPL)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: android/tools/build_ffmpeg_audio.sh > /tmp/a.log 2>&1 || { tail -60 /tmp/a.log; exit 1; }; tail -3 /tmp/a.log
+      - name: mpv (LGPL)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: android/tools/build_mpv.sh > /tmp/m.log 2>&1 || { tail -90 /tmp/m.log; exit 1; }; tail -30 /tmp/m.log
+      - name: Pack
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cd android/engines && M=media/libraries/decoder_ffmpeg
+          tar -c --zstd -f ../../engines.tar.zst mpv $M/src/main/java $M/src/main/AndroidManifest.xml $M/proguard-rules.txt $M/src/main/jni/CMakeLists.txt $M/src/main/jni/ffmpeg_jni.cc $M/src/main/jni/ffmpeg/android-libs $(cd . && find $M/src/main/jni/ffmpeg -name '*.h')
+          ls -l ../../engines.tar.zst
+      - uses: actions/upload-artifact@v7
+        with: { name: engines, path: engines.tar.zst, retention-days: 3 }
+
+  app:
+    needs: engines
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: engines }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: "9.9.4" }
+      - name: Player parts and shared test cases
+        run: |
+          mkdir -p android/engines && tar -x --zstd -f engines.tar.zst -C android/engines
+          android/tools/get_shared.sh
+          (yes 2>/dev/null || true) | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "ndk;30.0.16248370" "cmake;3.22.1" > /dev/null
+      - name: Signing key
+        env: { KEY: "${{ secrets.ANDROID_KEY }}", PASS: "${{ secrets.ANDROID_KEY_PASSWORD }}" }
+        run: |
+          if [ -z "$KEY" ]; then echo "::warning::no signing key"; exit 0; fi
+          umask 077; echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.p12" || { echo "::error::ANDROID_KEY isn't the text from jellyreco-base64.txt"; exit 1; }
+          keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/key.p12" -storepass:env PASS -alias jellyreco > /tmp/k 2>&1 || { echo "::error::the key doesn't open with ANDROID_KEY_PASSWORD"; exit 1; }
+          echo "the key opens"; echo "ANDROID_KEY_FILE=$RUNNER_TEMP/key.p12" >> $GITHUB_ENV
+      - name: Rules (same cases as iPhone and PC)
+        run: cd android && gradle --console=plain :app:testDebugUnitTest 2>&1 | grep -vE '^(> Task|$)' | tail -60; exit ${PIPESTATUS[0]}
+      - name: App
+        env: { ANDROID_KEY_PASSWORD: "${{ secrets.ANDROID_KEY_PASSWORD }}" }
+        run: |
+          cd android; set -o pipefail
+          gradle --console=plain :app:assembleRelease :app:listParts -Pabis=arm64-v8a 2>&1 | grep -vE '^(> Task|$)' | tail -50
+          mkdir -p ../out; cp app/build/outputs/apk/release/app-release*.apk ../out/JellyReco-$(cat VERSION).apk
+          gradle --console=plain :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=x86_64 2>&1 | grep -vE '^(> Task|$)' | tail -30
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../out/
+      - name: Licences and credits
+        run: python3 android/tools/check_licenses.py android/app/build/parts.txt out/JellyReco-*.apk
+      - name: The finished APK
+        run: |
+          B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1); A=$(ls out/JellyReco-*.apk); ls -l out
+          [ -z "$ANDROID_KEY_FILE" ] || $B/apksigner verify --print-certs $A | head -4
+          $B/aapt2 dump badging $A | grep -E "^package|^minSdk|^targetSdk|native-code"
+          $B/zipalign -c -P 16 4 $A && echo "16 KB pages OK"
+          unzip -lv $A | sort -k3 -n -r | head -25
+      - uses: actions/upload-artifact@v7
+        with: { name: app, path: out, retention-days: 14 }
+
+  samples:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg mkvtoolnix > /dev/null && android/tools/make_samples.sh "$PWD/samples"
+      - uses: actions/upload-artifact@v7
+        with: { name: samples, path: samples, retention-days: 3 }
+
+  test:
+    needs: [app, samples]
+    permissions: { contents: write }   # only for the ci-logs-android branches
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: { android: ["36", "37.0"] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: app, path: out }
+      - uses: actions/download-artifact@v8
+        with: { name: samples, path: samples }
+      - name: Test server and files
+        run: |
+          android/tools/server.sh "$PWD/samples"
+          pip3 install --break-system-packages -q rangehttpserver; (cd samples && nohup python3 -m RangeHTTPServer 8100 > /tmp/files.log 2>&1 &)
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.android }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 10G
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: android/tools/emulator_tests.sh out/app-debug.apk out/app-debug-androidTest.apk
+      - name: Publish screenshots and log to the ci-logs-android branch
+        if: always()
+        env: { TOKEN: "${{ github.token }}", V: "${{ matrix.android }}" }
+        run: |
+          cd shots; tail -c 3000000 log.txt > l && mv l log.txt
+          git init -q -b "ci-logs-android-$V"; git add -A; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Test run ${{ github.run_id }}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "ci-logs-android-$V"

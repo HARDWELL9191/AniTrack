@@ -1,0 +1,4 @@
+<!-- The dark icon's background, as on iPhone and PC. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="270" android:startColor="#313133" android:endColor="#141416" />
+</shape>

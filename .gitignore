@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
+.kotlin/
+.cxx/
+android/engines/
+android/app/src/test/resources/track_cases.json
+__pycache__/
