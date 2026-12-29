@@ -6,12 +6,15 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.jelly.jellyreco.anilist.AnimeSeries
 import com.jelly.jellyreco.data.Anime
 import com.jelly.jellyreco.data.Http
 
 class App : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        // Which AniList entries are seasons of one show; read before anything asks.
+        AnimeSeries.shared.open(filesDir, assets.open("data/anime_series.txt").use { it.reader().readText() })
         model = AppModel(this)
     }
 

@@ -7,8 +7,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.jelly.jellyreco.anilist.AniListAccount
+import com.jelly.jellyreco.anilist.AniListProblem
+import com.jelly.jellyreco.anilist.AnimeSeries
+import com.jelly.jellyreco.anilist.FinishedQuery
 import com.jelly.jellyreco.data.AccountStore
 import com.jelly.jellyreco.data.AppSettings
+import com.jelly.jellyreco.data.DiskCache
 import com.jelly.jellyreco.data.Item
 import com.jelly.jellyreco.data.Jellyfin
 import com.jelly.jellyreco.data.Query
@@ -21,6 +26,10 @@ import com.jelly.jellyreco.data.ServerProblem
 import com.jelly.jellyreco.data.SignedIn
 import com.jelly.jellyreco.data.User
 import com.jelly.jellyreco.data.UserData
+import com.jelly.jellyreco.lists.Listed
+import com.jelly.jellyreco.lists.ServerLibrary
+import com.jelly.jellyreco.lists.Storage
+import com.jelly.jellyreco.lists.Title
 import com.jelly.jellyreco.player.PlayerActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,13 +38,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** The signed-in account and everything pages share (the iPhone's AppModel). */
 class AppModel(context: Context) {
     val store = AccountStore(context)
     val settings = AppSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+    val prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)!!
+    val cache = DiskCache(File(context.cacheDir, "data"))
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     var client by mutableStateOf(open(store.saved)); private set
@@ -49,6 +62,40 @@ class AppModel(context: Context) {
     var version by mutableIntStateOf(0); private set
     var problem by mutableStateOf<String?>(null)
     private val changed = mutableStateMapOf<String, UserData>()
+
+    /** The TMDB key: encrypted here, and in your account's storage on the server. */
+    var tmdbKey by mutableStateOf(""); private set
+    var storage by mutableStateOf<Storage?>(null); private set
+    var library by mutableStateOf(ServerLibrary(this)); private set
+    private var storageOwner: Any? = null
+    val anilist = AniListAccount(this)
+
+    init {
+        settings.onChange = { storage?.changed("settings") }
+        if (client != null) connect()
+    }
+    private fun secretKey() = "tmdb|${store.saved.server}|${store.saved.user}"
+
+    /** The account's own lists, taste and AniList login. */
+    private fun connect() {
+        library.close(); library = ServerLibrary(this); tmdbKey = store.secret(secretKey()).orEmpty()
+        val mine = Any(); storageOwner = mine
+        storage = if (client == null) null else Storage({ client.takeIf { storageOwner === mine } }, scope, ::report).also { s ->
+            s.shared = settings::shared; s.own = settings::export; s.tmdbKey = { tmdbKey }
+            s.received = { phone, own, key ->
+                if (phone != null || own != null) settings.import(own, phone)
+                if (own == null) s.changed("settings")   // this app's first time on this account
+                // The phone's key and the server's keep each other filled in.
+                if (key != null && tmdbKey.isEmpty() && key.isNotEmpty()) saveKey(key) else if (key != null && tmdbKey.isNotEmpty() && key != tmdbKey) s.changed("tmdbkey")
+            }
+        }
+        anilist.sync()
+    }
+    private fun saveKey(key: String) { tmdbKey = key; store.secret(secretKey(), key.ifEmpty { null }) }
+    fun setTmdbKey(key: String) { saveKey(key.trim()); storage?.changed("tmdbkey") }
+
+    /** Does what's on the server say something about you? Unless you chose: only for its administrator. */
+    val learnFromLibrary get() = when (settings.learnFromLibrary) { "yes" -> true; "no" -> false; else -> admin }
 
     val admin get() = user?.policy?.admin ?: store.saved.currentUser?.admin ?: false
 
@@ -77,7 +124,13 @@ class AppModel(context: Context) {
             user = me
             store.saved.server?.let { id -> store.change { s -> s.updated(id, me.id) { it.copy(name = me.name, image = me.image, admin = me.policy?.admin ?: false) } } }
             val views = try { c.libraries() } catch (_: ServerProblem) { null }
-            if (c === client && views != null) libraries = views
+            if (c !== client) return
+            if (views != null) libraries = views
+            storage?.load()
+            if (c !== client) return
+            library.let { l -> scope.launch { l.ready() } }
+            me.config?.autoPlayNext?.let(settings::fromAccount)
+            moveAnimeLists()
         } catch (e: ServerProblem) {
             if (c !== client) return
             if (e.code == 401) { problem = e.message; signOut(tell = false) }
@@ -125,6 +178,7 @@ class AppModel(context: Context) {
         looking?.cancel()
         user = null; libraries = emptyList(); changed.clear()
         client = open(store.saved)
+        settings.dismissedPicks = emptyList(); moving?.cancel(); seenMoving?.cancel(); watchedCounts.clear(); connect()
         signingIn = client == null
         version++
         if (client != null) scope.launch { refresh() }
@@ -133,6 +187,8 @@ class AppModel(context: Context) {
     fun signOut(tell: Boolean = true) {
         val old = client
         if (tell && old != null) scope.launch { old.logout() }
+        if (tell) forget(store.saved.server, store.saved.user)   // its AniList login too; not when only the sign-in expired
+        scope.launch { cache.clear("reco-") }
         store.change { s -> (if (s.server != null && s.user != null) s.withoutUser(s.server, s.user) else s).next() }
         opened()
     }
@@ -140,13 +196,14 @@ class AppModel(context: Context) {
     /** Removing a saved account also signs it out on the server. */
     fun remove(server: SavedServer, user: SavedUser) {
         if (server.id == store.saved.server && user.id == store.saved.user) return signOut()
-        logout(server, listOf(user)); store.change { it.withoutUser(server.id, user.id) }
+        logout(server, listOf(user)); forget(server.id, user.id); store.change { it.withoutUser(server.id, user.id) }
     }
     fun remove(server: SavedServer) {
         val current = server.id == store.saved.server
-        logout(server, server.users); store.change { it.withoutServer(server.id) }
+        logout(server, server.users); server.users.forEach { forget(server.id, it.id) }; store.change { it.withoutServer(server.id) }
         if (current) { store.change(Saved::next); opened() }
     }
+    private fun forget(server: String?, user: String?) { store.secret("anilist-token|$server|$user", null); store.secret("tmdb|$server|$user", null) }
     private fun logout(server: SavedServer, users: List<SavedUser>) {
         val url = server.urls.first().toHttpUrlOrNull() ?: return
         scope.launch { users.forEach { Jellyfin(store.device, url, it.token, it.id).logout() } }
@@ -171,15 +228,130 @@ class AppModel(context: Context) {
     }
     suspend fun togglePlayed(i: Item) {
         val on = !played(i); val d = data(i) ?: UserData()
-        if (change(i, if (on) d.copy(played = true, position = 0, percent = null) else d.copy(played = false)) { it.setPlayed(i.id, on).copy(played = on) }) version++
+        if (change(i, if (on) d.copy(played = true, position = 0, percent = null) else d.copy(played = false)) { it.setPlayed(i.id, on).copy(played = on) }) {
+            version++; library.changed()
+            // A finished movie or show leaves My List; one episode of it doesn't take it off.
+            if (on && i.type in setOf("Movie", "Series", "Video") && onList(i)) toggleList(i)
+            if (on) scope.launch { finishedSomething(listOf(i.id)) }
+        }
     }
     suspend fun toggleFavourite(i: Item) {
         val on = !favourite(i)
-        change(i, (data(i) ?: UserData()).copy(favourite = on)) { it.setFavourite(i.id, on).copy(favourite = on) }
+        if (change(i, (data(i) ?: UserData()).copy(favourite = on)) { it.setFavourite(i.id, on).copy(favourite = on) }) library.changed()
     }
 
     /** A video was closed and the server knows where: what was shown before is out of date. */
-    fun watched(items: Collection<String>) { items.forEach(changed::remove); version++ }
+    fun watched(items: Collection<String>) { items.forEach(changed::remove); version++; library.changed(items.toList()); scope.launch { finishedSomething(items) } }
+
+    /** Jellyfin's own thumbs-down. */
+    fun notForMe(i: Item) = i.id in settings.dismissedPicks || data(i)?.likes == false
+
+    // My List, Watched and Not for me. Anime is on AniList: My List is your Planning list there.
+
+    private fun listId(i: Item) = if (i.type == "Episode" || i.type == "Season") i.seriesId ?: i.id else i.id
+    fun onList(i: Item) = storage?.onList(listId(i)) ?: false
+    fun onList(t: Title) = if (t.isAniList) anilist.planned(t.sourceId) else storage?.onList(t) ?: false
+    fun toggleList(i: Item) { storage?.toggle(listId(i), if (listId(i) == i.id) i.name else i.seriesName ?: i.name); library.changed() }
+    suspend fun toggleList(t: Title) {
+        if (!t.isAniList) storage?.toggle(t) else if (anilist.planned(t.sourceId)) anilist.remove(t.sourceId) else anilist.media(t.sourceId)?.let { anilist.plan(it) }
+    }
+    suspend fun removeFromList(e: Listed) { if (e.external?.isAniList == true) anilist.remove(e.external.sourceId) else { storage?.remove(e); library.changed() } }
+    suspend fun markSeen(t: Title) {
+        if (t.isAniList) { anilist.media(t.sourceId)?.let { anilist.complete(it) }; return }
+        // An anime from the movie or show picks: Completed on AniList, as every other anime.
+        val here = storage
+        if (t.isAnime && anilist.signedIn) (try { anilist.find(t, true) } catch (_: AniListProblem) { null })?.let { if (anilist.complete(it) && here?.onList(t) == true) here.toggle(t); return }
+        here?.markSeen(t)
+    }
+    suspend fun markNotForMe(t: Title, on: Boolean = true) {
+        if (!t.isAniList) storage?.markNotForMe(t, on) else if (!on) anilist.undoNotForMe(t.sourceId) else anilist.media(t.sourceId)?.let(anilist::turnDown)
+    }
+
+    // Finished on the server: Completed on AniList
+
+    private var finding = false
+    private val watchedCounts = HashMap<String, Triple<String, Int, Boolean>>()
+
+    /** Your AniList list was read. */
+    fun animeListRead() { moveAnimeLists(); scope.launch { findFinished() } }
+
+    /** Regular episodes watched, and whether that's all of them. A file with two episodes counts as two. */
+    private suspend fun seen(c: Jellyfin, series: String): Pair<Int, Boolean> = coroutineScope {
+        val seasons = async { c.seasons(series) }; val all = c.episodes(series); val specials = seasons.await().filter { it.isSpecialsSeason }.mapTo(HashSet()) { it.id }
+        val regular = all.filter { !it.isSpecialEpisode && it.seasonId !in specials && it.location != "Virtual" }; val seen = regular.filter { it.played }
+        seen.sumOf { maxOf(1, (it.numberEnd ?: it.number ?: 0) - (it.number ?: 0) + 1) } to (regular.isNotEmpty() && seen.size == regular.size)
+    }
+
+    /** Was that the end of an anime show, or an anime movie? */
+    private suspend fun finishedSomething(items: Collection<String>) {
+        val c = client ?: return; if (!anilist.signedIn || !settings.anilistMarkFinished) return
+        val done = HashSet<String>()
+        for (id in items) try {
+            var i = c.item(id); if (!i.played && i.type != "Series") continue
+            if (i.type == "Episode" || i.type == "Season") i = c.item(i.seriesId?.takeIf(done::add) ?: continue)
+            if (i.type != "Series" && i.type != "Movie") continue
+            val movie = i.type == "Movie"; val ids = AnimeSeries.shared.ids(i.ids, movie); if (ids.isEmpty()) continue
+            val (count, all) = if (movie) 1 to true else seen(c, i.id); if (!all) continue
+            if (!anilist.loadedOnce) anilist.reload()
+            val f = anilist.checkFinished(listOf(FinishedQuery(i.id, ids, movie, count))).firstOrNull()
+            if (c !== client) return
+            if (f != null) anilist.markFinished(f)
+        } catch (e: java.io.IOException) { if (c === client) problem = "Couldn't update your AniList: ${e.message}" }   // found again when your list is read next
+    }
+
+    /** Everything finished on the server that AniList doesn't have as Completed, or without a score. */
+    private suspend fun findFinished() {
+        val c = client ?: return; if (finding || !anilist.signedIn) return
+        finding = true
+        try {
+            library.ready(); val all = ArrayList<FinishedQuery>()
+            for (i in library.items.toList()) {
+                val movie = i.type == "Movie"; val d = data(i); val total = i.allCount ?: 0; val open = d?.unplayed ?: total
+                if (if (movie) d?.played != true else total == 0 || open >= total) continue
+                val ids = AnimeSeries.shared.ids(i.ids, movie); if (ids.isEmpty() || ids.all { x -> anilist.entry(x)?.let { it.status == "COMPLETED" && it.points > 0 } == true }) continue
+                if (movie) { all += FinishedQuery(i.id, ids, true, 1); continue }
+                val at = "$total/$open"; val n = watchedCounts[i.id]?.takeIf { it.first == at } ?: seen(c, i.id).let { Triple(at, it.first, it.second) }.also { if (c !== client) return; watchedCounts[i.id] = it }
+                if (n.third) all += FinishedQuery(i.id, ids, false, n.second)
+            }
+            val found = anilist.checkFinished(all); if (c === client) anilist.found(found)
+        } catch (_: java.io.IOException) {} finally { finding = false }   // tried again with the next refresh
+    }
+
+    // Anime saved on the server from before it moved to AniList: put there once, then taken off the server's list
+
+    private var moving: Job? = null; private var seenMoving: Job? = null
+
+    private fun moveAnimeLists() {
+        val s = storage ?: return; val viewer = anilist.viewer?.id ?: return; if (!s.loaded || !anilist.signedIn || !anilist.loadedOnce) return
+        val who = "${store.saved.server}|${client?.userId}|$viewer"
+        fun here() = storage === s && anilist.viewer?.id == viewer
+        val doneKey = "anilist-moved-lists|$who"
+        if (moving?.isActive != true && !prefs.getBoolean(doneKey, false)) moving = scope.launch {
+            var all = true
+            for (t in s.myList.mapNotNull { it.external }.filter { it.isAnime && !it.isAniList }) {
+                if (!here()) return@launch
+                try { anilist.find(t)?.let { x -> if (anilist.entry(x.id) != null || anilist.plan(x)) { if (here() && s.onList(t)) s.toggle(t) } else all = false; delay(AniListAccount.SPACING) } } catch (_: AniListProblem) { all = false }
+            }
+            for (t in s.notForMe.filter { it.isAnime && !it.isAniList }) {
+                if (!here()) return@launch
+                try { anilist.find(t)?.let { x -> if (anilist.entry(x.id) == null) anilist.turnDown(x); s.markNotForMe(t, false) }; delay(700) } catch (_: AniListProblem) { all = false }
+            }
+            if (all && here()) prefs.edit().putBoolean(doneKey, true).apply()
+        }
+        if (seenMoving?.isActive != true) seenMoving = scope.launch {
+            val key = "anilist-unknown-seen|$who"; val unknown = prefs.getStringSet(key, null).orEmpty().toMutableSet()
+            for (t in s.seen.filter { it.isAnime && !it.isAniList && it.id !in unknown }) {
+                if (!here()) return@launch
+                try {
+                    val x = anilist.find(t, true)
+                    if (x == null) { unknown += t.id; prefs.edit().putStringSet(key, unknown.toSet()).apply() }
+                    // One you're watching, paused or dropped there keeps its place.
+                    else if (anilist.entry(x.id)?.let { it.status != "PLANNING" } == true || anilist.complete(x, false)) { if (here()) s.markSeen(t, false) }
+                } catch (_: AniListProblem) {}   // next time
+                delay(AniListAccount.SPACING)
+            }
+        }
+    }
 
     // Playing
 

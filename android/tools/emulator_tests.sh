@@ -2,6 +2,9 @@
 # Runs on the emulator (see the workflow). Screenshots end up in shots/.
 set -uo pipefail
 mkdir -p shots; P=com.jelly.jellyreco; R="$P.test/androidx.test.runner.AndroidJUnitRunner"
+# Google's Android 17 emulator kills its own screen service when that samples colours behind the navigation bar (a known fault
+# of its image, not of apps): switched off, before anything is installed.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 37 ]; then adb root; sleep 3; adb wait-for-device; adb shell setprop debug.sf.luma_sampling 0; adb shell stop; sleep 2; adb shell start; sleep 10; fi
 # Installed only once Android has really started (its own services were still crashing on Android 17 otherwise).
 # "Booted" can come before a restart of its system: ready is only when its services answer five times in a row.
 ok=0; for i in $(seq 150); do

@@ -9,6 +9,12 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -19,18 +25,53 @@ class AppSettings(private val store: SharedPreferences) {
             // A value of another type (from an older version) counts as not set.
             fun saved(): T = if (store.contains(p.name)) runCatching { read(p.name) }.getOrNull() ?: default else default
             var state by mutableStateOf(saved())
-            reload[p.name] = { state = saved() }
+            reload[p.name] = { state = saved() }; kinds[p.name] = default
             return object : ReadWriteProperty<AppSettings, T> {
                 override fun getValue(thisRef: AppSettings, property: KProperty<*>) = state
                 override fun setValue(thisRef: AppSettings, property: KProperty<*>, value: T) {
                     state = value
                     store.edit { write(property.name, value) }
+                    if (property.name !in LOCAL) onChange?.invoke(property.name)
                 }
             }
         }
     }
 
     private val reload = HashMap<String, () -> Unit>()
+    private val kinds = HashMap<String, Any?>()
+
+    // Sync with the server
+
+    /** After a synced setting was changed here; not for what came from the server. */
+    var onChange: ((String) -> Unit)? = null
+
+    /** Everything set on this phone, for this app's own record on the server. */
+    fun export(): JsonObject = JsonObject(store.all.filterKeys { it in kinds && it !in LOCAL }.mapNotNull { (k, v) -> when (v) { is Boolean -> k to JsonPrimitive(v); is Number -> k to JsonPrimitive(v); is String -> k to JsonPrimitive(v); else -> null } }.toMap())
+
+    /** The few that count on every device, in the iPhone's own form. An unset one, and an empty client ID, is never sent. */
+    fun shared(): Map<String, JsonElement> = buildMap {
+        for (k in SHARED) if (store.contains(k)) when (val v = store.all[k]) { is Boolean -> put(k, JsonPrimitive(v)); is String -> if (v.isNotEmpty() || k != "anilistClientId") put(k, JsonPrimitive(v)) }
+        if (learnFromLibrary.isNotEmpty()) put("learnFromLibrary", JsonPrimitive(learnFromLibrary == "yes"))
+    }
+
+    /** From the server: this app's own record, then the shared ones from the iPhone's. A value of the wrong kind is left out. */
+    fun import(own: JsonObject?, phone: JsonObject?) {
+        val all = own.orEmpty().filterKeys { it in kinds && it !in LOCAL } + phone.orEmpty().filterKeys { it in SHARED } +
+            ((phone?.get("learnFromLibrary") as? JsonPrimitive)?.booleanOrNull?.let { mapOf("learnFromLibrary" to JsonPrimitive(if (it) "yes" else "no")) }.orEmpty())
+        store.edit {
+            for ((k, x) in all) {
+                val v = x as? JsonPrimitive ?: continue
+                when (kinds[k]) {
+                    is Boolean -> v.booleanOrNull?.takeIf { !v.isString }?.let { putBoolean(k, it) }; is Int -> v.intOrNull?.let { putInt(k, it) }; is Float -> v.floatOrNull?.let { putFloat(k, it) }
+                    else -> if (v.isString && !(k == "anilistClientId" && v.content.isEmpty())) putString(k, v.content)
+                }
+            }
+        }
+        all.keys.forEach { reload[it]?.invoke() }
+    }
+    /** Jellyfin's own account setting; not a change made here. */
+    fun fromAccount(autoPlay: Boolean) { if (autoPlay != autoPlayNext) { store.edit { putBoolean("autoPlayNext", autoPlay) }; reload["autoPlayNext"]?.invoke() } }
+
     private fun flag(d: Boolean) = Saved(d, { store.getBoolean(it, d) }, { k, v -> putBoolean(k, v) })
     private fun number(d: Int) = Saved(d, { store.getInt(it, d) }, { k, v -> putInt(k, v) })
     private fun decimal(d: Float) = Saved(d, { store.getFloat(it, d) }, { k, v -> putFloat(k, v) })
@@ -118,9 +159,14 @@ class AppSettings(private val store: SharedPreferences) {
     fun resetPlayer() {
         store.edit { PLAYER.forEach(::remove) }
         PLAYER.forEach { reload[it]?.invoke() }
+        onChange?.invoke("player")
     }
 
     companion object {
+        /** Belong to this phone or this account, not to the synced settings. */
+        private val LOCAL = setOf("dismissedPicks", "requireUnlock")
+        /** Written into the iPhone's record too, as the PC app does. */
+        private val SHARED = setOf("useOnDeviceAI", "recoSource", "includeWatchingAsLiked", "anilistMarkFinished", "anilistClientId", "anilistHideChinese", "anilistIncludeUnreleased", "anilistTitleLanguage")
         val ACTIONS = setOf("ask", "skip", "skipOnce", "none")
         val SEGMENTS = mapOf("Intro" to "ask", "Recap" to "ask", "Outro" to "ask", "Preview" to "ask", "Commercial" to "skip")
         val SEGMENT_NAMES = listOf("Intro" to "Intro", "Recap" to "Recap", "Outro" to "Credits", "Preview" to "Preview", "Commercial" to "Ads")

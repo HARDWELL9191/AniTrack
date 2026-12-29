@@ -32,10 +32,14 @@ class SeasonRoots(private val client: AniListClient) {
     private val media = HashMap<Int, Media>()
     private val saved = HashMap<Int, Found>()
 
+    /** The first season this one is shown as, if that was looked up. */
+    fun root(id: Int): Media? = saved[id]?.root
+    fun laterSeasons(root: Int): List<Media> = saved.filterValues { it.root?.id == root }.keys.mapNotNull(media::get)
+
     suspend fun resolve(later: List<Media>, start: List<Media>, wait: Boolean): Map<Int, Found> {
         val out = HashMap<Int, Found>(); val open = later.filter { m -> saved[m.id]?.also { out[m.id] = it } == null }
         if (open.isEmpty()) return out
-        val known = HashMap(media); start.forEach { known[it.id] = it }
+        val known = HashMap(media); start.forEach { known[it.id] = it }; later.forEach { media[it.id] = it }
         fun walk(m: Media): Triple<Media?, List<Int>, Int?> {
             val seen = hashSetOf(m.id); val chain = ArrayList<Int>(); var now = m; var root: Media? = null
             while (seen.size < 15) {

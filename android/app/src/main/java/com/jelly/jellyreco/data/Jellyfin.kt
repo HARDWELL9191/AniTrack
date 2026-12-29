@@ -34,6 +34,7 @@ data class Item(
     @SerialName("Id") val id: String,
     @SerialName("Name") val name: String = "",
     @SerialName("Type") val type: String = "",
+    @SerialName("OriginalTitle") val original: String? = null,
     @SerialName("CollectionType") val collectionType: String? = null,
     @SerialName("IsFolder") val isFolder: Boolean = false,
     @SerialName("SeriesId") val seriesId: String? = null,
@@ -115,6 +116,7 @@ data class Item(
     @SerialName("PlaybackPositionTicks") val position: Long = 0, @SerialName("Played") val played: Boolean = false,
     @SerialName("IsFavorite") val favourite: Boolean = false, @SerialName("PlayedPercentage") val percent: Double? = null,
     @SerialName("UnplayedItemCount") val unplayed: Int? = null, @SerialName("LastPlayedDate") val lastPlayed: String? = null,
+    @SerialName("PlayCount") val count: Int? = null, @SerialName("Likes") val likes: Boolean? = null,
 )
 @Serializable data class Chapter(@SerialName("StartPositionTicks") val start: Long = 0, @SerialName("Name") val name: String? = null, @SerialName("ImageTag") val image: String? = null)
 @Serializable data class Named(@SerialName("Name") val name: String? = null, @SerialName("Id") val id: String? = null)

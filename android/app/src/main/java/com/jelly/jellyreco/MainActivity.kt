@@ -1,5 +1,6 @@
 package com.jelly.jellyreco
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -80,9 +81,13 @@ class Pages : ViewModel() {
 class MainActivity : ComponentActivity() {
     private val pages: Pages by viewModels()
 
+    private fun signInLink(i: Intent) { i.data?.takeIf { it.scheme == "jellyreco" && it.host == "auth" }?.let { App.model.anilist.cameBack(it); i.data = null } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); signInLink(intent) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        signInLink(intent)
         val first = if (savedInstanceState == null) intent.getIntExtra("tab", 0) else -1
         setContent {
             val m = App.model
@@ -95,7 +100,7 @@ class MainActivity : ComponentActivity() {
                         if (m.signingIn) { SignInFlow(); OverlayHost(null) } else Tabs(m, navigator)
                     }
                     // Back in the app without libraries (the server wasn't reachable before, e.g. VPN off): try again.
-                    LifecycleResumeEffect(m.account) { if (m.client != null && m.libraries.isEmpty()) m.scope.launch { m.refresh() }; onPauseOrDispose { } }
+                    LifecycleResumeEffect(m.account) { if (m.client != null && m.libraries.isEmpty()) m.scope.launch { m.refresh() } else m.library.refreshIfOlder(3); onPauseOrDispose { } }
                 }
             }
         }
