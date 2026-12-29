@@ -83,7 +83,9 @@ fun Field(state: TextFieldState, hint: String, secret: Boolean = false, type: Ke
     val p = LocalPalette.current
     val style = textStyle(17.sp, align = if (end) TextAlign.End else TextAlign.Start)
     val modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint }
-    val done = onDone?.let { go -> KeyboardActionHandler { go() } }
+    // Go, Search and Done close the keyboard, as on the iPhone; without anything to do they're Android's own.
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val done = onDone?.let { go -> KeyboardActionHandler { if (action != ImeAction.Next) focus.clearFocus(); go() } }
     val box = TextFieldDecorator { inner ->
         Box(if (plain) Modifier.fillMaxWidth() else Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 12.dp), if (end) Alignment.CenterEnd else Alignment.CenterStart) { if (state.text.isEmpty()) Txt(hint, size = 17.sp, color = p.secondary); inner() }
     }

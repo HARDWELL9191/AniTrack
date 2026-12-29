@@ -17,7 +17,7 @@ adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own "Viewing full screen" note
 adb logcat -G 16M; adb logcat -c; fail=0
 # Everything that matters, from the start: Android itself only keeps the end.
-(adb logcat -v time JellyReco:V System.out:I AndroidRuntime:E ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V MediaCodec:W CCodec:W Codec2Client:W libc:F DEBUG:F '*:S' > shots/app-log.txt &)
+(adb logcat -v time JellyReco:V System.out:I AndroidRuntime:E ActivityManager:E ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V MediaCodec:W CCodec:W Codec2Client:W libc:F DEBUG:F '*:S' > shots/app-log.txt &)
 # A test that waits too long leaves a note: what every thread of the app is doing at that moment, and how busy it is.
 F=/sdcard/Android/data/$P/files/stuck.txt
 (n=0; while sleep 3; do if adb shell "ls $F" 2>/dev/null | grep -q stuck; then n=$((n+1)); I=$(adb shell pidof $P | tr -d '\r'); adb shell top -H -b -n 1 -p "$I" 2>/dev/null | head -25 > shots/stuck-$n.txt; adb shell debuggerd -b "$I" >> shots/stuck-$n.txt 2>&1; adb shell rm "$F"; fi; done) &
@@ -27,9 +27,8 @@ run() { one "$@"; if grep -q "System has crashed" /tmp/run.txt; then echo "::war
 one() { echo "== $*"; adb shell am instrument -w -r "$@" "$R" | tee /tmp/run.txt | grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|AssertionError|Error|Exception|^OK|^FAILURES|^Tests run|at com.jelly' | awk '!s[$0]++'; }
 wm() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 2; }
 if [ "${ONLY_LOOK:-}" = "" ]; then wm 1080x2400 420; run -e notClass "$P.AppTest#g1_forYou"; fi
-# A cold start: how long it takes, and what the app's main thread does meanwhile.
-adb shell am force-stop $P; sleep 2; (adb shell am start -W -n $P/com.jelly.jellyreco.MainActivity > shots/start-time.txt 2>&1 &)
-for n in 1 2 3 4 5 6 7 8; do I=$(adb shell pidof $P | tr -d '\r'); if [ -n "$I" ]; then { echo "== $n $(date +%s.%N)"; adb shell debuggerd -b "$I" 2>/dev/null | awk '/sysTid=/{p=(++k==1)} p' | head -45; } >> shots/start-threads.txt; fi; sleep 0.2; done
+# A cold start, five times: how long it takes.
+for n in 1 2 3 4 5; do adb shell am force-stop $P; sleep 2; adb shell am start -W -n $P/com.jelly.jellyreco.MainActivity | grep TotalTime; sleep 3; done | tee shots/start-time.txt
 # The iPhone 17 Pro's screen (402 x 874 points), dark: its pages can be laid over the iPhone app's own screenshots.
 wm 1206x2622 480; adb shell cmd uimode night yes; sleep 2; run -e class "$P.AppTest#g1_forYou,$P.AppTest#g2_lists,$P.AppTest#g3_ratingAndPosterMenu,$P.AppTest#h5_identify,$P.AppTest#h1_settingsPages" -e look iphone; adb shell cmd uimode night no
 # The For You card on a small, a normal (Pixel 6) and a large phone, and with very large text.
@@ -39,6 +38,8 @@ wm 1600x2560 320; run -e class "$P.AppTest#g2_lists" -e look tablet
 wm 2400x1080 420; run -e class "$P.AppTest#g1_forYou" -e look side
 wm 1080x2400 420; adb shell settings put system font_scale 1.8; sleep 2; run -e class "$P.AppTest#g1_forYou" -e look bigtext; adb shell settings put system font_scale 1.0
 adb logcat -d -s JellyReco | tail -400
+# "JellyReco isn't responding" fails the run, and what the app was doing then is kept.
+if grep -q "ANR in $P" shots/app-log.txt; then fail=1; echo "Error: the app stopped responding"; grep -A6 "ANR in $P" shots/app-log.txt | head -20; for t in $(adb shell ls /data/anr | tr -d '\r' | head -3); do adb shell cat "/data/anr/$t" > "shots/$t.txt"; done; fi
 for t in $(adb shell ls /data/tombstones 2>/dev/null | tr -d '\r' | grep -v pb | head -4); do echo "-- $t"; adb shell cat /data/tombstones/$t | grep -E 'Cmdline|^Abort message|^ +#0[0-9]' | head -14; done
 adb pull "/sdcard/Android/data/$P/files/." shots/ > /dev/null
 adb logcat -d > shots/log.txt; grep -E 'FATAL EXCEPTION|Fatal signal|ANR in com.jelly' -A12 shots/log.txt | head -60

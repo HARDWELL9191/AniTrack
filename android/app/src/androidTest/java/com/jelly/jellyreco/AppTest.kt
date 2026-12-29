@@ -123,8 +123,8 @@ class AppTest {
         device.findObject(By.clazz("android.widget.EditText")).click(); Thread.sleep(1_500); device.executeShellCommand("input text 10.0.2.2:8096"); Thread.sleep(800); shot("start-typed"); device.findObject(By.text("Connect")).click()
         assertNotNull("who's watching", device.wait(Until.findObject(By.text("Who's watching?")), 30_000)); Thread.sleep(1_500); shot("start-users")
         // A wrong password says so and nothing else happens.
-        device.findObject(By.text("tester")).click(); Thread.sleep(1_500); device.executeShellCommand("input text wrong"); device.executeShellCommand("input keyevent 66")
-        assertNotNull("a wrong password", device.wait(Until.findObject(By.text("Wrong username or password.")), 20_000)); shot("start-wrong")
+        device.findObject(By.text("tester")).click(); Thread.sleep(1_500); device.executeShellCommand("input text wrong"); Thread.sleep(800); shot("start-password"); device.executeShellCommand("input keyevent 66")
+        val wrong = device.wait(Until.findObject(By.text("Wrong username or password.")), 20_000); shot("start-wrong"); assertNotNull("a wrong password", wrong)
         device.findObject(By.text("tester")).click(); Thread.sleep(1_000); device.executeShellCommand("input text test1234"); device.executeShellCommand("input keyevent 66")
         assertNotNull("Home", device.wait(Until.findObject(By.text("My Media")), 40_000)); assertEquals("tester", com.jelly.jellyreco.data.AccountStore(context).saved.currentUser?.name); Thread.sleep(2_000); shot("start-home")
     }
@@ -148,7 +148,7 @@ class AppTest {
 
     @Test fun a2_moreMenuAndInfo() {
         file("plain.mkv", 1.0)
-        fun more() { if (device.findObject(By.desc("More")) == null) device.click(device.displayWidth / 2, device.displayHeight / 3); tap(By.desc("More")) }
+        fun more() { for (i in 0 until 5) { if (device.wait(Until.findObject(By.desc("More")), 2_000) != null) break; device.click(device.displayWidth / 2, device.displayHeight / 3) }; tap(By.desc("More")) }
         player()!!.let { a -> inst.runOnMainSync { a.model.engine.value?.let { if (!it.state.value.paused) it.pause() } } }   // paused, the buttons stay
         more(); for (t in listOf("Playback Speed", "Aspect Ratio", "Lock Rotation", "Lock Controls", "Playback Info")) assertNotNull(t, device.wait(Until.findObject(By.text(t)), 5_000))
         shot("player-more")
@@ -479,6 +479,6 @@ class AppTest {
         assertNotNull(wait("You watched every season")); Thread.sleep(2_500); shot("$look-rate-finished"); device.findObject(By.text("Later")).click(); Thread.sleep(1_000)
         inst.runOnMainSync { a.ratePrompt = asked.first().main }; assertNotNull(wait("How did you like it?")); Thread.sleep(2_000); shot("$look-rate-popup"); device.findObject(By.text("Skip")).click(); assertTrue(device.wait(Until.gone(By.text("How did you like it?")), 5_000))
         inst.runOnMainSync { a.found(emptyList()) }
-        open(0); assertNotNull(wait("Next Up")); Thread.sleep(2_000); val card = wait("Test Show")!!.visibleBounds; device.swipe(card.centerX(), card.top - 150, card.centerX(), card.top - 150, 200); assertNotNull("the menu", wait("Mark as watched", 5)); Thread.sleep(800); shot("$look-poster-menu"); device.pressBack()
+        open(0); assertNotNull(wait("Next Up")); Thread.sleep(2_000); val card = (wait("Test Show") ?: run { shot("not-found"); throw AssertionError("no Test Show in Next Up") }).visibleBounds; device.swipe(card.centerX(), card.top - 150, card.centerX(), card.top - 150, 200); assertNotNull("the menu", wait("Mark as watched", 5)); Thread.sleep(800); shot("$look-poster-menu"); device.pressBack()
     }
 }
