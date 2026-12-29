@@ -118,3 +118,14 @@ class HangWatch(private val limit: Double = 12.0) {
         return now - since >= limit
     }
 }
+
+/** For 12 seconds after another track was chosen: says when nothing moved for 1.5 seconds although it should play. At most three times. */
+class SwitchWatch(private val start: Double) {
+    private var at = -1.0; private var since = start; private var told = 0
+    fun stands(now: Double, position: Double, waits: Boolean): Boolean {
+        if (waits || position != at) { at = position; since = now; return false }
+        if (now - since < 1.5 || told >= 3) return false
+        told++; since = now; return true
+    }
+    fun over(now: Double) = now - start > 12
+}

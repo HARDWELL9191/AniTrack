@@ -113,4 +113,13 @@ class PlaybackTest {
             val new = read(com.jelly.jellyreco.player.FontName.renamed(font, "sans-serif", style)); assertEquals("sans-serif", new.family); assertEquals(read(font).numGlyphs, new.numGlyphs)
         }
     }
+
+    /** mpv can stop reading after a track switch, at once or after playing what it still had. */
+    @Test fun aFilmThatStandsStillAfterASwitch() {
+        fun told(paused: Boolean = false, position: (Double) -> Double): List<Double> { val w = com.jelly.jellyreco.player.SwitchWatch(100.0); return (1..50).map { 100 + it * 0.3 }.filter { !w.over(it) && w.stands(it, position(it - 100), paused) } }
+        assertEquals("plays on", 0, told { it }.size)
+        assertEquals("paused", 0, told(paused = true) { 0.0 }.size)
+        assertTrue("stands still from the start", told { 0.0 }.first() < 102.2); assertTrue("not for ever", told { 0.0 }.size == 3)
+        assertTrue("after a moment", told { minOf(it, 0.167) }.first() < 102.5)
+    }
 }

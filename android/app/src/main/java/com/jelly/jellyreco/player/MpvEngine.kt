@@ -204,14 +204,19 @@ class MpvEngine(private val context: Context, private val options: EngineOptions
      * Another track makes mpv read the file again from here. When it had all of the file already, it can miss that (0.42: a request that
      * comes before its "end of file" mark is taken off starts nothing) and then waits for ever. Going to the same place starts the reading.
      */
+    private var watch: Runnable? = null
+    private fun now() = android.os.SystemClock.elapsedRealtime() / 1000.0
     private fun track(property: String, id: String) {
         fun all() = MPVLib.getPropertyString("demuxer-cache-state")?.contains("\"eof\":true") == true
         val before = all(); MPVLib.setPropertyString(property, id); if (!before && !all()) return
-        val at = MPVLib.getPropertyDouble("time-pos") ?: 0.0
-        main.postDelayed({
-            if (released || state.value.ended || MPVLib.getPropertyBoolean("pause") == true || (MPVLib.getPropertyDouble("time-pos") ?: 0.0) != at) return@postDelayed
-            say("The new track didn't start, reading again"); seek(at)
-        }, 1_500)
+        // It may still play what was read before, so this looks for a while, not once.
+        watch?.let(main::removeCallbacks); val rule = SwitchWatch(now())
+        watch = object : Runnable { override fun run() {
+            if (released) return
+            val at = MPVLib.getPropertyDouble("time-pos") ?: 0.0
+            if (rule.stands(now(), at, MPVLib.getPropertyBoolean("pause") == true || state.value.ended)) { say("The film stood still after another track was chosen, reading again"); seek(at) }
+            if (!rule.over(now())) main.postDelayed(this, 300)
+        } }.also { main.postDelayed(it, 300) }
     }
     private var mode = Picture.Fit
     private var pinch: Float? = null
