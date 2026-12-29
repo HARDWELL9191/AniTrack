@@ -47,6 +47,11 @@ python3 "$here/make_pgs.py" subs.sup
 cp ../subs.srt ../subs.ass . 2>/dev/null
 printf '[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,48,&H0000FFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,40,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.50,0:00:05.00,Default,,0,0,0,,{\\c&H00FF00&}Coloured {\\c&HFF00FF&}subtitle test\n' > colored.ass
 make render_pgs.mkv $VB -i subs.sup -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy
+# White stored as on HDR discs (dimmer): white on an HDR video, left as it is on an SDR one (SubtitleRenderUITests).
+python3 "$here/make_pgs.py" dim.sup 127
+make render_pgs_hdr.mkv $VB -i dim.sup -map 0 -map 1 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400" -c:s copy
+make render_pgs_dim.mkv $VB -i dim.sup -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy
+mkdir -p ../render_hdr && mv render_pgs_hdr.mkv render_pgs_dim.mkv ../render_hdr/; rm -f dim.sup
 make render_dvb.ts $VB -i subs.sup -map 0 -map 1 -c:v mpeg2video -c:s dvbsub
 # DVD VobSub: ffmpeg drops the converted picture when it encodes next to a video stream, so the
 # subtitle is converted on its own first (shown from the start; the tests look at 2 s), then muxed.

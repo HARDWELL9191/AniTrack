@@ -69,4 +69,27 @@ final class SubtitleRenderUITests: XCTestCase {
             }
         }
     }
+
+    /// HDR discs store the white of picture subtitles dimmer, and it was drawn gray. On an HDR video it's white now;
+    /// the same subtitle on an SDR video keeps its color (and shows that this test can tell gray from white).
+    func testHDRPictureSubtitlesAreWhite() throws {
+        guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else {
+            throw XCTSkip("JELLYRECO_SAMPLES_URL not set")
+        }
+        let folder = base.replacingOccurrences(of: "/render", with: "/render_hdr")
+        for (file, white) in [("render_pgs_hdr.mkv", true), ("render_pgs_dim.mkv", false)] {
+            let app = XCUIApplication()
+            app.launchEnvironment["JELLYRECO_UITEST"] = "subrender"
+            app.launchEnvironment["JELLYRECO_SAMPLE"] = "\(folder)/\(file)"
+            app.launchEnvironment["JELLYRECO_OUTPUT"] = "native"
+            app.launch()
+            let state = app.staticTexts["subrender-state"]
+            wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 50)
+            let label = state.label
+            let pixels = label.range(of: #"best=brightpx:(\d+)"#, options: .regularExpression).flatMap { Int(label[$0].dropFirst(14)) } ?? -1
+            print("RESULT hdrwhite \(file): \(pixels) white pixels | \(label)")
+            if white { XCTAssertGreaterThan(pixels, 8000, label) } else { XCTAssertEqual(pixels, 0, label) }
+            app.terminate()
+        }
+    }
 }
