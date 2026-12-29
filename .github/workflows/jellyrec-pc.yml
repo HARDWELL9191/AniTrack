@@ -20,12 +20,28 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read   # the files of an earlier run
 
 env:
   # Played over HTTPS by the playback checks (this commit's own file).
   HTTPS_CLIP: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/jellyreco/tools/https_clip.mkv
 
 jobs:
+  # What passed on exactly this code isn't built and tested again: a release publishes the tested files.
+  already:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      windows: ${{ steps.look.outputs.windows }}
+      linux: ${{ steps.look.outputs.linux }}
+      player-check: ${{ steps.look.outputs.player-check }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 jellyreco/tools/already_passed.py | tee -a "$GITHUB_OUTPUT"
+
   # My List / Not for me / Already seen are shared with the iPhone app: the iPhone's own Swift model
   # types (from the jellyfin branch) must decode what this app writes, and the reverse.
   sync-check:
@@ -82,6 +98,8 @@ jobs:
   # The app's own player code against a real Jellyfin server and a real mpv: resume, seeking, tracks and
   # subtitles, as stored and converted.
   player-check:
+    needs: already
+    if: ${{ !needs.already.outputs.player-check }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -112,6 +130,8 @@ jobs:
     # Each installer is built and checked natively on its own architecture: Windows 11 on Arm
     # (Snapdragon-class) for ARM64, Windows Server 2025 for x64. The app, libmpv and the checks all
     # run as they will on that PC.
+    needs: already
+    if: ${{ !needs.already.outputs.windows }}
     name: windows (${{ matrix.arch }})
     strategy:
       fail-fast: true
@@ -306,6 +326,8 @@ jobs:
   linux:
     # Ubuntu 24.04 x86_64: the AppImage runs on distributions from 2024 on (glibc 2.39+), e.g.
     # Ubuntu 24.04+, Fedora 40+, Debian 13, Arch, openSUSE Tumbleweed, Linux Mint 22+.
+    needs: already
+    if: ${{ !needs.already.outputs.linux }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -534,7 +556,11 @@ jobs:
 
   # The page with the source of every LGPL part (kept for each version on the third-party-sources branch).
   sources:
-    needs: [windows, linux]
+    needs: [already, windows, linux]
+    if: >-
+      ${{ !cancelled() && needs.already.result == 'success'
+      && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.already.outputs.windows))
+      && (needs.linux.result == 'success' || (needs.linux.result == 'skipped' && needs.already.outputs.linux)) }}
     runs-on: ubuntu-24.04
     env:
       GITHUB_TOKEN: ${{ github.token }}
@@ -542,8 +568,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: sources-*
+          pattern: sources-windows-*
           path: found
+          run-id: ${{ needs.already.outputs.windows || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources-linux
+          path: found/sources-linux
+          run-id: ${{ needs.already.outputs.linux || github.run_id }}
+          github-token: ${{ github.token }}
       - name: The page
         run: |
           v="$(tr -d '[:space:]' < jellyreco/VERSION)"
@@ -560,8 +594,13 @@ jobs:
 
   # All builds passed: one release with all three files, so the platforms never drift apart.
   publish:
-    needs: [sync-check, player-check, windows, linux, sources]
-    if: github.ref == 'refs/heads/jellyreco'
+    needs: [already, sync-check, player-check, windows, linux, sources]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/jellyreco' && needs.already.result == 'success'
+      && needs.sync-check.result == 'success' && needs.sources.result == 'success'
+      && (needs.player-check.result == 'success' || (needs.player-check.result == 'skipped' && needs.already.outputs.player-check))
+      && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.already.outputs.windows))
+      && (needs.linux.result == 'success' || (needs.linux.result == 'skipped' && needs.already.outputs.linux)) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -593,14 +632,20 @@ jobs:
         with:
           name: JellyReco-Windows-arm64
           path: out
+          run-id: ${{ needs.already.outputs.windows || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
         with:
           name: JellyReco-Windows-x64
           path: out
+          run-id: ${{ needs.already.outputs.windows || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
         with:
           name: JellyReco-Linux-x86_64
           path: out
+          run-id: ${{ needs.already.outputs.linux || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Publish "JellyReco PC (latest build)" with all three files
         env:
           GH_TOKEN: ${{ github.token }}
