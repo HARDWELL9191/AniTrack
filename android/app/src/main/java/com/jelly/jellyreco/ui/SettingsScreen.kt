@@ -82,7 +82,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 fun opener(): (String, @Composable (PaddingValues) -> Unit) -> Unit { val nav = LocalNavigator.current; return { title, page -> nav.open(Page.Screen(title, content = page)) } }
 
 @Composable
-fun SettingsScreen() = Frame("Settings") { padding ->
+fun SettingsScreen() = Grouped { Frame("Settings") { padding ->
     val m = App.model; val open = opener(); val nav = LocalNavigator.current
     Form(padding) {
         Section(space = 28.dp) {
@@ -102,7 +102,7 @@ fun SettingsScreen() = Frame("Settings") { padding ->
             LinkRow("About", R.drawable.ic_info_fill) { open("About") { About(it) } }
         }
     }
-}
+} }
 
 /** Your picture, name, server, and whether you run it. */
 @Composable
@@ -146,7 +146,7 @@ fun ChangePassword(padding: PaddingValues, user: String, own: Boolean, close: ()
     val m = App.model; val old = rememberTextFieldState(); val a = rememberTextFieldState(); val b = rememberTextFieldState(); var problem by remember { mutableStateOf<String?>(null) }
     Form(padding) {
         Section(space = 12.dp) { if (own) FieldRow(old, "Current password", true); FieldRow(a, "New password", true); FieldRow(b, "Repeat new password", true); problem?.let { TextRow(it, true, LocalPalette.current.red) } }
-        Box(Modifier.padding(top = 20.dp).fillMaxWidth()) { TextButton("Save", { m.scope.launch { try { m.client?.changePassword(user, if (own) "${old.text}" else null, "${a.text}"); close() } catch (e: ServerProblem) { problem = e.message } } }, Modifier.fillMaxWidth(), ButtonKind.Accent, "${a.text}" == "${b.text}", large = true) }
+        SheetAction("Save", "${a.text}" == "${b.text}") { m.scope.launch { try { m.client?.changePassword(user, if (own) "${old.text}" else null, "${a.text}"); close() } catch (e: ServerProblem) { problem = e.message } } }
     }
 }
 
@@ -261,7 +261,7 @@ private fun Addresses(padding: PaddingValues, server: SavedServer, close: () -> 
             FieldRow(new, "https://jellyfin.example.com", type = KeyboardType.Uri)
             ActionRow("Add") { focus.clearFocus(); Jellyfin.addresses("${new.text}").firstOrNull()?.let { val a = "$it".trimEnd('/'); if (a !in urls) urls = urls + a }; new.clearText() }
         }
-        Box(Modifier.padding(top = 20.dp)) { TextButton("Save", { m.setAddresses(server, urls); close() }, Modifier.fillMaxWidth(), ButtonKind.Accent, urls.isNotEmpty(), large = true) }
+        SheetAction("Save", urls.isNotEmpty()) { m.setAddresses(server, urls); close() }
     }
 }
 

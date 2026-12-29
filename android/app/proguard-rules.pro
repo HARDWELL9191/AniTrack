@@ -5,3 +5,5 @@
 -keepclassmembers class androidx.media3.extractor.mkv.MatroskaExtractor { *; }
 # Media3 finds the audio decoder by its name.
 -keep class androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer { public <init>(...); }
+# The AI model runner is called from native code.
+-keep class ai.onnxruntime.** { *; }

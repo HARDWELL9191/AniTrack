@@ -1,5 +1,6 @@
 package com.jelly.jellyreco.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.size
@@ -29,12 +30,13 @@ import androidx.compose.ui.unit.sp
 import com.jelly.jellyreco.R
 
 /** The iPhone app's colours. */
-class Palette(val dark: Boolean) {
+class Palette(val dark: Boolean, sheet: Boolean = false, grouped: Boolean = false) {
     val accent = if (dark) Color(0xFFAA5CC3) else Color(0xFF8E3EA8)
     val pink = Color(0.98f, 0.45f, 0.62f)
     val pinkGlass = Color(0.86f, 0.33f, 0.50f)
-    val page = if (dark) Color.Black else Color.White
-    val card = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+    // A sheet lies higher, so it's lighter in the dark. A page of settings is grey with white cards in the light.
+    val page = if (dark) (if (sheet) Color(0xFF1C1C1E) else Color.Black) else if (grouped) Color(0xFFF2F2F7) else Color.White
+    val card = if (dark) (if (sheet) Color(0xFF2C2C2E) else Color(0xFF1C1C1E)) else if (grouped) Color.White else Color(0xFFF2F2F7)
     val text = if (dark) Color.White else Color.Black
     val secondary = if (dark) Color(0x99EBEBF5) else Color(0x993C3C43)
     val line = if (dark) Color(0x33FFFFFF) else Color(0x1F000000)
@@ -44,6 +46,10 @@ class Palette(val dark: Boolean) {
 }
 
 val LocalPalette = staticCompositionLocalOf { Palette(true) }
+
+/** The colours of a page of settings. */
+@Composable
+fun Grouped(content: @Composable () -> Unit) { val dark = LocalPalette.current.dark; androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides androidx.compose.runtime.remember(dark) { Palette(dark, grouped = true) }) { androidx.compose.foundation.layout.Box(Modifier.background(LocalPalette.current.page)) { content() } } }
 
 /** Inter has a cut for small, middle and large text, as Apple's font does. */
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)

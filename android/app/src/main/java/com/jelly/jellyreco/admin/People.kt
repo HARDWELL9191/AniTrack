@@ -32,6 +32,7 @@ import com.jelly.jellyreco.ui.Page
 import com.jelly.jellyreco.ui.PickRow
 import com.jelly.jellyreco.ui.RoundButton
 import com.jelly.jellyreco.ui.Section
+import com.jelly.jellyreco.ui.SheetAction
 import com.jelly.jellyreco.ui.TextFieldRow
 import com.jelly.jellyreco.ui.TextRow
 import com.jelly.jellyreco.ui.ToggleRow
@@ -71,7 +72,7 @@ private fun NewUser(padding: PaddingValues, done: suspend () -> Unit) {
     val name = rememberTextFieldState(); val password = rememberTextFieldState()
     Form(padding) {
         Section(space = 12.dp) { FieldRow(name, "Name"); FieldRow(password, "Password (optional)", true) }
-        Section { ActionRow("Create", R.drawable.ic_person_add, enabled = name.text.isNotBlank()) { act { c -> c.ask("POST", "Users/New", body = buildJsonObject { put("Name", "${name.text}"); if (password.text.isNotEmpty()) put("Password", "${password.text}") }); done() } } }
+        SheetAction("Create", name.text.isNotBlank()) { act { c -> c.ask("POST", "Users/New", body = buildJsonObject { put("Name", "${name.text}"); if (password.text.isNotEmpty()) put("Password", "${password.text}") }); done() } }
     }
 }
 

@@ -61,7 +61,10 @@ class AniListAccount(private val m: AppModel) {
     var completing by mutableStateOf<Pair<Int, Int>?>(null); private set
 
     /** The descriptions compared on the phone, once that's there; null without AI. */
-    var ai: (suspend (List<Pair<Media, Double>>, List<Media>) -> Map<Int, Double>?)? = null
+    var ai: (suspend (List<Pair<Media, Double>>, List<Media>) -> Map<Int, Double>?)? = { likes, others ->
+        if (!describer.allowed) null else { val v = describer.vectors(likes.map { it.first } + others); Describer.closeness(likes.mapNotNull { (m, w) -> v[m.id]?.let { it to w } }, others.mapNotNull { m -> v[m.id]?.let { m.id to it } }.toMap()) }
+    }
+    val describer by lazy { Describer(m.app) }
 
     // Everything of one login runs here, and ends with it.
     private var scope = CoroutineScope(SupervisorJob(m.scope.coroutineContext[Job]) + Dispatchers.Main.immediate)
@@ -90,9 +93,10 @@ class AniListAccount(private val m: AppModel) {
         /** Something you watched and marked Not for me isn't a show you liked. */
         val taste by lazy { if (downIds.isEmpty()) list else list.filter { it.mediaId !in downIds } }
         val matcher by lazy { Matcher(taste) }
+        var closeness: Closeness? = null
     }
     private var worked: Known? = null
-    private val known: Known get() { val l = entries; val d = dismissed; val dm = dismissedMedia; val v = seasonsVersion; return worked?.takeIf { it.list === l && it.out === d && it.outMedia === dm && it.version == v } ?: Known(l, d, dm, v).also { worked = it } }
+    private val known: Known get() { val l = entries; val d = dismissed; val dm = dismissedMedia; val v = seasonsVersion; return worked?.takeIf { it.list === l && it.out === d && it.outMedia === dm && it.version == v } ?: Known(l, d, dm, v).also { worked?.closeness?.stop(); worked = it } }
 
     val language: String get() = m.settings.anilistTitleLanguage.ifEmpty { viewer?.options?.titleLanguage.orEmpty().uppercase().let { if (it.startsWith("ENGLISH")) "english" else if (it.startsWith("NATIVE")) "native" else "romaji" } }
 
@@ -189,7 +193,13 @@ class AniListAccount(private val m: AppModel) {
     fun entry(id: Int): ListEntry? = known.byId[id]
     fun planned(id: Int) = entry(id)?.status == "PLANNING"
     fun turnedDown(id: Int) = id in known.downIds
-    fun match(media: Media): Int? = known.matcher.match(media)
+    /** Genres and tags at once; the description joins in once the phone has read it. */
+    fun match(media: Media): Int? {
+        closer; val k = known; if (!m.settings.useOnDeviceAI) return k.matcher.match(media)
+        val c = k.closeness ?: Closeness(describer, k.taste, k.matcher, scope) { closer++ }.also { k.closeness = it }
+        return c.match(media)
+    }
+    private var closer by mutableIntStateOf(0)
     /** One row per show: later seasons are folded into the earliest one on your list, whichever list each is on. */
     fun shows(vararg status: String): List<ShowRow> = known.let { k -> k.list.filter { it.status in status && it.mediaId !in k.folded }.map { e -> val l = k.later[e.mediaId].orEmpty(); ShowRow(e, l.size, l.map { it.title }) } }
     /** A score on any season counts. */

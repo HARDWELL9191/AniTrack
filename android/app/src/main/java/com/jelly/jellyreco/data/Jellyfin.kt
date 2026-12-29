@@ -91,6 +91,10 @@ data class Item(
     @SerialName("DisplayOrder") val order: String? = null,
     /** By file, then by width. */
     @SerialName("Trickplay") val trickplay: Map<String, Map<String, Trickplay>>? = null,
+    @SerialName("ChannelId") val channel: String? = null,
+    @SerialName("ChannelNumber") val channelNumber: String? = null,
+    @SerialName("CurrentProgram") val program: Named? = null,
+    @SerialName("StartDate") val starts: String? = null,
 ) {
     val playable get() = type in setOf("Movie", "Episode", "Video", "Trailer", "MusicVideo", "TvChannel", "Program", "Recording")
     val played get() = userData?.played ?: false
@@ -305,6 +309,10 @@ class Jellyfin(private val device: String, val server: HttpUrl, val token: Strin
     suspend fun onNow(): List<Item> = get<Page>(
         "LiveTv/Programs/Recommended", "userId" to userId, "isAiring" to true, "limit" to 12, "imageTypeLimit" to 1, "enableImageTypes" to IMAGES, "enableTotalRecordCount" to false, "fields" to "ChannelInfo,PrimaryImageAspectRatio",
     ).items
+
+    suspend fun channels(): List<Item> = get<Page>("LiveTv/Channels", "userId" to userId, "addCurrentProgram" to true, "enableImageTypes" to "Primary", "sortBy" to "SortName", "enableFavoriteSorting" to true).items
+    /** What's on, and what comes next. */
+    suspend fun programs(channels: List<String>, hours: Long): List<Item> { val now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS); return get<Page>("LiveTv/Programs", "userId" to userId, "channelIds" to channels, "maxStartDate" to now.plusSeconds(hours * 3600), "minEndDate" to now, "sortBy" to "StartDate", "limit" to 500).items }
 
     suspend fun seasons(series: String): List<Item> = get<Page>("Shows/$series/Seasons", "userId" to userId, "fields" to LIST, "enableUserData" to true).items
     suspend fun episodes(series: String, season: String? = null, from: String? = null, limit: Int? = null, around: String? = null): List<Item> =

@@ -1,6 +1,8 @@
 package com.jelly.jellyreco
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -8,6 +10,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.jelly.jellyreco.anilist.AnimeSeries
 import com.jelly.jellyreco.data.Http
+import com.jelly.jellyreco.player.PlayerActivity
 
 class App : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
@@ -15,6 +18,16 @@ class App : Application(), SingletonImageLoader.Factory {
         // Which AniList entries are seasons of one show; read before anything asks.
         AnimeSeries.shared.open(filesDir, assets.open("data/anime_series.txt").use { it.reader().readText() })
         model = AppModel(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var shown = 0; private var players = 0
+            override fun onActivityCreated(a: Activity, state: Bundle?) { if (a is PlayerActivity) players++ }
+            override fun onActivityDestroyed(a: Activity) { if (a is PlayerActivity) players-- }
+            override fun onActivityStarted(a: Activity) { shown++ }
+            override fun onActivityStopped(a: Activity) { shown--; if (shown == 0 && !a.isChangingConfigurations) model.leftApp(players > 0) }
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, state: Bundle) {}
+        })
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

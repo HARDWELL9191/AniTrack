@@ -1,5 +1,9 @@
 package com.jelly.jellyreco.anilist
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -61,7 +65,7 @@ class TasteProfile {
 
 /** Match % for any anime: how close it is to your AniList list. */
 class Matcher(entries: List<ListEntry>, series: AnimeSeries = AnimeSeries.shared) {
-    private val weights = TasteProfile.weights(entries, series = series)
+    val weights = TasteProfile.weights(entries, series = series)
     private val profile = TasteProfile().apply { for (e in entries) weights[e.mediaId]?.takeIf { it != 0.0 }?.let { add(e.media, it) }; finish() }
     private val ratings = entries.filter { it.points > 0 }.associate { it.mediaId to min(1.0, it.points / 100) }
     private val low: Double; private val high: Double
@@ -86,4 +90,33 @@ class Matcher(entries: List<ListEntry>, series: AnimeSeries = AnimeSeries.shared
         if (ai == null) known[m.id] = out
         return out
     }
+}
+
+/**
+ * The AI part of match %: how close a show's description is to your taste. Shows nobody read yet wait until scrolling has settled, then go in small batches.
+ * It belongs to one state of your list; a changed list gets a new one. Everything here runs on the main thread, the reading doesn't.
+ */
+class Closeness(private val reader: Describer, private val entries: List<ListEntry>, private val matcher: Matcher, private val scope: CoroutineScope, private val changed: () -> Unit) {
+    private val near = HashMap<Int, Double>(); private val shown = HashMap<Int, Int?>(); private val waiting = LinkedHashMap<Int, Media>(); private val asked = HashSet<Int>()
+    private var raw: FloatArray? = null; private var taste = FloatArray(0); private var own = emptyMap<Int, Float>(); private var low = 0.5f; private var high = 0.95f
+    private var batch: Job? = null; private val start = scope.launch { prepare() }
+
+    fun match(m: Media): Int? = if (m.id in shown) shown[m.id] else { val n = near[m.id]; if (n == null && asked.add(m.id)) { waiting[m.id] = m; schedule() }; matcher.match(m, n).also { shown[m.id] = it } }
+    fun stop() { start.cancel(); batch?.cancel() }
+
+    private suspend fun prepare() {
+        if (!reader.allowed) return
+        val w = matcher.weights; val strong = entries.filter { Math.abs(w[it.mediaId] ?: 0.0) >= 0.4 }.sortedByDescending { Math.abs(w[it.mediaId] ?: 0.0) }.take(40).map { it.media }; if (strong.isEmpty()) return
+        val v = reader.vectors(strong); val share = v.mapValues { (w[it.key] ?: 0.0).toFloat() }; val sum = Describer.sum(v.map { it.value to share.getValue(it.key) }) ?: return
+        // What your own list looks like says what's close and what isn't.
+        val sims = reader.known(entries.filter { it.status != "PLANNING" }.take(150).map { it.media }).map { (id, x) -> Describer.withoutItself(sum, x, share[id] ?: 0f) }.sorted()
+        if (sims.size >= 3) { low = sims[((sims.size - 1) * 0.1).toInt()]; high = sims[((sims.size - 1) * 0.9).toInt()] }
+        own = share; taste = Describer.unit(sum); raw = sum; put(reader.known(waiting.values.toList())); if (waiting.isNotEmpty()) schedule()
+    }
+    private fun put(v: Map<Int, FloatArray>) {
+        val sum = raw ?: return; if (v.isEmpty()) return; val span = maxOf(high - low, 0.0001f)
+        for ((id, x) in v) { val c = own[id]?.let { Describer.withoutItself(sum, x, it) } ?: Describer.dot(taste, x); near[id] = ((c - low) / span).toDouble().coerceIn(-1.0, 1.0); waiting.remove(id); shown.remove(id) }
+        changed()
+    }
+    private fun schedule() { if (raw == null) return; batch?.cancel(); batch = scope.launch { delay(2_500); while (waiting.isNotEmpty() && reader.allowed) { val now = waiting.values.take(30); now.forEach { waiting.remove(it.id) }; put(reader.vectors(now)) } } }
 }

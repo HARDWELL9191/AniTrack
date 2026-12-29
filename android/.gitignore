@@ -1,0 +1,6 @@
+
+model/
+app/src/main/assets/ai/
+app/src/test/resources/samples.json
+app/src/test/resources/vocab.txt
+app/src/androidTest/assets/samples.json

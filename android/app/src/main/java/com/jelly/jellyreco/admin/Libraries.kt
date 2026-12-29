@@ -43,6 +43,7 @@ import com.jelly.jellyreco.ui.Prompt
 import com.jelly.jellyreco.ui.RoundButton
 import com.jelly.jellyreco.ui.SearchBox
 import com.jelly.jellyreco.ui.Section
+import com.jelly.jellyreco.ui.SheetAction
 import com.jelly.jellyreco.ui.Swipe
 import com.jelly.jellyreco.ui.SwipeRow
 import com.jelly.jellyreco.ui.Switch
@@ -144,10 +145,10 @@ private fun AddLibrary(padding: PaddingValues, done: suspend () -> Unit) {
         Section("Folders", "Folders on the server. Swipe one to remove it.") { Folders(paths, { if (it !in paths) paths = paths + it }) { paths = paths - it } }
         OptionSections(o, type)
         problem?.let { Section { TextRow(it, true, LocalPalette.current.red) } }
-        Section { ActionRow("Create", R.drawable.ic_add, enabled = name.isNotBlank() && paths.isNotEmpty() && !busy && o.ready, busy = busy) { m.scope.launch {
+        SheetAction("Create", name.isNotBlank() && paths.isNotEmpty() && !busy && o.ready, busy) { m.scope.launch {
             busy = true; problem = null
             try { m.client?.ask("POST", "Library/VirtualFolders", "name" to name.trim(), "refreshLibrary" to true, "collectionType" to type.takeIf { it != "mixed" }, body = buildJsonObject { put("LibraryOptions", o.options.with("PathInfos", JsonArray(paths.map { x -> buildJsonObject { put("Path", x) } }))) }); done() } catch (e: ServerProblem) { problem = e.message } finally { busy = false }
-        } } }
+        } }
     }
 }
 

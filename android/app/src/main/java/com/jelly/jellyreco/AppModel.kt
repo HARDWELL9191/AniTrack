@@ -47,6 +47,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** The signed-in account and everything pages share (the iPhone's AppModel). */
 class AppModel(context: Context) {
+    val app: Context = context.applicationContext
     val store = AccountStore(context)
     val settings = AppSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
     val prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)!!
@@ -193,9 +194,14 @@ class AppModel(context: Context) {
     fun saveHome(changes: Map<String, String>) { val before = savingHome; val c = client; val mine = account; savingHome = scope.launch { before?.join(); try { c?.saveHomeSettings(changes) } catch (e: ServerProblem) { if (mine == account) report(e) } } }
     /** Home reads again. */
     fun changedHome() { version++ }
+    /** Something on the server is different now: every page reads again. */
+    fun changedContent() { version++; library.changed() }
 
     /** The iPhone's "Lock with Face ID": fingerprint, face or the phone's own code. */
+    /** The app is locked until you show it's you. */
     var locked by mutableStateOf(settings.requireUnlock)
+    /** Called when the whole app went to the background; not while a video is open, that may go on playing. */
+    fun leftApp(playing: Boolean) { if (settings.requireUnlock && client != null && !playing) locked = true }
 
     fun switchTo(server: SavedServer, user: SavedUser) { store.change { it.copy(server = server.id, user = user.id) }; opened() }
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import com.jelly.jellyreco.ui.ValueRow
 import com.jelly.jellyreco.ui.press
 import com.jelly.jellyreco.ui.glass
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -267,8 +269,10 @@ fun NumberRow(title: String, value: String, hint: String = "0", help: String? = 
 fun LongTextRow(title: String, value: String, help: String?, change: (String) -> Unit) = FormRow {
     Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
         val p = LocalPalette.current; Txt(title, size = 15.sp)
-        var now by remember(value) { mutableStateOf(value) }
-        androidx.compose.foundation.text.BasicTextField(now, { now = it; change(it) }, Modifier.fillMaxWidth(), textStyle = com.jelly.jellyreco.ui.textStyle(15.sp).copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent), minLines = 3, maxLines = 10)
+val state = rememberTextFieldState(value); val go by androidx.compose.runtime.rememberUpdatedState(change)
+        LaunchedEffect(value) { if ("${state.text}" != value) state.setTextAndPlaceCursorAtEnd(value) }
+        LaunchedEffect(state) { androidx.compose.runtime.snapshotFlow { "${state.text}" }.drop(1).collect { go(it) } }
+        androidx.compose.foundation.text.BasicTextField(state, Modifier.fillMaxWidth(), textStyle = com.jelly.jellyreco.ui.textStyle(15.sp).copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent), lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(3, 10))
         help?.let { Txt(it, size = 12.sp, color = p.secondary) }
     }
 }
@@ -327,7 +331,7 @@ fun PathPicker(padding: PaddingValues, files: Boolean, pick: (String) -> Unit) {
         val now = at
         Section(now ?: "Server") {
             problem?.let { TextRow(it, true, LocalPalette.current.red) }
-            if (!files && !now.isNullOrEmpty()) ActionRow("Choose this folder", R.drawable.ic_check) { pick(now) }
+            if (!files && !now.isNullOrEmpty()) com.jelly.jellyreco.ui.SheetAction("Choose") { pick(now) }
             if (!now.isNullOrEmpty()) ActionRow("Up", R.drawable.ic_arrow_upward) { val t = if (now.length > 1) now.trimEnd('/', '\\') else now; val i = t.indexOfLast { it == '/' || it == '\\' }; at = if (i < 0) null else if (t == "/") null else t.take(i).ifEmpty { "/" } }
             val l = all; if (l == null) FormRow { Spinner(size = 24.dp) }
             else l.forEach { x -> val path = x.str("Path") ?: return@forEach; val file = x.str("Type") == "File"; FormRow(icon = if (file) R.drawable.ic_doc else R.drawable.ic_folder, onClick = { if (file) pick(path) else at = path }) { Txt(x.str("Name") ?: path, Modifier.weight(1f)) } }

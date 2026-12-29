@@ -26,6 +26,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -136,16 +141,21 @@ fun DetailsScreen(item: Item) {
     LaunchedEffect(m.version) { s.load(m) }
     Box(Modifier.fillMaxSize()) {
         Frame("", over = true, actions = {
-            if (i.type in setOf("Movie", "Series", "Season", "Episode", "Video")) RoundButton(if (m.onList(i)) R.drawable.ic_bookmark_fill else R.drawable.ic_bookmark, "My List", on = m.onList(i)) { m.toggleList(i) }
-            RoundButton(if (m.favourite(i)) R.drawable.ic_heart_fill else R.drawable.ic_heart, "Favourite", if (m.favourite(i)) p.pink else p.text, m.favourite(i)) { m.scope.launch { m.toggleFavourite(i) } }
-            MenuButton({
-                buildList {
+          // One piece of glass, 44 high, with the three on it.
+          Row(Modifier.height(44.dp).glass().padding(end = 2.dp), Arrangement.spacedBy(11.5.dp), Alignment.CenterVertically) {
+            @Composable fun part(icon: Int, label: String, color: Color, on: Boolean, go: () -> Unit) = Box(Modifier.size(44.dp).press(onClick = go).semantics { contentDescription = label; selected = on }, Alignment.Center) { Icon(icon, size = 26.dp, color = color) }
+            if (i.type in setOf("Movie", "Series", "Season", "Episode", "Video")) part(if (m.onList(i)) R.drawable.ic_bookmark_fill else R.drawable.ic_bookmark, "My List", p.accent, m.onList(i)) { m.toggleList(i) }
+            part(if (m.favourite(i)) R.drawable.ic_heart_fill else R.drawable.ic_heart, "Favourite", if (m.favourite(i)) p.pink else p.text, m.favourite(i)) { m.scope.launch { m.toggleFavourite(i) } }
+            val overlays = LocalOverlays.current; var at by remember { mutableStateOf(Rect.Zero) }
+            fun menu() = buildList<MenuPart> {
                     add(MenuItem(if (m.played(i)) "Mark as unwatched" else "Mark as watched", if (m.played(i)) R.drawable.ic_visibility_off else R.drawable.ic_check_circle) { m.scope.launch { m.togglePlayed(i) } })
                     if (i.playable) add(MenuItem("Media info", R.drawable.ic_info) { info = true })
                     i.links.orEmpty().filter { it.name != null && it.url != null }.distinctBy { it.name }.forEach { l -> add(MenuItem(l.name!!, R.drawable.ic_public) { openLink(context, l.url!!) }) }
+                    if (m.admin && i.type in IDENTIFIABLE) add(MenuItem("Identify", R.drawable.ic_search) { nav.sheet("Identify", "Cancel") { pad, close -> Identify(pad, i, close) } })
                     if (m.admin) add(MenuItem("Refresh metadata", R.drawable.ic_refresh) { m.scope.launch { try { m.client?.refreshMetadata(i.id) } catch (e: ServerProblem) { m.report(e) } } })
-                }
-            }, Modifier.size(44.dp).semantics { contentDescription = "More" }) { Icon(R.drawable.ic_more_horiz, size = 24.dp, color = LocalPalette.current.accent) }
+            }
+            Box(Modifier.onGloballyPositioned { at = it.boundsInRoot() }) { part(R.drawable.ic_more_circle, "More", p.accent, false) { overlays.menu = Menu(at, menu()) } }
+          }
         }) { padding ->
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 item(key = "header") { Header(i) }

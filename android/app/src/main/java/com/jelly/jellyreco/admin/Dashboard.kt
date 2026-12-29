@@ -73,6 +73,7 @@ import com.jelly.jellyreco.ui.RoundButton
 import com.jelly.jellyreco.ui.SearchBox
 import com.jelly.jellyreco.ui.Section
 import com.jelly.jellyreco.ui.Segments
+import com.jelly.jellyreco.ui.SheetAction
 import com.jelly.jellyreco.ui.Spinner
 import com.jelly.jellyreco.ui.Swipe
 import com.jelly.jellyreco.ui.SwipeRow
@@ -215,7 +216,7 @@ private fun Message(padding: PaddingValues, session: String, close: () -> Unit) 
     val title = rememberTextFieldState("Message from the server"); val text = rememberTextFieldState()
     Form(padding) {
         Section(space = 12.dp) { FieldRow(title, "Title"); FieldRow(text, "Message") }
-        Section { ActionRow("Send", R.drawable.ic_send, enabled = text.text.isNotEmpty()) { act { it.ask("POST", "Sessions/$session/Message", body = buildJsonObject { put("Header", "${title.text}"); put("Text", "${text.text}"); put("TimeoutMs", 8000) }); close() } } }
+        SheetAction("Send", text.text.isNotEmpty()) { act { it.ask("POST", "Sessions/$session/Message", body = buildJsonObject { put("Header", "${title.text}"); put("Text", "${text.text}"); put("TimeoutMs", 8000) }); close() } }
     }
 }
 
@@ -290,7 +291,7 @@ private fun AddTrigger(padding: PaddingValues, add: (JsonObject) -> Unit) {
             if (type == "WeeklyTrigger") PickRow("Day", day, listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday").map { it to it }) { day = it }
             if (type == "IntervalTrigger") PickRow("Every", hours, listOf(1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168).map { it to "$it h" }) { hours = it }
         }
-        Section { ActionRow("Add", R.drawable.ic_add) { add(buildJsonObject { put("Type", type); if (type == "DailyTrigger" || type == "WeeklyTrigger") put("TimeOfDayTicks", ticks(minutes)); if (type == "WeeklyTrigger") put("DayOfWeek", day); if (type == "IntervalTrigger") put("IntervalTicks", ticks(hours * 60)) }) } }
+        SheetAction("Add") { add(buildJsonObject { put("Type", type); if (type == "DailyTrigger" || type == "WeeklyTrigger") put("TimeOfDayTicks", ticks(minutes)); if (type == "WeeklyTrigger") put("DayOfWeek", day); if (type == "IntervalTrigger") put("IntervalTicks", ticks(hours * 60)) }) }
     }
 }
 

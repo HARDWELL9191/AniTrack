@@ -75,6 +75,7 @@ import kotlin.math.roundToInt
 /** A page of groups. */
 @Composable
 fun Form(padding: PaddingValues, refresh: (suspend () -> Unit)? = null, content: @Composable () -> Unit) {
+    LocalSheetBar.current?.let { androidx.compose.runtime.SideEffect { it.grouped = true } }
     val rows = @Composable { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp)) { content() } }
     if (refresh == null) rows() else Refreshable(refresh, padding.calculateTopPadding()) { rows() }
 }

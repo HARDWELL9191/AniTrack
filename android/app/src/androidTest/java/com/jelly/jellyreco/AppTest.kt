@@ -12,12 +12,25 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.jelly.jellyreco.anilist.AniListClient
 import com.jelly.jellyreco.anilist.Ask
 import com.jelly.jellyreco.anilist.ListEntry
 import com.jelly.jellyreco.anilist.PageData
 import com.jelly.jellyreco.data.AppJson
+import com.jelly.jellyreco.admin.ConfigEditor
+import com.jelly.jellyreco.admin.LibraryOptions
+import com.jelly.jellyreco.admin.Store
+import com.jelly.jellyreco.admin.ask
+import com.jelly.jellyreco.admin.at
+import com.jelly.jellyreco.admin.bool
+import com.jelly.jellyreco.admin.json
+import com.jelly.jellyreco.admin.num
+import com.jelly.jellyreco.admin.obj
+import com.jelly.jellyreco.admin.objects
+import com.jelly.jellyreco.admin.str
+import com.jelly.jellyreco.admin.texts
 import com.jelly.jellyreco.data.Jellyfin
 import com.jelly.jellyreco.data.Query
 import com.jelly.jellyreco.lists.Title
@@ -125,9 +138,9 @@ class AppTest {
         device.findObject(By.text("Aspect Ratio")).click(); device.wait(Until.findObject(By.text("Fill")), 5_000)!!.click(); Thread.sleep(700); shot("player-fill")
         more(); device.wait(Until.findObject(By.text("Playback Info")), 5_000)!!.click(); assertNotNull(device.wait(Until.findObject(By.textContains("Media3 ")), 5_000)); shot("player-info")
         tap(By.desc("Close Playback Info")); Thread.sleep(400)   // it lies over the More button
-        more(); device.wait(Until.findObject(By.text("Lock Controls")), 5_000)!!.click(); Thread.sleep(600)
-        assertEquals(null, device.findObject(By.desc("More")))
-        device.click(device.displayWidth / 2, device.displayHeight / 3); device.wait(Until.findObject(By.text("Unlock Controls")), 5_000)!!.click()
+        more(); device.wait(Until.findObject(By.text("Lock Controls")), 5_000)!!.click()
+        assertTrue("the buttons go when it's locked", device.wait(Until.gone(By.desc("More")), 5_000))
+        device.click(device.displayWidth / 2, device.displayHeight / 3); device.wait(Until.findObject(By.text("Unlock")), 5_000)!!.click()
         assertNotNull(device.wait(Until.findObject(By.desc("More")), 5_000))
     }
 
@@ -247,12 +260,77 @@ class AppTest {
         device.findObject(By.text("Movies")).click(); assertNotNull(device.wait(Until.findObject(By.textContains("Test Film")), 10_000)); Thread.sleep(1_500); shot("library-movies")
     }
 
+    /** Scrolls down to a row, a bit at a time. */
+    private fun row(text: String): UiObject2 {
+        repeat(14) { n ->
+            // Not under the bar of tabs: a tap would hit that.
+            device.findObject(By.text(text))?.takeIf { it.visibleBounds.bottom < device.displayHeight * 0.86 }?.let { return it }
+            if (n == 0) device.wait(Until.findObject(By.text(text)), 4_000); device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 25); Thread.sleep(400)
+        }
+        shot("missing-" + text.replace(' ', '-')); throw AssertionError("no \"$text\" on the page")
+    }
+    private fun fine(where: String) = device.findObject(By.text("Something went wrong"))?.let { shot("wrong-$where"); throw AssertionError("$where: something went wrong") }
+
     @Test fun f2_licencesOpen() {
-        signIn(); open(4); device.wait(Until.findObject(By.text("Licences and credits")), 20_000).let { if (it == null) device.swipe(500, 1500, 500, 500, 20) }
-        shot("settings")
-        (device.findObject(By.text("Licences and credits")) ?: device.wait(Until.findObject(By.text("Licences and credits")), 5_000)).click()
-        device.wait(Until.findObject(By.text("AndroidX and Jetpack Compose")), 10_000)!!.click()
+        signIn(); open(4); row("About").click(); assertNotNull(device.wait(Until.findObject(By.textContains("not endorsed, certified")), 10_000)); Thread.sleep(800); shot("about")
+        row("Licences").click(); row("AndroidX and Jetpack Compose").click()
         assertNotNull(device.wait(Until.findObject(By.textContains("Apache License")), 10_000)); shot("licence")
+    }
+
+    /** Every page of settings opens. */
+    @Test fun h1_settingsPages() {
+        signIn(); open(4); assertNotNull(wait("Display")); Thread.sleep(800); shot("settings")
+        for ((page, inside) in listOf("Display" to "Posters", "Home" to "Section 1", "Playback" to "Playback test", "Player" to "Skip", "Subtitles" to "Size", "For You" to "AniList", "Devices & servers" to "This phone")) {
+            row(page).click(); Thread.sleep(1_500); shot("settings-" + page.replace(" & ", "-").replace(' ', '-')); fine(page); println("$page: ${wait(inside, 3) != null}"); device.pressBack(); Thread.sleep(500)
+        }
+    }
+
+    /** Every page of the dashboard opens on a real server and shows what's on it. */
+    @Test fun h2_dashboardPages() {
+        signIn(); open(4); row("Dashboard").click(); assertNotNull(wait("Branding")); Thread.sleep(500); shot("dashboard")
+        for ((page, inside) in listOf("General" to "Server name", "Branding" to "Splash", "Users" to "tester", "Libraries" to "Movies", "Display" to "", "Metadata" to "", "NFO settings" to "", "Transcoding" to "Hardware acceleration", "Resume" to "Minimum", "Streaming" to "bitrate",
+            "Trickplay" to "", "Devices" to "Last used", "Activity" to "User activity", "Live TV" to "Add tuner", "My plugins" to "Version", "Catalog" to "Search plugins", "Repositories" to "", "Networking" to "HTTP", "API keys" to "", "Backups" to "Create backup", "Logs" to "log_", "Scheduled tasks" to "Library")) {
+            (if (page in setOf("Libraries", "Live TV")) device.findObjects(By.text(page)).maxByOrNull { it.visibleBounds.top }.let { if (it != null && it.visibleBounds.bottom < device.displayHeight * 0.86) it else { row(page); device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 25); Thread.sleep(500); device.findObjects(By.text(page)).maxBy { x -> x.visibleBounds.top } } } else row(page)).click()
+            Thread.sleep(2_500); shot("dashboard-" + page.replace(' ', '-')); fine(page); if (inside.isNotEmpty()) assertNotNull("$page: $inside", wait(inside, 8)); device.pressBack(); Thread.sleep(600)
+        }
+    }
+
+    /** What's saved in the dashboard is what the server then has, and nothing else changes. */
+    @Test fun h3_dashboardSaves() {
+        signIn(); val c = App.model.client!!
+        runBlocking {
+            val before = c.ask("GET", "System/Configuration") as JsonObject; val e = ConfigEditor(); e.load(listOf(Store.system), c); assertEquals(null, e.problem); assertTrue(!e.dirty)
+            e.set(Store.system, "ServerName", JsonPrimitive("Changed")); e.set(Store.system, "TrickplayOptions.Interval", JsonPrimitive(12000)); assertTrue(e.dirty); e.save(c); assertEquals(null, e.problem); assertTrue(!e.dirty)
+            val after = c.ask("GET", "System/Configuration") as JsonObject; assertEquals("Changed", after.str("ServerName")); assertEquals(12000.0, after.obj("TrickplayOptions")!!.num("Interval")!!, 0.0)
+            assertEquals("everything else is as it was", before - setOf("ServerName", "TrickplayOptions"), after - setOf("ServerName", "TrickplayOptions")); assertEquals(before.obj("TrickplayOptions")!! - "Interval", after.obj("TrickplayOptions")!! - "Interval")
+            e.set(Store.system, "ServerName", before.at("ServerName")!!); e.set(Store.system, "TrickplayOptions.Interval", before.obj("TrickplayOptions")!!.at("Interval")!!); e.save(c); assertEquals(before, c.ask("GET", "System/Configuration"))
+
+            // A library's options: read, completed, changed, saved.
+            val lib = c.json("Library/VirtualFolders").objects().first { it.str("CollectionType") == "movies" }; val o = LibraryOptions(); o.load("movies", false, lib.obj("LibraryOptions")!!); assertEquals(null, o.problem); assertTrue(o.ready && !o.dirty)
+            val was = o.flag("EnableRealtimeMonitor"); o.set("EnableRealtimeMonitor", !was); o.save(lib.str("ItemId")!!); assertEquals(null, o.problem)
+            val now = c.json("Library/VirtualFolders").objects().first { it.str("ItemId") == lib.str("ItemId") }; assertEquals(!was, now.obj("LibraryOptions")!!.bool("EnableRealtimeMonitor")); assertEquals("its folders stay", lib.texts("Locations"), now.texts("Locations"))
+            o.set("EnableRealtimeMonitor", was); o.save(lib.str("ItemId")!!)
+        }
+    }
+
+    /** Locked when it comes back, and opened with the phone's own code. */
+    @Test fun h4_appLock() {
+        signIn(); device.executeShellCommand("locksettings set-pin 1234")
+        try {
+            inst.runOnMainSync { App.model.settings.requireUnlock = true; App.model.locked = false }; open(0); assertNotNull(wait("Home")); device.pressHome(); Thread.sleep(1_500); assertTrue("locked in the background", App.model.locked)
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); assertTrue("asks by itself", device.wait(Until.hasObject(By.textContains("Unlock JellyReco")), 10_000)); Thread.sleep(700); shot("lock-asking")
+            device.executeShellCommand("input text 1234"); device.executeShellCommand("input keyevent 66"); val end = SystemClock.elapsedRealtime() + 10_000; while (App.model.locked && SystemClock.elapsedRealtime() < end) Thread.sleep(100); assertTrue("open again", !App.model.locked)
+            // Not while a video is open.
+            file("plain.mkv", 1.0); device.pressHome(); Thread.sleep(1_500); assertTrue("a video goes on", !App.model.locked); close()
+            // Turned down: the page stays, with its button.
+            open(0); Thread.sleep(1_000); device.pressHome(); Thread.sleep(1_500); context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); device.wait(Until.hasObject(By.textContains("Unlock JellyReco")), 10_000); device.pressBack()
+            assertNotNull(device.wait(Until.findObject(By.text("Couldn't verify. Try again.")), 8_000)); shot("lock"); assertTrue(App.model.locked)
+        } finally { inst.runOnMainSync { App.model.settings.requireUnlock = false; App.model.locked = false }; device.executeShellCommand("locksettings clear --old 1234") }
+    }
+
+    @Test fun h5_identify() {
+        signIn(); open(0); assertNotNull(wait("Recently Added in Movies")); Thread.sleep(1_500); device.findObjects(By.textContains("Test Film")).maxBy { it.visibleBounds.top }.click(); (device.wait(Until.findObject(By.desc("More")), 10_000))!!.click()
+        device.wait(Until.findObject(By.text("Identify")), 5_000)!!.click(); assertNotNull(wait("Provider IDs")); assertNotNull(wait("On the server:")); Thread.sleep(800); shot("identify"); fine("identify")
     }
 
     /** Saved on a real server, merged with what another device wrote meanwhile, and what this app doesn't know stays. */

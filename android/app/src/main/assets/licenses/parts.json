@@ -354,13 +354,51 @@
   ]
  },
  {
+  "name": "ONNX Runtime",
+  "by": "Microsoft Corporation and contributors",
+  "version": "1.32.0",
+  "licence": "MIT License",
+  "file": "onnx-runtime.txt",
+  "source": "https://github.com/microsoft/onnxruntime/tree/v1.32.0",
+  "note": "",
+  "match": [
+   "com.microsoft.onnxruntime:"
+  ],
+  "libs": [
+   "libonnxruntime.so",
+   "libonnxruntime4j_jni.so"
+  ]
+ },
+ {
+  "name": "BGE small en v1.5 (AI model)",
+  "by": "BAAI, staoxiao",
+  "version": "1.5",
+  "licence": "MIT License",
+  "file": "bge-small.txt",
+  "source": "https://huggingface.co/BAAI/bge-small-en-v1.5",
+  "note": "Its numbers are stored in 8 bits instead of 32 to make it smaller for phones.",
+  "match": [],
+  "libs": []
+ },
+ {
   "name": "Inter (font)",
   "by": "The Inter Project Authors",
   "version": "",
   "licence": "SIL Open Font License 1.1",
   "file": "inter.txt",
   "source": "https://github.com/rsms/inter",
-  "note": "",
+  "note": "Two fixed weights for subtitles are made from it.",
+  "match": [],
+  "libs": []
+ },
+ {
+  "name": "Anime season list",
+  "by": "Fribb, manami-project, Anime-Lists and contributors",
+  "version": "",
+  "licence": "ODbL 1.0",
+  "file": "anime-lists.txt",
+  "source": "https://github.com/Fribb/anime-lists",
+  "note": "Shortened for this app.",
   "match": [],
   "libs": []
  },

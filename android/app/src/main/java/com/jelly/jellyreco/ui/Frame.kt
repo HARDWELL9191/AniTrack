@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -177,21 +180,37 @@ fun Ask(title: String, text: String, yes: String, red: Boolean = false, cancel: 
     }
 }
 
-/** A page that slides up over the others, with Done at the top (the iPhone's sheets). */
+/** What a page on a sheet puts into the bar at its top. */
+class SheetBar { var button by mutableStateOf<SheetButton?>(null); var go: () -> Unit = {}; var sub by mutableStateOf<String?>(null); var back: () -> Unit = {}; var grouped by mutableStateOf(false) }
+data class SheetButton(val text: String, val enabled: Boolean, val busy: Boolean)
+val LocalSheetBar = staticCompositionLocalOf<SheetBar?> { null }
+
+/** The button on the right of the sheet this page is on ("Save"). */
+@Composable
+fun SheetAction(text: String, enabled: Boolean = true, busy: Boolean = false, go: () -> Unit) { val bar = LocalSheetBar.current ?: return; SideEffect { bar.go = go; bar.button = SheetButton(text, enabled, busy) }; DisposableEffect(bar) { onDispose { bar.button = null } } }
+/** This page came after another one on the same sheet: its name, and an arrow back. */
+@Composable
+fun SheetBack(title: String, back: () -> Unit) { val bar = LocalSheetBar.current ?: return; BackHandler { back() }; SideEffect { bar.back = back; bar.sub = title }; DisposableEffect(bar) { onDispose { bar.sub = null } } }
+
+/** A page that slides up over the others. Cancel is on the left, Done on the right (the iPhone's sheets). */
 @Composable
 fun Sheet(title: String?, open: Boolean, close: () -> Unit, left: @Composable () -> Unit = {}, done: String = "Done", content: @Composable (PaddingValues) -> Unit) {
-    val p = LocalPalette.current; val s = safe()
+    val dark = LocalPalette.current.dark; val s = safe(); val bar = remember { SheetBar() }
     if (open) BackHandler { close() }
     AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { close() } }) }
     AnimatedVisibility(open, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-        Box(Modifier.fillMaxSize().padding(top = s.calculateTopPadding() + 24.dp).clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(p.page).pointerInput(Unit) { detectTapGestures { } }.imePadding()) {
-            CompositionLocalProvider(LocalBackdrop provides null) {
+        CompositionLocalProvider(LocalBackdrop provides null, LocalSheetBar provides bar, LocalPalette provides remember(dark, bar.grouped) { Palette(dark, true, bar.grouped) }) {
+            val p = LocalPalette.current
+            Box(Modifier.fillMaxSize().padding(top = s.calculateTopPadding() + 24.dp).clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(p.page).pointerInput(Unit) { detectTapGestures { } }.imePadding()) {
                 content(PaddingValues(top = if (title == null) 0.dp else 68.dp, bottom = s.calculateBottomPadding() + 24.dp))
                 // The title in the middle, the buttons 44 high at the sides.
                 Box((if (title == null) Modifier else Modifier.background(p.page.copy(alpha = 0.94f))).fillMaxWidth().padding(horizontal = 16.dp).height(68.dp)) {
-                    title?.let { Txt(it, Modifier.align(Alignment.Center).padding(horizontal = 84.dp), 17.sp, 600, lines = 1) }
+                    title?.let { Txt(bar.sub ?: it, Modifier.align(Alignment.Center).padding(horizontal = 88.dp), 17.sp, 600, lines = 1) }
+                    @Composable fun word(at: Alignment, weight: Int) = GlassButton(close, Modifier.align(at).height(44.dp)) { Txt(done, Modifier.padding(horizontal = 16.dp), 17.sp, weight, p.accent, 1) }
                     Box(Modifier.align(Alignment.CenterStart)) { left() }
-                    GlassButton(close, Modifier.align(Alignment.CenterEnd).height(44.dp)) { Txt(done, Modifier.padding(horizontal = 16.dp), 17.sp, 600, p.accent, 1) }
+                    if (bar.sub != null) Box(Modifier.align(Alignment.CenterStart)) { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { bar.back() } }
+                    else if (done == "Cancel") word(Alignment.CenterStart, 400) else word(Alignment.CenterEnd, 600)
+                    bar.button?.let { b -> GlassButton({ bar.go() }, Modifier.align(Alignment.CenterEnd).height(44.dp), if (b.enabled) ButtonKind.Accent else ButtonKind.Glass, b.enabled && !b.busy) { if (b.busy) Spinner(Modifier.padding(horizontal = 16.dp), 20.dp) else Txt(b.text, Modifier.padding(horizontal = 16.dp), 17.sp, 600, if (b.enabled) Color.White else p.secondary, 1) } }
                 }
             }
         }

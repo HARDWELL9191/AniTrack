@@ -25,6 +25,7 @@ sealed interface Page {
     data object AnimeLists : Page
     data class TitleList(val movies: Boolean) : Page
     data object NotForMe : Page
+    data object LiveTv : Page
     /** A page that's only reached from another one: settings and the dashboard. */
     class Screen(val title: String, val actions: @Composable RowScope.() -> Unit = {}, val content: @Composable (PaddingValues) -> Unit) : Page
 }

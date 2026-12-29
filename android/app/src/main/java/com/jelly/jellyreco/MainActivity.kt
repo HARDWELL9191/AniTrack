@@ -102,6 +102,9 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(LocalNavigator provides navigator, LocalOverlays provides overlays) {
                         if (m.signingIn) { SignInFlow(); OverlayHost(null) } else Tabs(m, navigator)
                     }
+                    // Over everything. Android's list of open apps doesn't show what's in the app then either.
+                    com.jelly.jellyreco.ui.Lock(m.locked && m.client != null)
+                    LaunchedEffect(m.settings.requireUnlock) { setRecentsScreenshotEnabled(!m.settings.requireUnlock) }
                     // Back in the app without libraries (the server wasn't reachable before, e.g. VPN off): try again.
                     LifecycleResumeEffect(m.account) { if (m.client != null && m.libraries.isEmpty()) m.scope.launch { m.refresh() } else m.library.refreshIfOlder(3); onPauseOrDispose { } }
                 }
@@ -149,7 +152,7 @@ private fun Tabs(m: AppModel, nav: Navigator) {
 private fun Show(entry: Entry, tab: Int) = when (val p = entry.page) {
     Page.Root -> when (tab) { 0 -> HomeScreen(); 1 -> ForYouScreen(); 2 -> LibrariesScreen(); 3 -> SearchScreen(); else -> SettingsScreen() }
     is Page.Details -> DetailsScreen(p.item)
-    is Page.Library -> if (isFolderLibrary(p.library)) FolderScreen(p.library) else LibraryScreen(p.library, p.sort)
+    is Page.Library -> if (p.library.collectionType == "livetv") com.jelly.jellyreco.ui.LiveTvScreen() else if (isFolderLibrary(p.library)) FolderScreen(p.library) else LibraryScreen(p.library, p.sort)
     is Page.Genre -> GenreScreen(p.name)
     is Page.Person -> PersonScreen(p.id, p.name)
     Page.Favourites -> FavouritesScreen()
@@ -157,5 +160,6 @@ private fun Show(entry: Entry, tab: Int) = when (val p = entry.page) {
     Page.AnimeLists -> com.jelly.jellyreco.ui.AnimeListsScreen()
     is Page.TitleList -> com.jelly.jellyreco.ui.TitleListScreen(p.movies)
     Page.NotForMe -> com.jelly.jellyreco.ui.NotForMeScreen()
-    is Page.Screen -> com.jelly.jellyreco.ui.Frame(p.title, actions = p.actions, content = p.content)
+    is Page.Screen -> com.jelly.jellyreco.ui.Grouped { com.jelly.jellyreco.ui.Frame(p.title, actions = p.actions, content = p.content) }
+    Page.LiveTv -> com.jelly.jellyreco.ui.LiveTvScreen()
 }

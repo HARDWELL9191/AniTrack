@@ -66,6 +66,7 @@ dependencies {
     implementation("io.github.peerless2012:ass-media:0.5.1")
     implementation("io.github.peerless2012:ass-kt:0.5.1")   // the same library, for its subtitle tracks
     implementation("io.github.kyant0:backdrop:2.0.2")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")   // runs the AI model for anime
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")

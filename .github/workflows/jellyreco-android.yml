@@ -59,6 +59,14 @@ jobs:
           mkdir -p android/engines && tar -x --zstd -f engines.tar.zst -C android/engines
           android/tools/get_shared.sh
           (yes 2>/dev/null || true) | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "ndk;30.0.16248370" "cmake;3.22.1" > /dev/null
+      - id: model
+        uses: actions/cache@v6
+        with: { path: android/model, key: "model-${{ hashFiles('android/tools/get_model.sh') }}" }
+      - name: AI model for anime
+        if: steps.model.outputs.cache-hit != 'true'
+        run: android/tools/get_model.sh android/model
+      - name: AI model into the app
+        run: mkdir -p android/app/src/main/assets/ai android/app/src/test/resources && cp android/model/model.onnx android/model/vocab.txt android/app/src/main/assets/ai/ && mkdir -p android/app/src/androidTest/assets && cp android/model/samples.json android/app/src/test/resources/ && cp android/model/samples.json android/app/src/androidTest/assets/ && cp android/model/vocab.txt android/app/src/test/resources/
       - name: Signing key
         env: { KEY: "${{ secrets.ANDROID_KEY }}", PASS: "${{ secrets.ANDROID_KEY_PASSWORD }}" }
         run: |
@@ -123,7 +131,10 @@ jobs:
           ram-size: 4096M
           disk-size: 10G
           cores: 4
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot ${{ matrix.android == '37.0' && '-feature -HasSharedSlotsHostMemoryAllocator' || '' }}   # Android 17's own driver for the emulator stops when it reads a picture back with this on ("!hasReadColorBufferDma")
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          # GitHub's older Android tools don't understand "37.0" and write "android-0", and then the emulated phone's own graphics stop all the time.
+          pre-emulator-launch-script: |
+            for f in $HOME/.android/avd/test.ini ${ANDROID_AVD_HOME:-$HOME/.config/.android/avd}/test.ini; do [ ! -f $f ] || { sed -i 's/^target=android-0$/target=android-${{ matrix.android }}/' $f; echo "$f"; cat $f; }; done
           script: android/tools/emulator_tests.sh out/app-debug.apk out/app-debug-androidTest.apk
       - name: Publish screenshots and log to the ci-logs-android branch
         if: always()
