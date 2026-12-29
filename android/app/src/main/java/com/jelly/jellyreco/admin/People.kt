@@ -45,7 +45,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal fun usersPage(): Page.Screen { var all by mutableStateOf<List<JsonObject>?>(null); suspend fun load() { App.model.client?.json("Users")?.let { all = it.objects() } }
+internal fun usersPage(): Page.Screen { var all by mutableStateOf<List<JsonObject>?>(null)
+suspend fun load() { App.model.client?.json("Users")?.let { all = it.objects() } }
     return Page.Screen("Users", actions = { val nav = LocalNavigator.current; RoundButton(R.drawable.ic_person_add, "New user") { nav.sheet("New user", "Cancel") { pad, close -> NewUser(pad) { load(); close() } } } }) { padding ->
         val m = App.model; val nav = LocalNavigator.current; val p = LocalPalette.current
         LaunchedEffect(Unit) { load() }
@@ -196,10 +197,12 @@ private fun Parental(e: UserEditor) {
     Section("Allow items with tags", "Only show media with at least one of these tags. Empty = no limit.") { TagsRow("Tags", "Add a tag", false, e.policy.texts("AllowedTags")) { e.put("AllowedTags", texts(it)) } }
     Section("Block items with tags", "Hide media with at least one of these tags.") { TagsRow("Tags", "Add a tag", false, e.policy.texts("BlockedTags")) { e.put("BlockedTags", texts(it)) } }
     if (!e.flag("IsAdministrator")) {
-        val all = e.policy.objects("AccessSchedules"); fun set(l: List<JsonObject>) = e.put("AccessSchedules", JsonArray(l))
+        val all = e.policy.objects("AccessSchedules")
+        fun set(l: List<JsonObject>) = e.put("AccessSchedules", JsonArray(l))
         Section("Access schedule", "Limit sign-ins to certain hours. With no schedule, the user can sign in any time.") { ActionRow("Add", R.drawable.ic_add) { set(all + buildJsonObject { put("DayOfWeek", "Sunday"); put("StartHour", 0.0); put("EndHour", 24.0) }) } }
         all.forEachIndexed { i, s ->
-            val a = s.num("StartHour") ?: 0.0; val b = s.num("EndHour") ?: 24.0; fun put(k: String, v: JsonPrimitive) = set(all.mapIndexed { n, x -> if (n == i) x.with(k, v) else x })
+            val a = s.num("StartHour") ?: 0.0; val b = s.num("EndHour") ?: 24.0
+            fun put(k: String, v: JsonPrimitive) = set(all.mapIndexed { n, x -> if (n == i) x.with(k, v) else x })
             Section("Schedule ${i + 1}") {
                 PickRow("Day", s.str("DayOfWeek") ?: "Sunday", DAYS) { put("DayOfWeek", JsonPrimitive(it)) }
                 PickRow("From", a, (0..47).map { it / 2.0 }.filter { it < b }.map { it to hour(it) }) { put("StartHour", JsonPrimitive(it)) }

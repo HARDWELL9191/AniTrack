@@ -370,7 +370,8 @@ private fun Playback(padding: PaddingValues) {
     val m = App.model; val s = m.settings; val c = m.user?.config; var languages by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     LaunchedEffect(m.client) { languages = try { m.client?.languages().orEmpty() } catch (_: ServerProblem) { emptyList() } }
     val names = listOf("" to "Any") + languages + listOfNotNull(c?.audioLanguagePreference, c?.subtitleLanguagePreference).distinct().filter { x -> x.isNotEmpty() && languages.none { it.first == x } }.map { it to it }
-    fun save(key: String, v: Boolean) = m.saveAccount(key, JsonPrimitive(v)); fun save(key: String, v: String) = m.saveAccount(key, JsonPrimitive(v))
+    fun save(key: String, v: Boolean) = m.saveAccount(key, JsonPrimitive(v))
+    fun save(key: String, v: String) = m.saveAccount(key, JsonPrimitive(v))
     Form(padding) {
         Section("Languages (your Jellyfin account)", "Smart: subtitles on when the audio isn't in your language. These are your account's settings on the server, the same as in Jellyfin web.") {
             PickRow("Audio language", m.word("AudioLanguagePreference", c?.audioLanguagePreference), names) { save("AudioLanguagePreference", it) }

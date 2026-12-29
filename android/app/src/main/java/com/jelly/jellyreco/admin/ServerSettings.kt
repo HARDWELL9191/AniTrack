@@ -106,33 +106,33 @@ object ServerSettings {
             F(Store.encoding, "warn", "Enabling hardware acceleration may cause instability in some environments. Make sure the server's operating system and video drivers are fully up to date. If video doesn't play after enabling this, change it back to None.", Note(warn = true)),
             F(Store.encoding, "HardwareAccelerationType", "Hardware acceleration", Select(options = fixed(HW.types), emptyAs = JsonPrimitive("none")),
               "Hardware acceleration requires additional configuration on the server (see jellyfin.org/docs → Hardware Acceleration)."),
-            F(Store.encoding, "VaapiDevice", "VA-API device", Text, "The render node used for hardware acceleration, e.g. /dev/dri/renderD128.", show = HW::only("vaapi")),
+            F(Store.encoding, "VaapiDevice", "VA-API device", Text, "The render node used for hardware acceleration, e.g. /dev/dri/renderD128.", show = HW.only("vaapi")),
             F(Store.encoding, "QsvDevice", "QSV device", Text,
               "The device for Intel QSV on a multi-GPU system. On Linux, the render node (e.g. /dev/dri/renderD128); on Windows, the device index starting from 0. Leave blank unless you know what you're doing.",
-              show = HW::only("qsv")),
+              show = HW.only("qsv")),
         )),
         S("Enable hardware decoding for", show = HW::on, fields = listOf(
             F(Store.encoding, "HardwareDecodingCodecs", "Hardware decoding", Switches(HW::decodeSwitches)),
-            F(Store.encoding, "EnableEnhancedNvdecDecoder", "Enable enhanced NVDEC decoder", Toggle, "Turn this off to use CUVID if you get decoding errors.", show = HW::only("nvenc")),
-            F(Store.encoding, "PreferSystemNativeHwDecoder", "Prefer OS native DXVA or VA-API hardware decoders", Toggle, show = HW::only("qsv")),
+            F(Store.encoding, "EnableEnhancedNvdecDecoder", "Enable enhanced NVDEC decoder", Toggle, "Turn this off to use CUVID if you get decoding errors.", show = HW.only("nvenc")),
+            F(Store.encoding, "PreferSystemNativeHwDecoder", "Prefer OS native DXVA or VA-API hardware decoders", Toggle, show = HW.only("qsv")),
         )),
         S("Hardware encoding options", show = HW::on, fields = listOf(
             F(Store.encoding, "EnableHardwareEncoding", "Enable hardware encoding", Toggle),
-            F(Store.encoding, "EnableIntelLowPowerH264HwEncoder", "Enable Intel Low-Power H.264 hardware encoder", Toggle, show = HW::only("qsv", "vaapi")),
+            F(Store.encoding, "EnableIntelLowPowerH264HwEncoder", "Enable Intel Low-Power H.264 hardware encoder", Toggle, show = HW.only("qsv", "vaapi")),
             F(Store.encoding, "EnableIntelLowPowerHevcHwEncoder", "Enable Intel Low-Power HEVC hardware encoder", Toggle,
-              "Low-power encoding avoids unnecessary CPU-GPU sync. On Linux, turn these off if the i915 HuC firmware isn't configured.", show = HW::only("qsv", "vaapi")),
+              "Low-power encoding avoids unnecessary CPU-GPU sync. On Linux, turn these off if the i915 HuC firmware isn't configured.", show = HW.only("qsv", "vaapi")),
         )),
         S("Encoding format options", footer = "The video formats Jellyfin may transcode to. It uses software encoding when hardware acceleration for a format isn't available. H.264 is always allowed.", fields = listOf(
             F(Store.encoding, "AllowHevcEncoding", "Allow encoding in HEVC format", Toggle),
             F(Store.encoding, "AllowAv1Encoding", "Allow encoding in AV1 format", Toggle, show = has(Store.encoding, "AllowAv1Encoding")),
         )),
-        S("VPP tone mapping", show = HW::only("qsv", "vaapi"), fields = listOf(
+        S("VPP tone mapping", show = HW.only("qsv", "vaapi"), fields = listOf(
             F(Store.encoding, "EnableVppTonemapping", "Enable VPP tone mapping", Toggle,
               "Intel driver tone mapping. Works only on certain hardware with HDR10 video; takes priority over the OpenCL tone mapping."),
             F(Store.encoding, "VppTonemappingBrightness", "VPP tone mapping brightness gain", Number(min = 0.0, max = 100.0, integer = false), "Recommended: 16."),
             F(Store.encoding, "VppTonemappingContrast", "VPP tone mapping contrast gain", Number(min = 1.0, max = 2.0, integer = false), "Recommended: 1."),
         )),
-        S("VideoToolbox tone mapping", show = HW::only("videotoolbox"), fields = listOf(
+        S("VideoToolbox tone mapping", show = HW.only("videotoolbox"), fields = listOf(
             F(Store.encoding, "EnableVideoToolboxTonemapping", "Enable VideoToolbox tone mapping", Toggle,
               "Works with HDR10, HDR10+ and HLG, not Dolby Vision profile 5. Takes priority over the Metal tone mapping."),
         )),

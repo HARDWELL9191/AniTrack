@@ -67,7 +67,8 @@ private suspend fun scan(c: Jellyfin, id: String) { c.ask("POST", "Items/$id/Ref
 private fun Mono(text: String, modifier: Modifier = Modifier, size: Int = 12) = BasicText(text, modifier, style = textStyle(size.sp, color = if (size < 14) LocalPalette.current.secondary else LocalPalette.current.text).copy(fontFamily = FontFamily.Monospace))
 
 internal fun librariesPage(): Page.Screen {
-    var all by mutableStateOf<List<JsonObject>?>(null); suspend fun load() { App.model.client?.json("Library/VirtualFolders")?.let { all = it.objects() } }
+    var all by mutableStateOf<List<JsonObject>?>(null)
+    suspend fun load() { App.model.client?.json("Library/VirtualFolders")?.let { all = it.objects() } }
     return Page.Screen("Libraries", actions = { val nav = LocalNavigator.current; RoundButton(R.drawable.ic_add, "Add library") { nav.sheet("Add library", "Cancel") { pad, close -> AddLibrary(pad) { load(); close() } } } }) { padding ->
         val nav = LocalNavigator.current; val p = LocalPalette.current
         LaunchedEffect(Unit) { while (true) { load(); delay(5000) } }
@@ -298,8 +299,10 @@ private fun Ranked(title: String, help: String, all: List<Extension>, on: List<S
 /** Which pictures to download, and how many backdrops. */
 @Composable
 private fun Images(padding: PaddingValues, o: LibraryOptions, type: String, available: JsonObject) {
-    val kinds = available.texts("SupportedImageTypes"); fun config(k: String) = o.type(type).objects("ImageOptions").firstOrNull { it.str("Type") == k } ?: available.objects("DefaultImageOptions").firstOrNull { it.str("Type") == k }
-    fun limit(k: String) = config(k)?.num("Limit")?.toInt() ?: if (k == "Primary" && config(k) == null) 1 else 0; fun width(k: String) = config(k)?.num("MinWidth")?.toInt() ?: 0
+    val kinds = available.texts("SupportedImageTypes")
+    fun config(k: String) = o.type(type).objects("ImageOptions").firstOrNull { it.str("Type") == k } ?: available.objects("DefaultImageOptions").firstOrNull { it.str("Type") == k }
+    fun limit(k: String) = config(k)?.num("Limit")?.toInt() ?: if (k == "Primary" && config(k) == null) 1 else 0
+    fun width(k: String) = config(k)?.num("MinWidth")?.toInt() ?: 0
     fun set(k: String, n: Int, w: Int) = o.setType(type, "ImageOptions" to JsonArray((kinds - "Backdrop" + kinds.filter { it == "Backdrop" }).map { x -> buildJsonObject { put("Type", x); put("Limit", if (x == k) n else limit(x)); put("MinWidth", if (x == k) w else width(x)) } }))
     Form(padding) {
         Section("Images to download") { (kinds - "Backdrop").forEach { k -> ToggleRow(if (k == "BoxRear") "Box (rear)" else k, limit(k) > 0) { set(k, if (it) 1 else 0, 0) } } }

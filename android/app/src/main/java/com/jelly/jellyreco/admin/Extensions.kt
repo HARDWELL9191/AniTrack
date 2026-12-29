@@ -90,7 +90,8 @@ internal fun Catalog(padding: PaddingValues) {
     val m = App.model; val p = LocalPalette.current; var all by remember { mutableStateOf<List<JsonObject>?>(null) }; var mine by remember { mutableStateOf<List<JsonObject>>(emptyList()) }; var fresh by remember { mutableStateOf<Set<String>>(emptySet()) }; var message by remember { mutableStateOf<String?>(null) }; val word = rememberTextFieldState()
     suspend fun load() { val c = m.client ?: return; all = c.json("Packages").objects().sortedBy { it.str("Name") }; mine = c.json("Plugins").objects() }
     LaunchedEffect(Unit) { load() }
-    fun id(x: JsonObject) = x.str("Guid").orEmpty() + x.str("Name").orEmpty(); fun bare(s: String?) = s.orEmpty().replace("-", "").lowercase()
+    fun id(x: JsonObject) = x.str("Guid").orEmpty() + x.str("Name").orEmpty()
+    fun bare(s: String?) = s.orEmpty().replace("-", "").lowercase()
     fun install(x: JsonObject, v: JsonObject, first: Boolean) { val name = x.str("Name").orEmpty(); m.scope.launch { try { m.client?.ask("POST", "Packages/Installed/$name", "assemblyGuid" to x.str("Guid"), "version" to v.str("Version"), "repositoryUrl" to v.str("RepositoryUrl")); message = "${if (first) "Installing" else "Updating"} $name. Restart the server to finish."; fresh = fresh + id(x) } catch (e: ServerProblem) { message = e.message } } }
     Form(padding, ::load) {
         SearchBox(word, "Search plugins")
