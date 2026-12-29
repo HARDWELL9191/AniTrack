@@ -104,8 +104,7 @@ private class Details(val item: Item) {
         }
         if (i.type in setOf("Movie", "Series", "Episode")) {
             if (extras.isEmpty()) extras = or(extras) { c.extras(i.id) }
-            val base = if (i.type == "Episode") i.seriesId ?: i.id else i.id
-            similar = (if (similar.isEmpty()) or(similar) { c.similar(base, 40) } else similar).filter { it.type == (if (i.type == "Movie") "Movie" else "Series") && !m.played(it) }.take(16)
+            similar = (if (similar.isEmpty()) or(similar) { m.library.moreLike(i).take(16) } else similar.filter { !m.played(it) })
         }
         loadedFor = at
     }
@@ -137,6 +136,7 @@ fun DetailsScreen(item: Item) {
     LaunchedEffect(m.version) { s.load(m) }
     Box(Modifier.fillMaxSize()) {
         Frame("", over = true, actions = {
+            if (i.type in setOf("Movie", "Series", "Season", "Episode", "Video")) RoundButton(if (m.onList(i)) R.drawable.ic_bookmark_fill else R.drawable.ic_bookmark, "My List", on = m.onList(i)) { m.toggleList(i) }
             RoundButton(if (m.favourite(i)) R.drawable.ic_heart_fill else R.drawable.ic_heart, "Favourite", if (m.favourite(i)) p.pink else p.text, m.favourite(i)) { m.scope.launch { m.toggleFavourite(i) } }
             MenuButton({
                 buildList {
@@ -187,14 +187,15 @@ private fun Header(i: Item) {
         }
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp), Alignment.Bottom) {
             if (i.type != "Episode") Box(Modifier.size(fit(120), fit(180)).clip(RoundedCornerShape(12.dp))) {
-                Picture(c?.poster(i), Modifier.fillMaxSize()); i.age?.let { AgeBubble(it, Modifier.align(Alignment.TopStart).padding(6.dp)) }
+                Picture(c?.poster(i), Modifier.fillMaxSize()); m.library.age(i)?.let { AgeBubble(it, Modifier.align(Alignment.TopStart).padding(6.dp)) }
+                if (m.settings.showRatingBadges) m.library.match(i)?.let { MatchBubble(it, Modifier.align(Alignment.BottomStart).padding(6.dp)) }
             }
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 val logo = c?.logo(i).takeIf { i.type != "Episode" }
                 if (logo != null) Picture(logo, Modifier.widthIn(max = 220.dp).fillMaxWidth().height(70.dp).semantics { contentDescription = i.name }, scale = ContentScale.Fit, align = Alignment.CenterStart)
                 else SelectionContainer { Column { if (i.type == "Episode") i.seriesName?.let { Txt(it, size = 15.sp, weight = 600, color = p.secondary) }; Txt(i.name, size = 22.sp, weight = 700, lines = 3) } }
                 if (i.subtitle.isNotEmpty()) SelectionContainer { Txt(i.subtitle, size = 12.sp, color = p.secondary) }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Ratings(i); i.age?.let { AgeBubble(it) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Ratings(i); MatchBadge(m.library.match(i)); m.library.age(i)?.let { AgeBubble(it) } }
             }
         }
     }

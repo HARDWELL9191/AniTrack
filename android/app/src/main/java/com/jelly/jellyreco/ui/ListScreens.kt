@@ -311,7 +311,8 @@ private fun RateFinished(m: AppModel, padding: PaddingValues) {
                         Box(Modifier.size(44.dp).press(busy == null) { chosen[f.key] = !on(f) }.semantics { selected = on(f) }, Alignment.Center) { Icon(if (on(f)) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, size = 26.dp, color = if (on(f)) p.accent else p.secondary, label = "Include $name") }
                     }
                     val open = busy == null && !a.isRated(f)
-                    Row(Modifier.alpha(if (a.isRated(f)) 0.5f else 1f).fillMaxWidth().glass().padding(3.dp)) { for (v in 1..10) { val mine = scores[f.key] == v
+                    Row(Modifier.alpha(if (a.isRated(f)) 0.5f else 1f).fillMaxWidth().glass().padding(3.dp)) { for (v in 1..10) {
+                        val mine = scores[f.key] == v
                         Box(Modifier.weight(1f).height(38.dp).press(open) { if (mine) scores.remove(f.key) else { scores[f.key] = v; chosen[f.key] = true } }.semantics { selected = mine }.then(if (mine) Modifier.background(p.accent, CircleShape) else Modifier), Alignment.Center) { Txt("$v", size = 15.sp, weight = 600, color = if (mine) Color.White else scoreColor(p, v)) } } }
                 }
             }
