@@ -243,6 +243,6 @@ class SubtitleScript private constructor(private val lines: List<String>, privat
             return t.lines().joinToString("\\N") { it.trimEnd() }
         }
         private val TAG = Regex("""<(/?)([A-Za-z]+)([^>]*)>"""); private val COLOR = Regex("""(?i)color\s*=\s*["']?(#?\w+)""")
-        private fun color(s: String): String? = Regex("#?([0-9A-Fa-f]{6})").matchEntire(s)?.groupValues?.get(1) ?: mapOf("white" to "FFFFFF", "yellow" to "FFFF00", "red" to "FF0000", "green" to "008000", "blue" to "0000FF", "cyan" to "00FFFF", "magenta" to "FF00FF", "black" to "000000", "orange" to "FFA500", "gray" to "808080", "grey" to "808080", "silver" to "C0C0C0", "lime" to "00FF00", "pink" to "FFC0CB")[s.lowercase()]
+        private fun color(s: String): String? = Regex("#?([0-9A-Fa-f]{6})").matchEntire(s)?.groupValues?.get(1)?.uppercase() ?: mapOf("white" to "FFFFFF", "yellow" to "FFFF00", "red" to "FF0000", "green" to "008000", "blue" to "0000FF", "cyan" to "00FFFF", "magenta" to "FF00FF", "black" to "000000", "orange" to "FFA500", "gray" to "808080", "grey" to "808080", "silver" to "C0C0C0", "lime" to "00FF00", "pink" to "FFC0CB")[s.lowercase()]
     }
 }
