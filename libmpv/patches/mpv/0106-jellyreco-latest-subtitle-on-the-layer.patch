@@ -1,0 +1,37 @@
+diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
+index 3fc478ffc..8418e50b1 100644
+--- a/video/out/vo_avfoundation.m
++++ b/video/out/vo_avfoundation.m
+@@ -261,6 +261,8 @@ struct priv {
+     CVPixelBufferPoolRef osdPool;
+     int osd_pool_w, osd_pool_h;
+     bool osd_needs_enqueue;
++    int64_t osd_last_pts_ns;    // time of the last sample on the OSD layer
++    bool osd_last_pts_valid;
+     bool osd_cache_valid;
+     bool osd_clear_pending;
+ 
+@@ -3758,7 +3760,14 @@ static void flip_page(struct vo *vo)
+                     if (should_use_inline_osd_layer(p) && p->has_subtitle &&
+                         p->cachedSubtitleBuffer)
+                         p->video_statistics.inline_osd_count++;
+-                    p->osd_needs_enqueue = false;
++                    // Options changed one after the other redraw the same frame:
++                    // of two samples with the same time the layer may keep the
++                    // first, and nothing replaces it until the subtitles change.
++                    // Send it once more with the next frame.
++                    p->osd_needs_enqueue = should_use_inline_osd_layer(p) &&
++                        p->osd_last_pts_valid && osd_pts_ns == p->osd_last_pts_ns;
++                    p->osd_last_pts_ns = osd_pts_ns;
++                    p->osd_last_pts_valid = true;
+                     p->osd_clear_pending = false;
+                     // Lead from OSD/video enqueue to intended presentation,
+                     // same clock.
+@@ -4056,6 +4065,7 @@ static int control(struct vo *vo, uint32_t request, void *data)
+         // flashes, matching gpu/gpu-next. Drop OSD layer so stale cues
+         // disappear.
+         clear_subtitle_state(vo);
++        p->osd_last_pts_valid = false;
+         p->not_ready_drop_count = 0;
+         p->last_not_ready_drop_ns = 0;
+         p->last_display_recovery_ns = 0;
