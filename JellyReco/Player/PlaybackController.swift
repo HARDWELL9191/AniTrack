@@ -117,6 +117,7 @@ final class PlaybackController {
         player.setDiagnosticsEnabled(true)
         attachLog()
         appliedSubtitleProperties = Self.initialSubtitleProperties(model.settings)
+        attachAirPlay()
     }
 
     private func attachLog() {
@@ -641,15 +642,20 @@ final class PlaybackController {
         if !didApplyTracks, state != .loading, !player.audioTracks.isEmpty || !streams.contains(where: \.isAudio), (subsReady && restoreReady) || waitedEnough {
             didApplyTracks = true
             applyInitialTracks()
+            // The next episode follows to the TV this one was on.
+            player.externalPlayback.continueOnCurrentRoute()
         }
         if let wanted = pendingSubtitleSelection, didApplyTracks,
            let t = track(forJellyfinIndex: wanted, type: .subtitle) {
             pendingSubtitleSelection = nil
             player.selectSubtitle(t.id)
         }
-        checkAudioSync()
+        followAirPlay()
+        if !isOnAirPlay {
+            checkAudioSync()
+            if didApplyTracks, currentLayoutKey != layoutKind { applySubtitleLayout() }
+        }
         updateSegments()
-        if didApplyTracks, currentLayoutKey != layoutKind { applySubtitleLayout() }
 
         if state == .ended { await handleEnded() }
 
@@ -695,9 +701,120 @@ final class PlaybackController {
         player.pictureInPicture.allowsAutomaticStartFromInline = settings.pipAutomatically
         player.setDiagnosticsEnabled(true)
         attachLog()
+        attachAirPlay()
     }
 
     var usesNativeOutput: Bool { player.configuration.videoOutput == .sampleBuffer }
+
+    // MARK: AirPlay (the whole video on an Apple TV or an AirPlay TV)
+
+    // iOS sends video to a TV only from Apple's own player, and that can't read MKV files: the server repacks the file
+    // into a stream it can (DeviceProfile.airPlay), which the TV gets straight from the server. Before, the hand-over
+    // failed without a word and only the sound went to the TV.
+
+    /// Playing (or about to play) on the TV; the phone only controls it.
+    var isOnAirPlay: Bool { player.externalPlayback.isPreparing || player.externalPlayback.isPrepared }
+    /// Where the sound goes over AirPlay ("Living Room").
+    var airPlayName: String? { Self.airPlayRoute?.portName }
+    /// Why the video couldn't go to the TV (shown once).
+    var airPlayProblem: String?
+    @ObservationIgnored private var airPlaySession: String?
+    @ObservationIgnored private var airPlaySessionSince = Date.distantPast
+    /// Tracks just chosen while on the TV: mpv reports them as selected a moment later.
+    @ObservationIgnored private var airPlayAudio: MPVMediaTrackIdentifier?
+    @ObservationIgnored private var airPlaySubtitle: MPVMediaTrackIdentifier??
+    @ObservationIgnored private var airPlayPreparedAt: Date?
+    /// Speakers (HomePod): sound only, the picture stays here.
+    @ObservationIgnored private var soundOnlyRoutes: Set<String> = []
+
+    private static var airPlayRoute: AVAudioSessionPortDescription? {
+        AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }
+    }
+
+    private func attachAirPlay() {
+        player.externalPlayback.sourceProvider = { [weak self] in
+            guard let self else { throw CancellationError() }
+            return try await self.airPlaySource()
+        }
+    }
+
+    /// The server's stream for the tracks that are on now.
+    private func airPlaySource() async throws -> MPVExternalPlaybackSource? {
+        if let route = Self.airPlayRoute, soundOnlyRoutes.contains(route.uid) { throw CancellationError() }
+        guard let source, source.liveStreamId == nil, streams.contains(where: \.isVideo) else { throw CancellationError() }
+        let generation = loadGeneration
+        let audioTrack = airPlayAudio.flatMap { id in player.audioTracks.first { $0.id == id } } ?? player.audioTracks.first(where: \.isSelected)
+        let audio = audioTrack.flatMap { stream(for: $0)?.index } ?? startTracks.audio
+        let subtitleTrack: MPVMediaTrack?
+        if let chosen = airPlaySubtitle { subtitleTrack = player.subtitleTracks.first { $0.id == chosen } }
+        else { subtitleTrack = player.selectedSubtitle() }
+        airPlayAudio = nil
+        airPlaySubtitle = nil
+        var subtitle = subtitleTrack.flatMap { stream(for: $0)?.index } ?? -1
+        // Text of the same kind and language instead of pictures: those have to be drawn into the video, which costs
+        // the original picture (and the server a lot of work).
+        if let text = textInstead(of: subtitle) { subtitle = text }
+        let codec = (streams.first { $0.isSubtitle && $0.index == subtitle }?.codec ?? "").lowercased()
+        let plainText = Self.textSubtitleCodecs.contains(codec) && !["ass", "ssa"].contains(codec)
+        let info = try await client.playbackInfo(itemId: item.id, JellyfinClient.PlaybackInfoRequest(
+            userId: client.userId ?? "", maxStreamingBitrate: 400_000_000, startTimeTicks: 0,
+            audioStreamIndex: audio, subtitleStreamIndex: subtitle, maxAudioChannels: 8, mediaSourceId: source.id,
+            deviceProfile: .airPlay(textSubtitles: subtitle < 0 || plainText),
+            enableDirectPlay: false, enableDirectStream: true, enableTranscoding: true,
+            allowVideoStreamCopy: true, allowAudioStreamCopy: true, autoOpenLiveStream: false,
+            alwaysBurnInSubtitleWhenTranscoding: subtitle >= 0 && !plainText
+        ))
+        guard loadGeneration == generation, !stopped else { throw CancellationError() }
+        guard let path = info.mediaSources?.first?.transcodingUrl, let url = client.absolute(path) else {
+            throw JellyfinError.message("Only the sound can go to the TV: your Jellyfin account isn't allowed to convert videos. Turn on video conversion (remuxing and transcoding) for this user in the dashboard.")
+        }
+        endAirPlayStream()
+        airPlaySession = info.playSessionId
+        airPlaySessionSince = Date()
+        diagnostics.append("[JellyReco] AirPlay: the server streams the video\(subtitle >= 0 ? plainText ? " with subtitles" : ", subtitles drawn in" : "")")
+        return MPVExternalPlaybackSource(url: url, showsSubtitles: subtitle >= 0 && plainText)
+    }
+
+    /// Every tick: a speaker gets the sound only, problems are shown, and the server stops once the TV is done.
+    private func followAirPlay() {
+        let airPlay = player.externalPlayback
+        if let error = airPlay.lastError {
+            airPlay.clearLastError()
+            diagnostics.append("[JellyReco] AirPlay: \(JellyfinClient.redacted(error.message))")
+            if airPlaySession != nil || Self.airPlayRoute != nil { airPlayProblem = JellyfinClient.redacted(error.message) }
+        }
+        guard isOnAirPlay else {
+            airPlayPreparedAt = nil
+            // (Not in the moment between the server's answer and the start on the TV.)
+            guard airPlaySession != nil, Date().timeIntervalSince(airPlaySessionSince) > 2 else { return }
+            endAirPlayStream()
+            if videoNeedsRefresh, !player.isPaused { refreshAfterBackground() }
+            applySubtitleLayout()
+            return
+        }
+        guard airPlay.isPrepared, !airPlay.isActive, !player.isPaused else { airPlayPreparedAt = nil; return }
+        // Ready, but nothing takes the picture: a speaker.
+        let since = airPlayPreparedAt ?? Date()
+        airPlayPreparedAt = since
+        if Date().timeIntervalSince(since) > 12 {
+            if let route = Self.airPlayRoute { soundOnlyRoutes.insert(route.uid) }
+            diagnostics.append("[JellyReco] AirPlay: this device only takes sound")
+            airPlay.stop()
+        }
+    }
+
+    private func endAirPlayStream() {
+        guard let session = airPlaySession else { return }
+        airPlaySession = nil
+        Task { [client] in await client.stopEncoding(playSessionId: session) }
+    }
+
+    /// The TV plays one sound track (and drawn-in subtitles): another choice needs a new stream.
+    private func leaveAirPlayForTrackChange() -> Bool {
+        guard isOnAirPlay else { return false }
+        player.externalPlayback.stop()
+        return true
+    }
 
     // MARK: Audio/video sync
 
@@ -979,6 +1096,8 @@ final class PlaybackController {
             Task { await restartConversion(audioIndex: index) }
             return
         }
+        let onTV = leaveAirPlayForTrackChange()
+        defer { if onTV { airPlayAudio = id; player.externalPlayback.continueOnCurrentRoute() } }
         lastAudio = id
         lostAudio = nil
         audioRecoveries = 0
@@ -1035,6 +1154,8 @@ final class PlaybackController {
     }
 
     func selectSubtitle(_ id: MPVMediaTrackIdentifier?, secondary: Bool = false) {
+        let onTV = leaveAirPlayForTrackChange()
+        defer { if onTV { if !secondary { airPlaySubtitle = .some(id) }; player.externalPlayback.continueOnCurrentRoute() } }
         if secondary {
             player.selectSubtitle(id, for: .secondary)
         } else if let id {
@@ -1100,7 +1221,11 @@ final class PlaybackController {
     /// swapped for a text one in the same language, so every file looks the same. Only for the
     /// automatic choice: a subtitle picked on the item page is kept.
     private func textAlternative(to index: Int) -> Int? {
-        guard Self.mpvASSOverride(settings.subtitleASSMode) == "force", index >= 0,
+        Self.mpvASSOverride(settings.subtitleASSMode) == "force" ? textInstead(of: index) : nil
+    }
+
+    private func textInstead(of index: Int) -> Int? {
+        guard index >= 0,
               let picture = streams.first(where: { $0.isSubtitle && $0.index == index }),
               Self.isPictureSubtitle(picture.codec) else { return nil }
         let language = picture.language?.lowercased()
@@ -1150,6 +1275,7 @@ final class PlaybackController {
         if case .failed = phase { return false }
         if upNextCountdown != nil { return true }
         if askStillWatching { return false }
+        if isOnAirPlay { return false }          // it plays on the TV
         return Self.keepsScreenOn(paused: player.isPaused, state: player.state)
     }
 
@@ -1177,6 +1303,7 @@ final class PlaybackController {
     /// and mpv only gave up on it after ~10 s of failed frames, holding back the sound meanwhile),
     /// the picture re-read from the keyframe before the current spot, and the audio output restarted.
     private func refreshAfterBackground() {
+        guard !isOnAirPlay else { return }      // (done once playback is back on the phone)
         restoreAudio(reason: "back in the app")
         renewVideoDecoder()
     }
@@ -1223,14 +1350,14 @@ final class PlaybackController {
 
     func seek(to s: Double) {
         // Paused since the app was left: the old decoder is gone, and a jump already needs one.
-        if videoNeedsRefresh { renewVideoDecoder() }
+        if videoNeedsRefresh, !isOnAirPlay { renewVideoDecoder() }
         player.seek(to: .seconds(max(0, s)))
         reportProgressInBackground()
         wakeTicker()
     }
 
     func jump(_ delta: Double) {
-        if videoNeedsRefresh { renewVideoDecoder() }
+        if videoNeedsRefresh, !isOnAirPlay { renewVideoDecoder() }
         player.seek(by: .seconds(delta))
         wakeTicker()
     }
@@ -1329,6 +1456,8 @@ final class PlaybackController {
     /// - "Keep their own styling" leaves both where the file puts them, and only moves them for Fill or a position
     ///   other than 100 %.
     private func applySubtitleLayout() {
+        // On a TV the server's stream shows the subtitles; mpv takes no settings meanwhile.
+        guard !isOnAirPlay else { layoutKind = nil; return }
         let kind = primarySubtitleKind
         layoutKind = currentLayoutKey
         let base = Double(settings.subtitlePosition)
@@ -1865,6 +1994,7 @@ final class PlaybackController {
         let final = report(failed: failed)
         let client = client
         let transcoding = method == .transcode ? playSessionId : nil
+        endAirPlayStream()
         let live = source?.liveStreamId
         playSessionId = nil
         return {

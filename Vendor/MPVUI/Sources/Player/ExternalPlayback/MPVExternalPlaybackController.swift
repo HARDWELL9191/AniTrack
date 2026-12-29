@@ -3,6 +3,14 @@ import Foundation
 import MPVCore
 import Observation
 
+/// JellyReco: what the receiver plays instead of the file mpv has open, with the same timeline (a server's HLS).
+public struct MPVExternalPlaybackSource: Sendable {
+    public let url: URL
+    /// The stream carries the wanted subtitles as a track of their own: turn on the one marked as default.
+    public let showsSubtitles: Bool
+    public init(url: URL, showsSubtitles: Bool) { self.url = url; self.showsSubtitles = showsSubtitles }
+}
+
 /// Manages AirPlay playback through ``MPVPlayer/externalPlayback``.
 ///
 /// Add ``MPVRoutePicker`` to your custom controls to prepare media after a destination is selected.
@@ -125,6 +133,20 @@ public final class MPVExternalPlaybackController {
     public var isTranscoding: Bool {
         preparationPlan?.isTranscoding ?? false
     }
+
+    /// JellyReco: asked for the stream once a receiver is chosen; nil = the file itself. An error ends the attempt.
+    @ObservationIgnored
+    public var sourceProvider: (@MainActor () async throws -> MPVExternalPlaybackSource?)?
+    @ObservationIgnored
+    private var showsSubtitles: Bool?
+
+    /// JellyReco: hands the media that's loaded now to the receiver sound already goes to (the next episode, other tracks).
+    #if os(iOS)
+    public func continueOnCurrentRoute() {
+        let selected = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+        if selected { updateAirPlayRoute(isSelected: true, retry: true) }
+    }
+    #endif
 
     var controlsPlayback: Bool {
         isPreparing || isPrepared
@@ -387,10 +409,25 @@ public final class MPVExternalPlaybackController {
         routePreparation = Task { [weak self] in
             guard !Task.isCancelled, let self else { return }
 
+            // JellyReco: a stream the receiver can play, from the server.
+            var source: MPVExternalPlaybackSource?
+            if let provider = self.sourceProvider {
+                do {
+                    source = try await provider()
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    self.routePreparation = nil
+                    if !(error is CancellationError) { self.lastError = .externalPlaybackFailed(error.localizedDescription) }
+                    return
+                }
+                guard !Task.isCancelled else { return }
+            }
+
             // Once started, the regular preparation task owns cancellation.
             self.routePreparation = nil
+            self.showsSubtitles = source?.showsSubtitles
             do {
-                try await self.start()
+                try await self.start(using: source?.url)
             } catch {
                 // start() already records the error and restores local playback.
             }
@@ -904,6 +941,13 @@ public final class MPVExternalPlaybackController {
                 try await Task.sleep(for: .milliseconds(50))
             }
         }
+
+        // JellyReco: the subtitles the server marked, whatever the phone's own caption setting says.
+        if overrideURL != nil, let showsSubtitles, let group = try? await asset.loadMediaSelectionGroup(for: .legible) {
+            try validate(id)
+            item.select(showsSubtitles ? group.defaultOption ?? group.options.first : nil, in: group)
+        }
+        try validate(id)
 
         let target = stream.map { timelineOrigin + max(0, position.seconds - $0.startTime.seconds) } ?? position.seconds
 

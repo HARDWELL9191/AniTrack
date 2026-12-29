@@ -14,7 +14,7 @@ struct DeviceProfile: Encodable {
     var directPlayProfiles: [DirectPlayProfile]
     var transcodingProfiles: [TranscodingProfile]
     var containerProfiles: [String] = []
-    var codecProfiles: [String] = []
+    var codecProfiles: [CodecProfile] = []
     var subtitleProfiles: [SubtitleProfile]
 
     struct DirectPlayProfile: Encodable {
@@ -38,6 +38,18 @@ struct DeviceProfile: Encodable {
         var copyTimestamps = false
     }
 
+    struct CodecProfile: Encodable {
+        struct Condition: Encodable {
+            var condition: String
+            var property: String
+            var value: String
+            var isRequired = false
+        }
+        var type = "Video"
+        var codec: String
+        var conditions: [Condition]
+    }
+
     struct SubtitleProfile: Encodable {
         var format: String
         var method: String     // Embed, External, Encode, Hls
@@ -59,6 +71,34 @@ struct DeviceProfile: Encodable {
             [SubtitleProfile(format: $0, method: "Embed"), SubtitleProfile(format: $0, method: "External")]
         }
     )
+
+    /// AirPlay: what an Apple TV (or an AirPlay TV) plays, as HLS from the server. The picture is only repacked, untouched
+    /// with HDR and Dolby Vision, unless it's a format they don't play or subtitles have to be drawn into it
+    /// (`textSubtitles` false: pictures, and ASS with its own look).
+    static func airPlay(textSubtitles: Bool) -> DeviceProfile {
+        DeviceProfile(
+            name: "JellyReco (AirPlay)",
+            directPlayProfiles: [],
+            transcodingProfiles: [
+                TranscodingProfile(container: "mp4", type: "Video", videoCodec: "hevc,h264", audioCodec: "eac3,ac3,aac",
+                                   protocol: "hls", minSegments: 2, breakOnNonKeyFrames: false),
+            ],
+            codecProfiles: [
+                CodecProfile(codec: "h264", conditions: [
+                    .init(condition: "EqualsAny", property: "VideoProfile", value: "high|main|baseline|constrained baseline"),
+                    .init(condition: "LessThanEqual", property: "VideoBitDepth", value: "8"),
+                    .init(condition: "LessThanEqual", property: "VideoLevel", value: "52"),
+                ]),
+                CodecProfile(codec: "hevc", conditions: [
+                    .init(condition: "EqualsAny", property: "VideoProfile", value: "main|main 10"),
+                    .init(condition: "EqualsAny", property: "VideoRangeType",
+                          value: "SDR|HDR10|HDR10Plus|HLG|DOVI|DOVIWithHDR10|DOVIWithHLG|DOVIWithSDR"),
+                    .init(condition: "LessThanEqual", property: "VideoLevel", value: "183"),
+                ]),
+            ],
+            subtitleProfiles: textSubtitles ? [SubtitleProfile(format: "vtt", method: "Hls")] : []
+        )
+    }
 
     /// Last resort: the server converts to HEVC/H.264 in HLS; subtitles stay as separate files
     /// mpv renders (burned in only when the server must, e.g. bitmap subtitles while converting).

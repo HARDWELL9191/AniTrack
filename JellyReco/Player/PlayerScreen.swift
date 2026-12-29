@@ -54,7 +54,7 @@ struct PlayerScreen: View {
         .onChange(of: scenePhase) { _, phase in
             guard let c = controller else { return }
             if phase == .background && !model.settings.backgroundAudio && !c.player.pictureInPicture.isActive
-                && !(model.settings.pipAutomatically && c.usesNativeOutput) {
+                && !(model.settings.pipAutomatically && c.usesNativeOutput) && !c.isOnAirPlay {
                 c.pause()
             }
         }
@@ -178,6 +178,11 @@ private struct PlayerContent: View {
                 .ignoresSafeArea()
                 .zIndex(0)
 
+            if controller.isOnAirPlay {
+                AirPlayCard(name: controller.airPlayName, connecting: !controller.player.externalPlayback.isActive)
+                    .allowsHitTesting(false).transition(.opacity).zIndex(0.5)
+            }
+
             TouchLayer(
                 onTap: { toggleControls() },
                 onDoubleTap: { side in doubleTap(side) },
@@ -245,6 +250,9 @@ private struct PlayerContent: View {
         .animation(.snappy, value: showInfo)
         .animation(.easeInOut(duration: 0.25), value: volumePopup)
         .onChange(of: volume.shown) { _, _ in showVolumePopup() }
+        .alert("AirPlay", isPresented: Binding(get: { controller.airPlayProblem != nil }, set: { if !$0 { controller.airPlayProblem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(controller.airPlayProblem ?? "") }
         // Measured on a view that fills the whole screen, so it sees the real safe area insets.
         .background {
             Color.clear.ignoresSafeArea()
@@ -731,6 +739,27 @@ struct VideoSurface: View {
                                          screen: container, pictureHeight: fitted.height)
                 }
         }
+    }
+}
+
+/// What the phone shows while the video plays on a TV, as in Apple's player.
+struct AirPlayCard: View {
+    let name: String?
+    let connecting: Bool
+
+    var body: some View {
+        ZStack {
+            Color.black
+            VStack(spacing: 10) {
+                Image(systemName: "airplay.video").font(.system(size: 54, weight: .light))
+                Text(connecting ? "Connecting…" : "AirPlay").font(.headline)
+                Text(connecting ? name ?? "TV" : "This video is playing on “\(name ?? "TV")”.").font(.subheadline)
+            }
+            .foregroundStyle(.white.opacity(0.6))
+            // (Above the middle, where the play buttons are.)
+            .offset(y: -96)
+        }
+        .ignoresSafeArea()
     }
 }
 
