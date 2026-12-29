@@ -7,7 +7,7 @@ curl -fsSL --retry 5 --retry-all-errors "$URL/onnx/model.onnx" -o "$W/full.onnx"
 # Exactly the files that were checked and are credited.
 echo "828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f08db0f559940cf35  $W/full.onnx
 07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3  $OUT/vocab.txt" | sha256sum -c
-python3 -m venv "$W/v"; "$W/v/bin/pip" -q install onnx onnxruntime==1.32.0 numpy tokenizers
+python3 -m venv "$W/v"; "$W/v/bin/pip" -q install onnx onnxruntime==1.32.0 numpy tokenizers==0.23.3
 cat > "$W/small.py" <<'P'
 import sys, json, numpy as np, onnxruntime as ort
 from onnxruntime.quantization import quantize_dynamic, QuantType
