@@ -101,6 +101,11 @@ def build(p):
         built = max((f.stat().st_mtime for f in [lib.resolve()] if f.exists()), default=0)
         if built < (work / "started").stat().st_mtime: sys.exit(f"{p['name']} {p['version']}: {p['library']} wasn't built (its interface may have changed)")
     print(p["name"], p["version"], "new files:", sorted({f.name for f in (base / "lib").glob("*.so*")} - before) or "-", flush=True)
+    # (Their licences, for tools/licences/make_licences.py.)
+    keep = work.parent / "extra-licences" / p["name"]
+    keep.mkdir(parents=True, exist_ok=True)
+    for f in [*src.iterdir(), *(src / "LICENSES").glob("*")]:
+        if f.is_file() and (f.parent != src or re.match(r"(licen[cs]e|copying|copyright)", f.name, re.I)): shutil.copy(f, keep / f.name)
     shutil.rmtree(src)
 
 

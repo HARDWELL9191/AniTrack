@@ -113,8 +113,8 @@ if target == "linux" and option("--base"):
     for p in built.values():
         if p["name"] in owned: continue
         src = extra / p["name"]
-        found = [f.read_text(errors="replace") for f in sorted(src.iterdir()) if f.is_file() and LICENCE_FILE.match(f.name)]
-        found += [f.read_text(errors="replace") for d in ("LICENSES",) if (src / d).is_dir() for f in sorted((src / d).iterdir())]
+        found = [f.read_text(errors="replace") for f in sorted(src.iterdir())] if src.is_dir() else []
+        if not found: found = [f"{p['name']} {p['version']}: its source has no licence file; see the project."]
         owned[p["name"]] = ["lib/" + p["library"]] if "library" in p else ["share/glib-2.0/schemas/gschemas.compiled"]
         add("system", p["name"], p["version"], "LGPL-2.1-or-later" if any("LESSER GENERAL" in t for t in found) else "see the text", f"https://github.com/{p['git']}" if "git" in p else p["url"][0], found, p["name"])
 

@@ -240,7 +240,7 @@ ls -la "$AI"
 echo "::endgroup::"
 
 echo "::group::Licences"
-python3 -I "$HERE/licences/make_licences.py" linux "$APP/src-tauri/resources/licenses" --base "$BASE" --pkgs "${MAMBA_ROOT_PREFIX:-$HOME/mamba}/pkgs" --extra "$WORK/extra"
+python3 -I "$HERE/licences/make_licences.py" linux "$APP/src-tauri/resources/licenses" --base "$BASE" --pkgs "${MAMBA_ROOT_PREFIX:-$HOME/mamba}/pkgs" --extra "$WORK/extra-licences"
 echo "::endgroup::"
 
 if [ -n "${GITHUB_ENV:-}" ]; then
