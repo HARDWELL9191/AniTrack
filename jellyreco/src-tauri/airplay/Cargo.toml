@@ -1,0 +1,18 @@
+[package]
+name = "jellyreco-airplay"
+version = "1.0.0"
+description = "Sends a video address to an Apple TV over AirPlay (discovery, PIN pairing, playback control)"
+edition = "2021"
+publish = false
+
+[dependencies]
+chacha20poly1305 = "0.11"
+ed25519-dalek = "3"
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+hkdf = "0.13"
+sha2 = "0.11"
+num-bigint = "0.5"
+rand = "0.10"
+plist = "1.11"
+mdns-sd = "0.23"
+serde = { version = "1", features = ["derive"] }
