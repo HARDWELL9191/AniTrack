@@ -17,9 +17,14 @@ on:
         description: "Store the build on the libmpv-binaries branch (libmpv-jr-<run number>/)"
         type: boolean
         default: true
+      components_run:
+        description: "Take the libraries around mpv from this earlier run (nothing under libmpv/components changed since)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
+  actions: read
 
 env:
   # The newest Xcode on GitHub's image (its default is older). Its exact build is in libmpv/sources.json.
@@ -34,6 +39,7 @@ env:
 
 jobs:
   components:
+    if: ${{ !inputs.components_run }}
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +89,7 @@ jobs:
 
   libmpv:
     needs: components
+    if: ${{ !cancelled() && (needs.components.result == 'success' || (inputs.components_run && needs.components.result == 'skipped')) }}
     # Same image as the app workflow: macOS 27, Apple silicon, Xcode 27.3, its build set in libmpv/sources.json.
     runs-on: xcode-27
     timeout-minutes: 360
@@ -112,6 +119,8 @@ jobs:
           pattern: components-[tgo]*
           merge-multiple: true
           path: components
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.components_run || github.run_id }}
 
       - name: What earlier runs compiled
         uses: actions/cache/restore@v5
