@@ -26,6 +26,7 @@ import com.jelly.jellyreco.data.ServerProblem
 import com.jelly.jellyreco.data.SignedIn
 import com.jelly.jellyreco.data.User
 import com.jelly.jellyreco.data.UserData
+import com.jelly.jellyreco.lists.Discovery
 import com.jelly.jellyreco.lists.Listed
 import com.jelly.jellyreco.lists.ServerLibrary
 import com.jelly.jellyreco.lists.Storage
@@ -69,6 +70,7 @@ class AppModel(context: Context) {
     var library by mutableStateOf(ServerLibrary(this)); private set
     private var storageOwner: Any? = null
     val anilist = AniListAccount(this)
+    val discovery = Discovery(this)
 
     init {
         settings.onChange = { storage?.changed("settings") }
@@ -78,7 +80,7 @@ class AppModel(context: Context) {
 
     /** The account's own lists, taste and AniList login. */
     private fun connect() {
-        library.close(); library = ServerLibrary(this); tmdbKey = store.secret(secretKey()).orEmpty()
+        discovery.reset(); library.close(); library = ServerLibrary(this); tmdbKey = store.secret(secretKey()).orEmpty()
         val mine = Any(); storageOwner = mine
         storage = if (client == null) null else Storage({ client.takeIf { storageOwner === mine } }, scope, ::report).also { s ->
             s.shared = settings::shared; s.own = settings::export; s.tmdbKey = { tmdbKey }
@@ -86,13 +88,13 @@ class AppModel(context: Context) {
                 if (phone != null || own != null) settings.import(own, phone)
                 if (own == null) s.changed("settings")   // this app's first time on this account
                 // The phone's key and the server's keep each other filled in.
-                if (key != null && tmdbKey.isEmpty() && key.isNotEmpty()) saveKey(key) else if (key != null && tmdbKey.isNotEmpty() && key != tmdbKey) s.changed("tmdbkey")
+                if (key != null && tmdbKey.isEmpty() && key.isNotEmpty()) { saveKey(key); discovery.keyChanged() } else if (key != null && tmdbKey.isNotEmpty() && key != tmdbKey) s.changed("tmdbkey")
             }
         }
         anilist.sync()
     }
     private fun saveKey(key: String) { tmdbKey = key; store.secret(secretKey(), key.ifEmpty { null }) }
-    fun setTmdbKey(key: String) { saveKey(key.trim()); storage?.changed("tmdbkey") }
+    fun setTmdbKey(key: String) { saveKey(key.trim()); storage?.changed("tmdbkey"); discovery.keyChanged() }
 
     /** Does what's on the server say something about you? Unless you chose: only for its administrator. */
     val learnFromLibrary get() = when (settings.learnFromLibrary) { "yes" -> true; "no" -> false; else -> admin }

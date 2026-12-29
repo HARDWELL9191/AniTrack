@@ -62,6 +62,7 @@ data class Item(
     @SerialName("Tags") val tags: List<String>? = null,
     @SerialName("Studios") val studios: List<Named>? = null,
     @SerialName("People") val people: List<Person>? = null,
+    @SerialName("DateCreated") val added: String? = null,
     @SerialName("PremiereDate") val premiere: String? = null,
     @SerialName("CriticRating") val critic: Double? = null,
     @SerialName("AirDays") val airDays: List<String>? = null,

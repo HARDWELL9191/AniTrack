@@ -53,6 +53,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v5
+        with: { cache-read-only: false }   # kept for this branch too: a download server that is down stops nothing
         with: { gradle-version: "9.9.4" }
       - name: Player parts and shared test cases
         run: |

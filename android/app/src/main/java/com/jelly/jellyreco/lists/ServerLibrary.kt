@@ -243,7 +243,7 @@ class ServerLibrary(private val m: AppModel) {
 
     companion object {
         const val ALL = "all"
-        private val FIELDS = listOf("ProductionLocations", "OriginalTitle", "ProviderIds")
+        private val FIELDS = listOf("ProductionLocations", "OriginalTitle", "ProviderIds", "DateCreated")
         fun excluded(name: String) = name.trim().let { "placeholder" in it.lowercase() || it.equals("playlist", true) || it.equals("playlists", true) }
     }
 }
