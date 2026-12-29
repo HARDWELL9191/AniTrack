@@ -52,6 +52,15 @@ python3 "$here/make_pgs.py" dim.sup 127
 make render_pgs_hdr.mkv $VB -i dim.sup -map 0 -map 1 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400" -c:s copy
 make render_pgs_dim.mkv $VB -i dim.sup -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy
 mkdir -p ../render_hdr && mv render_pgs_hdr.mkv render_pgs_dim.mkv ../render_hdr/; rm -f dim.sup
+# A minute long, 16:9 and 21:9: subtitles stay in place while the video is zoomed (ZoomUITests).
+python3 "$here/make_pgs.py" long.sup 235 58
+printf '1\n00:00:00,500 --> 00:00:58,000\nStays where it is\n' > long.srt
+for v in 169:1280x720 219:1280x536; do
+  Z="-f lavfi -i color=c=black:size=${v#*:}:rate=24:duration=60"
+  make zoom_pgs_${v%%:*}.mkv $Z -i long.sup -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy
+  make zoom_text_${v%%:*}.mkv $Z -i long.srt -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s srt
+done
+mkdir -p ../render_zoom && mv zoom_*.mkv ../render_zoom/; rm -f long.sup long.srt
 make render_dvb.ts $VB -i subs.sup -map 0 -map 1 -c:v mpeg2video -c:s dvbsub
 # DVD VobSub: ffmpeg drops the converted picture when it encodes next to a video stream, so the
 # subtitle is converted on its own first (shown from the start; the tests look at 2 s), then muxed.

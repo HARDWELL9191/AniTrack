@@ -694,7 +694,7 @@ private struct SubtitleFit: Equatable {
 /// is built to animate: during the animation it keeps the current picture and stretches it
 /// smoothly, then renders sharp at the final size. Subtitles are moved up and scaled back while
 /// filled so they stay on screen at their normal size.
-private struct VideoSurface: View {
+struct VideoSurface: View {
     let controller: PlaybackController
     let pinch: CGFloat?
 

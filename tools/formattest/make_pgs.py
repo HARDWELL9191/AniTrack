@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Writes a real Blu-ray PGS (.sup) subtitle stream: one white caption bar shown from
 0.5 s to 5 s, bottom centre of a 1280x720 picture. Used to test picture subtitles.
-make_pgs.py <file> [white]: how bright the white is stored (235 = full; HDR discs use about 127 to 143)."""
+make_pgs.py <file> [white] [end]: how bright the white is stored (235 = full; HDR discs use about 127 to 143);
+until when the caption is shown (seconds)."""
 import struct, sys
 
 WHITE = int(sys.argv[2]) if len(sys.argv) > 2 else 235
+END = float(sys.argv[3]) if len(sys.argv) > 3 else 5.0
 
 W, H = 1280, 720
 BW, BH = 480, 64            # caption bitmap
@@ -58,7 +60,7 @@ out.write(seg(0.5, 0x17, wds()))
 out.write(seg(0.5, 0x14, pds()))
 out.write(seg(0.5, 0x15, ods()))
 out.write(seg(0.5, 0x80, b""))
-out.write(seg(5.0, 0x16, pcs(1, 0x00, [])))
-out.write(seg(5.0, 0x17, wds()))
-out.write(seg(5.0, 0x80, b""))
+out.write(seg(END, 0x16, pcs(1, 0x00, [])))
+out.write(seg(END, 0x17, wds()))
+out.write(seg(END, 0x80, b""))
 out.close()

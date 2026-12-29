@@ -57,6 +57,8 @@ struct UITestHost: View {
                 #endif
             } else if mode == "subrender" {
                 SubtitleRenderHost(settings: model.settings)
+            } else if mode == "zoom" {
+                ZoomHost(model: model)
             } else if mode == "https" {
                 OwnCertificateHost(settings: model.settings)
             } else if mode == "videoend" {
@@ -416,6 +418,114 @@ private struct TracksHost: View {
         let result = "card=\(card) hidden=\(stays) then=\(c.item.id)"
         await c.stop()
         return result
+    }
+}
+
+/// The player's own video surface, zoomed like a viewer does (pinch, let go in Fill, back to Fit): where on
+/// the screen is the subtitle each time, and how big is the picture?
+private struct ZoomHost: View {
+    let model: AppModel
+    @State private var controller: PlaybackController?
+    @State private var pinch: CGFloat?
+    @State private var status = "starting"
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let controller { VideoSurface(controller: controller, pinch: pinch).ignoresSafeArea() }
+            Text(status).font(.system(size: 9)).foregroundStyle(Color(white: 0.35)).accessibilityIdentifier("zoom-state")
+        }
+        .task { await run() }
+    }
+
+    private func run() async {
+        let env = ProcessInfo.processInfo.environment
+        guard let s = env["JELLYRECO_SAMPLE"], let url = URL(string: s), let server = URL(string: "http://127.0.0.1:1"),
+              let item = try? JSONCoding.decoder.decode(BaseItem.self, from: Data(#"{"Id":"z","Name":"z","Type":"Movie"}"#.utf8))
+        else { status = "FAIL no sample"; return }
+        let c = PlaybackController(request: PlaybackRequest(item: item, startSeconds: 0, queue: []), model: model,
+                                   client: JellyfinClient(baseURL: server, token: "t", userId: "zoom"))
+        OrientationLock.enterPlayer(landscape: true)
+        controller = c
+        let p = c.player
+        p.load(url, playAutomatically: true, startTime: nil)
+        for _ in 0..<150 where p.subtitleTracks.isEmpty || p.duration <= .zero { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let sub = p.subtitleTracks.first else { status = "FAIL no subtitle track (\(p.state))"; return }
+        p.selectSubtitle(sub.id)
+        for _ in 0..<50 where p.selectedSubtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        c.applySubtitleScale()
+        p.seek(to: .seconds(1))
+        // (The simulator needs a while until the first line is really on the layer.)
+        for _ in 0..<100 where Self.subtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        var seen: [String] = []
+        func note(_ name: String) async {
+            try? await Task.sleep(for: .milliseconds(1500))
+            let video = p.isPaused ? "paused" : "playing"
+            seen.append("\(name)=\(Self.subtitle().map(Self.text) ?? "none")/\(Self.picture().map(Self.text) ?? "none")/\(video)")
+        }
+        await note("fit")
+        let screen = Self.text(Self.window?.bounds ?? .zero)
+        pinch = 1.08; await note("pinch")
+        pinch = 1.3; await note("wide")
+        withAnimation(.smooth(duration: 0.3)) { pinch = nil; c.setFill(true) }
+        // While it eases into Fill, a few looks in a row: how far away from its place was the line at most?
+        var moved = 0.0
+        if let before = Self.subtitle() {
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(40))
+                if let now = Self.subtitle() { moved = max(moved, abs(now.maxY - before.maxY)) }
+            }
+        }
+        await note("fill")
+        c.setFill(false); await note("back")
+        OrientationLock.request(.portrait); await note("turned")
+        status = "READY screen=\(screen) moved=\(Int(moved.rounded())) " + seen.joined(separator: " ")
+    }
+
+    private static func text(_ r: CGRect) -> String { [r.minX, r.minY, r.maxX, r.maxY].map { String(Int($0.rounded())) }.joined(separator: ",") }
+    private static var window: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first
+    }
+    private static func layers() -> [AVSampleBufferDisplayLayer] {
+        var found: [AVSampleBufferDisplayLayer] = []
+        func walk(_ l: CALayer) {
+            if let d = l as? AVSampleBufferDisplayLayer { found.append(d) }
+            l.sublayers?.forEach(walk)
+        }
+        if let window { walk(window.layer) }
+        return found
+    }
+    /// A layer's place on the screen as it's shown right now (also in the middle of an animation).
+    private static func place(_ layer: CALayer, _ rect: CGRect) -> CGRect {
+        guard let window else { return .null }
+        guard let shown = layer.presentation(), let top = window.layer.presentation() else { return layer.convert(rect, to: window.layer) }
+        return shown.convert(rect, to: top)
+    }
+    /// (The video is the lowest one.)
+    private static func picture() -> CGRect? {
+        layers().first.map { place($0, $0.bounds) }
+    }
+    /// The bright part (the caption) of what the subtitle layer shows, on the screen.
+    private static func subtitle() -> CGRect? {
+        for layer in layers() {
+            guard let pb = layer.sampleBufferRenderer.displayedPixelBuffer(), !CVPixelBufferIsPlanar(pb) else { continue }
+            CVPixelBufferLockBaseAddress(pb, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddress(pb) else { continue }
+            let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), row = CVPixelBufferGetBytesPerRow(pb)
+            guard w > 0, row >= w * 4, row < w * 8 else { continue }
+            var x0 = w, x1 = -1, y0 = h, y1 = -1
+            for y in 0..<h {
+                let line = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
+                for x in stride(from: 0, to: w, by: 2) where max(line[x * 4], line[x * 4 + 1], line[x * 4 + 2]) > 150 {
+                    x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+                }
+            }
+            guard x1 >= 0 else { continue }
+            let b = layer.bounds, sx = b.width / CGFloat(w), sy = b.height / CGFloat(h)
+            return place(layer, CGRect(x: CGFloat(x0) * sx, y: CGFloat(y0) * sy, width: CGFloat(x1 - x0 + 1) * sx, height: CGFloat(y1 - y0 + 1) * sy))
+        }
+        return nil
     }
 }
 
