@@ -94,7 +94,8 @@ class PlaybackTest {
         val fill = Fitted(2400f, 1080f, 1920f, 1080f, Picture.Fill); at(SubtitleStyle(), fill, p, top).let { assertTrue(it[1].top + 8 >= 135); assertTrue(it[0].top + it[0].height * 0.9f < 1350 - 135) ; assertEquals(500f, it[0].width, 0.5f) }
     }
     @Test fun forcedStyleTakesTheTextOne() {
-        fun sub(i: Int, codec: String, lang: String, forced: Boolean = false) = MediaStream("Subtitle", i, codec, lang, isForced = forced); val l = listOf(sub(2, "PGSSUB", "eng"), sub(3, "subrip", "eng", true), sub(4, "subrip", "eng"), sub(5, "ass", "ger"))
+        fun sub(i: Int, codec: String, lang: String, forced: Boolean = false) = MediaStream("Subtitle", i, codec, lang, isForced = forced)
+        val l = listOf(sub(2, "PGSSUB", "eng"), sub(3, "subrip", "eng", true), sub(4, "subrip", "eng"), sub(5, "ass", "ger"))
         assertEquals(4, PlaybackRules.textInstead(2, l)); assertNull(PlaybackRules.textInstead(5, l)); assertEquals("pgssub", PlaybackRules.subtitleFormat("PGSSUB", false)); assertNull(PlaybackRules.subtitleFormat("dvdsub", false)); assertEquals("srt", PlaybackRules.subtitleFormat("mov_text", true)); assertNotNull(l)
     }
 }

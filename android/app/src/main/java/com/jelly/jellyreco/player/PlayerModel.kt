@@ -131,7 +131,7 @@ class PlayerModel(private val context: Context, private val scope: CoroutineScop
                 if (askedOnPage) { askedOnPage = false; remember(audioAsked, subtitleAsked) }
                 start = known ?: chosen(s)
                 val make = convert && s.converted != null; converted.value = make
-                val url = if (make) c.absolute(s.converted!!) else c.fileUrl(id, s, session)
+                val url = if (make) c.absolute(s.converted) else c.fileUrl(id, s, session)
                 serverAudio.value = if (make) s.streams.filter { it.isAudio && it.isExternal != true }.sortedBy { it.index }.let { l -> l to (start.audio ?: l.firstOrNull()?.index) } else null
                 val apart = s.streams.filter { it.isSubtitle && if (make) it.deliveryMethod.equals("External", true) else it.isExternal == true }
                     .mapNotNull { x -> PlaybackRules.subtitleFormat(x.codec, make)?.let { f -> ExternalSubtitle(x.copy(isExternal = true), c.subtitleUrl(id, s, x, f)) } }

@@ -7,15 +7,17 @@ mkdir -p shots; P=com.jelly.jellyreco; R="$P.test/androidx.test.runner.AndroidJU
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 37 ]; then adb root; sleep 3; adb wait-for-device; adb shell setprop debug.sf.luma_sampling 0; adb shell stop; sleep 2; adb shell start; sleep 10; fi
 # Installed only once Android has really started (its own services were still crashing on Android 17 otherwise).
 # "Booted" can come before a restart of its system: ready is only when its services answer five times in a row.
-ok=0; for i in $(seq 150); do
+ready() { local ok=0 i; for i in $(seq 150); do
   if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path android 2>/dev/null | grep -q package: && adb shell service check activity 2>/dev/null | grep -q ': found' && adb shell dumpsys user 2>/dev/null | grep -q RUNNING_UNLOCKED; then ok=$((ok+1)); else ok=0; fi
   [ $ok -ge 5 ] && break; sleep 3
-done; echo "Android ready after $i checks"
+done; echo "Android ready after $i checks"; }; ready
 adb install -r -g "$1"; adb install -r "$2"
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own "Viewing full screen" note
 adb logcat -c; fail=0
-run() { echo "== $*"; adb shell am instrument -w -r "$@" "$R" | tee /tmp/run.txt | grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|AssertionError|Error|Exception|^OK|^FAILURES|^Tests run|at com.jelly' | awk '!s[$0]++'; grep -qE '^OK \(' /tmp/run.txt || fail=1; }
+# When Android itself crashes, that run says nothing about the app: it's started once more, and said out loud.
+run() { one "$@"; if grep -q "System has crashed" /tmp/run.txt; then echo "::warning::Android itself crashed, once more: $*"; ready; one "$@"; fi; grep -qE '^OK \(' /tmp/run.txt || fail=1; }
+one() { echo "== $*"; adb shell am instrument -w -r "$@" "$R" | tee /tmp/run.txt | grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|AssertionError|Error|Exception|^OK|^FAILURES|^Tests run|at com.jelly' | awk '!s[$0]++'; }
 wm() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 2; }
 if [ "${ONLY_LOOK:-}" = "" ]; then wm 1080x2400 420; run -e notClass "$P.AppTest#g1_forYou"; fi
 # The iPhone 17 Pro's screen (402 x 874 points), dark: its pages can be laid over the iPhone app's own screenshots.
@@ -24,6 +26,7 @@ wm 1206x2622 480; adb shell cmd uimode night yes; sleep 2; run -e class "$P.AppT
 for s in small:720x1280:320 normal:1080x2400:420 large:1440x3120:480; do IFS=: read n z d <<< "$s"; wm $z $d; run -e class "$P.AppTest#g1_forYou" -e look $n; done
 wm 1080x2400 420; adb shell settings put system font_scale 1.8; sleep 2; run -e class "$P.AppTest#g1_forYou" -e look bigtext; adb shell settings put system font_scale 1.0
 adb logcat -d -s JellyReco | tail -400
+for t in $(adb shell ls /data/tombstones 2>/dev/null | tr -d '\r' | grep -v pb | head -4); do echo "-- $t"; adb shell cat /data/tombstones/$t | grep -E 'Cmdline|^Abort message|^ +#0[0-9]' | head -14; done
 adb pull "/sdcard/Android/data/$P/files/." shots/ > /dev/null
 adb logcat -d > shots/log.txt; grep -E 'FATAL EXCEPTION|Fatal signal|ANR in com.jelly' -A12 shots/log.txt | head -60
 exit $fail
