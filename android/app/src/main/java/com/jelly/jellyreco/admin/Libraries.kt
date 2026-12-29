@@ -37,6 +37,7 @@ import com.jelly.jellyreco.ui.LinkRow
 import com.jelly.jellyreco.ui.LocalNavigator
 import com.jelly.jellyreco.ui.LocalPalette
 import com.jelly.jellyreco.ui.Page
+import com.jelly.jellyreco.ui.Pick
 import com.jelly.jellyreco.ui.PickRow
 import com.jelly.jellyreco.ui.ProgressBar
 import com.jelly.jellyreco.ui.Prompt
@@ -141,7 +142,7 @@ private fun AddLibrary(padding: PaddingValues, done: suspend () -> Unit) {
     // A new library starts with jellyfin-web's defaults; only another type starts over.
     LaunchedEffect(type) { o.load(type, true, NEW_LIBRARY) }
     Form(padding) {
-        Section(space = 12.dp) { PickRow("Content type", type, TYPES) { type = it }; TextFieldRow("Display name", name, "Display name") { name = it } }
+        Section(space = 12.dp) { PickRow("Content type", type, TYPES, look = Pick.Purple) { type = it }; TextFieldRow("Display name", name, "Display name") { name = it } }
         Section("Folders", "Folders on the server. Swipe one to remove it.") { Folders(paths, { if (it !in paths) paths = paths + it }) { paths = paths - it } }
         OptionSections(o, type)
         problem?.let { Section { TextRow(it, true, LocalPalette.current.red) } }
@@ -317,7 +318,7 @@ private fun Images(padding: PaddingValues, o: LibraryOptions, type: String, avai
 private fun Languages(padding: PaddingValues, o: LibraryOptions, all: List<Pair<String, String>>) {
     val word = rememberTextFieldState(); val w = "${word.text}".trim(); val chosen = o.options.texts("SubtitleDownloadLanguages")
     Form(padding) {
-        SearchBox(word, "Search languages")
+        SearchBox(word, "Search languages", 0.dp)
         Section(space = 16.dp) { all.filter { w.isEmpty() || it.second.contains(w, true) || it.first.contains(w, true) }.forEach { (code, name) -> val on = code in chosen; FormRow(onClick = { o.set("SubtitleDownloadLanguages", texts(if (on) chosen - code else chosen + code)) }) { Txt(name, Modifier.weight(1f)); if (on) Icon(R.drawable.ic_check, size = 20.dp, label = "Chosen") } } }
     }
 }

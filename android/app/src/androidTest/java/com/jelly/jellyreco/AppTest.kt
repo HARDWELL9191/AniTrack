@@ -447,6 +447,18 @@ class AppTest {
         device.findObject(By.textContains("Watching (")).click(); assertNotNull(wait("Rewatching (")); Thread.sleep(800); shot("$look-anime-lists-menu"); device.findObject(By.textContains("Completed (")).click(); assertNotNull(wait("Not rated (")); Thread.sleep(1_500); shot("$look-anime-lists-completed"); device.pressBack()
         page("Movie list", "movie-list", "No movies on My List yet"); device.pressBack(); page("Not for me", "not-for-me", "Nothing here."); device.pressBack()
         open(1); assertNotNull(wait("% match", 60)); (device.findObject(By.text("Details")) ?: run { device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight / 4, 20); wait("Details") }).click(); assertNotNull(wait("Not on your server")); Thread.sleep(3_000); shot("$look-title-details")
-        device.pressBack(); open(4); Thread.sleep(2_500); shot("$look-settings"); open(0); Thread.sleep(3_500); shot("$look-home"); device.findObjects(By.textContains("Test Film")).lastOrNull()?.click(); Thread.sleep(3_000); shot("$look-details")
+        device.pressBack(); open(4); Thread.sleep(2_500); shot("$look-settings"); open(0); Thread.sleep(3_500); shot("$look-home"); film(); Thread.sleep(3_000); shot("$look-details")
+    }
+
+    /** What you finished on the server: the list to rate it, the small pop-up, and a poster's menu. (Nothing is saved: there's no login.) */
+    @Test fun g3_ratingAndPosterMenu() {
+        signIn(); pretendList(); val a = App.model.anilist; val look = InstrumentationRegistry.getArguments().getString("look", "normal")
+        inst.runOnMainSync { a.found(listOf(113415, 101759, 16498).mapNotNull { a.entry(it)?.media }.map { com.jelly.jellyreco.anilist.FinishedShow("t${it.id}", it, listOf(it)) }) }
+        val asked = a.toRate; assertTrue("something to rate: ${asked.size}", asked.isNotEmpty())
+        open(2); assertNotNull(wait("Anime lists")); device.findObject(By.text("Anime lists")).click(); val star = device.wait(Until.findObject(By.descContains("Rate finished")), 10_000); assertNotNull("the star", star); star.click()
+        assertNotNull(wait("You watched every season")); Thread.sleep(2_500); shot("$look-rate-finished"); device.findObject(By.text("Later")).click(); Thread.sleep(1_000)
+        inst.runOnMainSync { a.ratePrompt = asked.first().main }; assertNotNull(wait("How did you like it?")); Thread.sleep(2_000); shot("$look-rate-popup"); device.findObject(By.text("Skip")).click(); assertTrue(device.wait(Until.gone(By.text("How did you like it?")), 5_000))
+        inst.runOnMainSync { a.found(emptyList()) }
+        open(0); assertNotNull(wait("Next Up")); Thread.sleep(2_000); val card = wait("Test Show")!!.visibleBounds; device.swipe(card.centerX(), card.top - 150, card.centerX(), card.top - 150, 200); assertNotNull("the menu", wait("Mark as watched", 5)); Thread.sleep(800); shot("$look-poster-menu"); device.pressBack()
     }
 }

@@ -37,7 +37,7 @@ class Entry(val page: Page, val key: String) {
 }
 
 /** `title` null: the page draws its own top, with only the button over it. */
-class SheetPage(val title: String?, val done: String, val content: @Composable (PaddingValues, close: () -> Unit) -> Unit) { var open by mutableStateOf(false); var shown = false }
+class SheetPage(val title: String?, val done: String, val rise: Rise, val left: @Composable () -> Unit, val content: @Composable (PaddingValues, close: () -> Unit) -> Unit) { var open by mutableStateOf(false); var shown = false }
 
 /** The tabs, each with its own pages on top of each other. */
 class Navigator {
@@ -49,7 +49,7 @@ class Navigator {
     fun open(p: Page) { sheets.clear(); stack += entry(p) }
     /** Pages that slid up over everything, each on top of the one before; kept when the phone is turned. */
     val sheets = mutableStateListOf<SheetPage>()
-    fun sheet(title: String?, done: String = "Done", content: @Composable (PaddingValues, () -> Unit) -> Unit) { sheets += SheetPage(title, done, content) }
+    fun sheet(title: String?, done: String = "Done", rise: Rise = Rise.Full, left: @Composable () -> Unit = {}, content: @Composable (PaddingValues, () -> Unit) -> Unit) { sheets += SheetPage(title, done, rise, left, content) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     /** Tapping the tab you're on goes back to its first page. */
     fun tap(t: Int) { if (t == tab) while (stack.size > 1) back() else tab = t }

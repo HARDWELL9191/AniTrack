@@ -29,6 +29,7 @@ import com.jelly.jellyreco.ui.FormRow
 import com.jelly.jellyreco.ui.LocalNavigator
 import com.jelly.jellyreco.ui.LocalPalette
 import com.jelly.jellyreco.ui.Page
+import com.jelly.jellyreco.ui.Pick
 import com.jelly.jellyreco.ui.PickRow
 import com.jelly.jellyreco.ui.RoundButton
 import com.jelly.jellyreco.ui.Section
@@ -131,7 +132,7 @@ internal fun userPage(first: JsonObject): Page.Screen {
     return Page.Screen(e.name.ifEmpty { "User" }, actions = { SaveButtons(e.dirty, e.saving, e::discard) { m.scope.launch { e.save() } } }) { padding ->
         val p = LocalPalette.current; LaunchedEffect(Unit) { if (!e.dirty) e.load() }; var ask by remember { mutableStateOf<String?>(null) }; val nav = LocalNavigator.current
         Form(padding) {
-            Section(space = 12.dp) { PickRow("Section", tab, listOf("Profile", "Access", "Parental control", "Password").withIndex().map { it.index to it.value }) { tab = it } }
+            Section(space = 12.dp) { PickRow("Section", tab, listOf("Profile", "Access", "Parental control", "Password").withIndex().map { it.index to it.value }, look = Pick.Low) { tab = it } }
             if (e.flag("IsDisabled")) Section { TextRow("This user is currently disabled. Turn off \"Disable this user\" to let them sign in again.", true, p.orange, R.drawable.ic_warning) }
             e.message?.let { Section { TextRow(it, true) } }
             if (!e.loaded) { if (e.message == null) Section { BusyRow() } } else when (tab) { 0 -> Profile(e) { ask = "delete" }; 1 -> Access(e); 2 -> Parental(e); else -> Password(e) { ask = "reset" } }
@@ -205,9 +206,9 @@ private fun Parental(e: UserEditor) {
             val a = s.num("StartHour") ?: 0.0; val b = s.num("EndHour") ?: 24.0
             fun put(k: String, v: JsonPrimitive) = set(all.mapIndexed { n, x -> if (n == i) x.with(k, v) else x })
             Section("Schedule ${i + 1}") {
-                PickRow("Day", s.str("DayOfWeek") ?: "Sunday", DAYS) { put("DayOfWeek", JsonPrimitive(it)) }
-                PickRow("From", a, (0..47).map { it / 2.0 }.filter { it < b }.map { it to hour(it) }) { put("StartHour", JsonPrimitive(it)) }
-                PickRow("To", b, (1..48).map { it / 2.0 }.filter { it > a }.map { it to hour(it) }) { put("EndHour", JsonPrimitive(it)) }
+                PickRow("Day", s.str("DayOfWeek") ?: "Sunday", DAYS, look = Pick.Low) { put("DayOfWeek", JsonPrimitive(it)) }
+                PickRow("From", a, (0..47).map { it / 2.0 }.filter { it < b }.map { it to hour(it) }, look = Pick.Low) { put("StartHour", JsonPrimitive(it)) }
+                PickRow("To", b, (1..48).map { it / 2.0 }.filter { it > a }.map { it to hour(it) }, look = Pick.Low) { put("EndHour", JsonPrimitive(it)) }
                 ActionRow("Remove schedule", R.drawable.ic_trash, red = true) { set(all.filterIndexed { n, _ -> n != i }) }
             }
         }

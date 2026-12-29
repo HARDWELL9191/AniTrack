@@ -149,8 +149,8 @@ fun DetailsScreen(item: Item) {
             val overlays = LocalOverlays.current; var at by remember { mutableStateOf(Rect.Zero) }
             fun menu() = buildList<MenuPart> {
                     add(MenuItem(if (m.played(i)) "Mark as unwatched" else "Mark as watched", if (m.played(i)) R.drawable.ic_visibility_off else R.drawable.ic_check_circle) { m.scope.launch { m.togglePlayed(i) } })
-                    if (i.playable) add(MenuItem("Media info", R.drawable.ic_info) { info = true })
-                    i.links.orEmpty().filter { it.name != null && it.url != null }.distinctBy { it.name }.forEach { l -> add(MenuItem(l.name!!, R.drawable.ic_public) { openLink(context, l.url!!) }) }
+                    if (i.playable) add(MenuItem("Media info", R.drawable.ic_info) { nav.sheet("Media info", rise = Rise.Half) { pad, _ -> MediaInfo(pad, i) } })
+                    i.links.orEmpty().filter { it.name != null && it.url != null }.distinctBy { it.name }.forEach { l -> add(MenuItem(l.name!!, R.drawable.ic_compass) { openLink(context, l.url!!) }) }
                     if (m.admin && i.type in IDENTIFIABLE) add(MenuItem("Identify", R.drawable.ic_search) { nav.sheet("Identify", "Cancel") { pad, close -> Identify(pad, i, close) } })
                     if (m.admin) add(MenuItem("Refresh metadata", R.drawable.ic_refresh) { m.scope.launch { try { m.client?.refreshMetadata(i.id) } catch (e: ServerProblem) { m.report(e) } } })
             }
@@ -183,7 +183,6 @@ fun DetailsScreen(item: Item) {
                 item(key = "info") { Information(i) }
             }
         }
-        MediaInfo(info, i) { info = false }
     }
 }
 
@@ -354,7 +353,7 @@ private fun Information(i: Item) {
 private fun rate(b: Long) = if (b >= 1_000_000) "%.1f Mbps".format(Locale.ROOT, b / 1e6) else "${b / 1000} kbps"
 
 @Composable
-private fun MediaInfo(open: Boolean, i: Item, close: () -> Unit) = Sheet("Media info", open, close) { padding ->
+private fun MediaInfo(padding: PaddingValues, i: Item) {
     val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = gridPadding(padding), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         i.sources.orEmpty().forEachIndexed { n, s ->

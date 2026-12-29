@@ -54,6 +54,10 @@ private fun ask(a: Activity, done: (Boolean) -> Unit): CancellationSignal? {
     return stop
 }
 
+/** The app's icon, with its own background as in ic_app_background: Android's painter can't draw that one. */
+@Composable
+fun AppMark(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(RoundedCornerShape(size * 0.2245f)).background(Brush.verticalGradient(listOf(Color(0xFF313133), Color(0xFF141416)))), Alignment.Center) { Image(painterResource(R.drawable.ic_app_foreground), "JellyReco", Modifier.requiredSize(size * 1.5f)) }
+
 /** The iPhone's lock page. It asks by itself once the app is in front, and once more each time you come back. */
 @Composable
 fun Lock(locked: Boolean) = AnimatedVisibility(locked, enter = EnterTransition.None, exit = fadeOut(tween(250))) {
@@ -66,8 +70,7 @@ fun Lock(locked: Boolean) = AnimatedVisibility(locked, enter = EnterTransition.N
     androidx.lifecycle.compose.LifecycleStartEffect(Unit) { onStopOrDispose { if (asking == null) asked = false } }
     Box(Modifier.fillMaxSize().background(p.page).pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) {
         Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // The icon's own background, as in ic_app_background.
-            Box(Modifier.size(84.dp).clip(RoundedCornerShape(19.dp)).background(Brush.verticalGradient(listOf(Color(0xFF313133), Color(0xFF141416)))), Alignment.Center) { Image(painterResource(R.drawable.ic_app_foreground), null, Modifier.requiredSize(126.dp)) }
+            AppMark(84.dp)
             Txt("JellyReco is locked", size = 20.sp, weight = 700)
             TextButton("Unlock", ::unlock, Modifier.width(260.dp), ButtonKind.Accent, icon = R.drawable.ic_fingerprint, large = true)
             if (failed) Txt("Couldn't verify. Try again.", size = 13.sp, color = p.secondary)

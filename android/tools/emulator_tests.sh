@@ -28,7 +28,7 @@ one() { echo "== $*"; adb shell am instrument -w -r "$@" "$R" | tee /tmp/run.txt
 wm() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 2; }
 if [ "${ONLY_LOOK:-}" = "" ]; then wm 1080x2400 420; run -e notClass "$P.AppTest#g1_forYou"; fi
 # The iPhone 17 Pro's screen (402 x 874 points), dark: its pages can be laid over the iPhone app's own screenshots.
-wm 1206x2622 480; adb shell cmd uimode night yes; sleep 2; run -e class "$P.AppTest#g1_forYou,$P.AppTest#g2_lists" -e look iphone; adb shell cmd uimode night no
+wm 1206x2622 480; adb shell cmd uimode night yes; sleep 2; run -e class "$P.AppTest#g1_forYou,$P.AppTest#g2_lists,$P.AppTest#g3_ratingAndPosterMenu,$P.AppTest#h5_identify,$P.AppTest#h1_settingsPages" -e look iphone; adb shell cmd uimode night no
 # The For You card on a small, a normal (Pixel 6) and a large phone, and with very large text.
 for s in small:720x1280:320 normal:1080x2400:420 large:1440x3120:480; do IFS=: read n z d <<< "$s"; wm $z $d; run -e class "$P.AppTest#g1_forYou" -e look $n; done
 # A tablet, and a phone on its side.

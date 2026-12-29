@@ -65,6 +65,7 @@ import com.jelly.jellyreco.ui.LocalNavigator
 import com.jelly.jellyreco.ui.LocalPalette
 import com.jelly.jellyreco.ui.Navigator
 import com.jelly.jellyreco.ui.Page
+import com.jelly.jellyreco.ui.Pick
 import com.jelly.jellyreco.ui.PickRow
 import com.jelly.jellyreco.ui.Picture
 import com.jelly.jellyreco.ui.ProgressBar
@@ -171,7 +172,7 @@ private fun Sessions(padding: PaddingValues) {
             shown.forEach { s ->
                 val on = s.obj("NowPlayingItem") != null; val paused = s.obj("PlayState")?.bool("IsPaused") == true
                 SwipeRow(if (on) Swipe("Stop", R.drawable.ic_stop, p.red) { command(s, "Stop") } else null, if (on) Swipe(if (paused) "Play" else "Pause", if (paused) R.drawable.ic_play_fill else R.drawable.ic_pause_solid, p.orange) { command(s, if (paused) "Unpause" else "Pause") } else null,
-                    Swipe("Message", R.drawable.ic_message, p.accent) { nav.sheet("Message ${s.str("UserName").orEmpty()}", "Cancel") { pad, close -> Message(pad, s.str("Id").orEmpty(), close) } }) { SessionRow(s) }
+                    Swipe("Message", R.drawable.ic_message, p.accent) { nav.sheet("Message ${s.str("UserName").orEmpty()}", "Cancel", com.jelly.jellyreco.ui.Rise.Middle) { pad, close -> Message(pad, s.str("Id").orEmpty(), close) } }) { SessionRow(s) }
             }
             if (shown.isEmpty()) TextRow("Nobody's watching right now.")
         }
@@ -286,10 +287,10 @@ private fun AddTrigger(padding: PaddingValues, add: (JsonObject) -> Unit) {
     var type by remember { mutableStateOf("DailyTrigger") }; var minutes by remember { mutableStateOf(180) }; var day by remember { mutableStateOf("Sunday") }; var hours by remember { mutableStateOf(24) }; val context = LocalContext.current
     Form(padding) {
         Section(space = 12.dp) {
-            PickRow("Type", type, listOf("DailyTrigger" to "Daily", "WeeklyTrigger" to "Weekly", "IntervalTrigger" to "Interval", "StartupTrigger" to "On server start")) { type = it }
+            PickRow("Type", type, listOf("DailyTrigger" to "Daily", "WeeklyTrigger" to "Weekly", "IntervalTrigger" to "Interval", "StartupTrigger" to "On server start"), look = Pick.Purple) { type = it }
             if (type == "DailyTrigger" || type == "WeeklyTrigger") ValueRow("Time", "%02d:%02d".format(minutes / 60, minutes % 60)) { android.app.TimePickerDialog(context, { _, h, n -> minutes = h * 60 + n }, minutes / 60, minutes % 60, DateFormat.is24HourFormat(context)).show() }
-            if (type == "WeeklyTrigger") PickRow("Day", day, listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday").map { it to it }) { day = it }
-            if (type == "IntervalTrigger") PickRow("Every", hours, listOf(1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168).map { it to "$it h" }) { hours = it }
+            if (type == "WeeklyTrigger") PickRow("Day", day, listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday").map { it to it }, look = Pick.Purple) { day = it }
+            if (type == "IntervalTrigger") PickRow("Every", hours, listOf(1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168).map { it to "$it h" }, look = Pick.Purple) { hours = it }
         }
         SheetAction("Add") { add(buildJsonObject { put("Type", type); if (type == "DailyTrigger" || type == "WeeklyTrigger") put("TimeOfDayTicks", ticks(minutes)); if (type == "WeeklyTrigger") put("DayOfWeek", day); if (type == "IntervalTrigger") put("IntervalTicks", ticks(hours * 60)) }) }
     }
@@ -375,7 +376,7 @@ private fun LogText(padding: PaddingValues, name: String, lines: List<String>?, 
     LaunchedEffect(name) { if (lines == null) { val c = m.client; try { val t = c?.send("GET", c.url("System/Logs/Log", "name" to name), seconds = 60).orEmpty(); loaded(withContext(Dispatchers.Default) { t.lines() }) } catch (e: ServerProblem) { m.report(e); loaded(emptyList()) } } }
     LaunchedEffect(lines, errors, word) { shown = withContext(Dispatchers.Default) { lines.orEmpty().filter { (!errors || "[ERR]" in it || "[WRN]" in it || "[FTL]" in it) && (word.isEmpty() || it.contains(word, true)) }.takeLast(4000) } }
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-        SearchBox(filter, "Filter lines")
+        SearchBox(filter, "Filter lines", 0.dp)
         if (lines == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }
         else {
             val style = textStyle(11.sp).copy(fontFamily = FontFamily.Monospace); val one = rememberTextMeasurer().measure("0".repeat(100), style, softWrap = false).size.width / 100f; val longest = remember(shown) { shown.maxOfOrNull { it.length } ?: 0 }

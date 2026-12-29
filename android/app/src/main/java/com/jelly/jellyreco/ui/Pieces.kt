@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -148,7 +149,7 @@ fun itemMenu(i: Item): () -> List<MenuPart> {
             add(if (m.played(i)) MenuItem("Mark as unwatched", R.drawable.ic_visibility_off) { m.scope.launch { m.togglePlayed(i) } } else MenuItem("Mark as watched", R.drawable.ic_check_circle) { m.scope.launch { m.togglePlayed(i) } })
             add(if (m.favourite(i)) MenuItem("Remove from favourites", R.drawable.ic_heart_minus) { m.scope.launch { m.toggleFavourite(i) } } else MenuItem("Add to favourites", R.drawable.ic_heart) { m.scope.launch { m.toggleFavourite(i) } })
             if (i.type in setOf("Movie", "Series", "Season", "Episode", "Video")) add(if (m.onList(i)) MenuItem("Remove from My List", R.drawable.ic_bookmark_off) { m.toggleList(i) } else MenuItem("Add to My List", R.drawable.ic_bookmark) { m.toggleList(i) })
-            if (i.type == "Movie" || i.type == "Series") add(MenuItem("More like this", R.drawable.ic_stacks) { nav.sheet("Like ${i.name}") { padding, _ -> MoreLikeThis(i, padding) } })
+            if (i.type == "Movie" || i.type == "Series") add(MenuItem("More like this", R.drawable.ic_stacks) { nav.sheet("Like ${i.name}", rise = Rise.Half) { padding, _ -> MoreLikeThis(i, padding) } })
         }
     }
 }
@@ -275,7 +276,7 @@ fun Dropdown(text: String, icon: Int? = null, enabled: Boolean = true, modifier:
         icon?.let { Icon(it, Modifier.height(18.dp), 18.dp, c) }
         Txt(text, Modifier.weight(1f, false), 15.sp, 600, c, 1)
         count?.let { Txt("($it)", size = 15.sp, weight = 600, color = c, lines = 1) }   // never cut off: the text gives way first
-        Icon(R.drawable.ic_expand_more, Modifier.height(18.dp), 16.dp, c)
+        Box(Modifier.size(11.dp, 18.dp), Alignment.Center) { Icon(R.drawable.ic_expand_more, Modifier.requiredSize(20.dp), 20.dp, c) }   // as wide as the arrow itself
     }
 }
 

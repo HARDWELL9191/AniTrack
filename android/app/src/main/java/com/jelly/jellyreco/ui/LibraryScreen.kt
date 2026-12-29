@@ -176,7 +176,6 @@ fun LibraryScreen(library: Item, sort: LibrarySort) {
     val m = App.model; val set = m.settings; val nav = LocalNavigator.current; val context = LocalContext.current; val scope = rememberCoroutineScope()
     val s = LocalEntry.current.keep("library") { LibraryState(library, sort) }
     val key = Triple(s.sort, s.down, s.filters)
-    var filtering by rememberState(false)
     LaunchedEffect(key) { if (s.loadedFor != key) { s.loadedFor = key; s.reload(m) } }
     LaunchedEffect(Unit) { if (s.available == Available()) try { m.client?.available(library.id, s.types)?.let { s.available = it } } catch (_: ServerProblem) {} }
     val grid = rememberLazyGridState()
@@ -185,7 +184,7 @@ fun LibraryScreen(library: Item, sort: LibrarySort) {
     Box(Modifier.fillMaxSize()) {
         Frame(library.name, actions = {
             if (set.showRandomButton) RoundButton(R.drawable.ic_casino, "Random") { scope.launch { try { m.client?.items(s.query(0).copy(sort = listOf("Random"), limit = 1))?.items?.firstOrNull()?.let { m.play(context, it) } } catch (e: ServerProblem) { m.report(e) } } }
-            RoundButton(R.drawable.ic_filter, "Filters", if (s.filters.active) LocalPalette.current.accent else LocalPalette.current.text) { filtering = true }
+            RoundButton(R.drawable.ic_filter, "Filters", if (s.filters.active) LocalPalette.current.accent else LocalPalette.current.text) { nav.sheet("Filters", rise = Rise.Half, left = { TextButton("Reset", { s.filters = LibraryFilters() }, enabled = s.filters.active) }) { pad, _ -> Filters(pad, s) } }
             MenuButton({
                 listOf(MenuTitle("Sort by")) + LibrarySort.entries.map { MenuItem(it.label, checked = s.sort == it) { s.sort = it; s.down = it.down } } + listOf(
                     MenuTitle("Order"), MenuItem("Ascending", R.drawable.ic_arrow_upward, checked = !s.down) { s.down = false }, MenuItem("Descending", R.drawable.ic_arrow_downward, checked = s.down) { s.down = true },
@@ -219,7 +218,6 @@ fun LibraryScreen(library: Item, sort: LibrarySort) {
         if (letters) Letters(Modifier.align(Alignment.CenterEnd).padding(top = room.calculateTopPadding() + BAR + 12.dp, bottom = room.calculateBottomPadding() + 96.dp, end = 2.dp)) { l ->
             s.jump?.cancel(); s.jump = scope.launch { s.find(m, l)?.let { grid.animateScrollToItem(it) } }
         }
-        Filters(filtering, s) { filtering = false }
     }
 }
 
@@ -252,7 +250,7 @@ private fun Letters(modifier: Modifier, jump: (Char) -> Unit) = BoxWithConstrain
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Filters(open: Boolean, s: LibraryState, close: () -> Unit) = Sheet("Filters", open, close, left = { TextButton("Reset", { s.filters = LibraryFilters() }, enabled = s.filters.active) }) { padding ->
+private fun Filters(padding: PaddingValues, s: LibraryState) {
     val f = s.filters; val p = LocalPalette.current
     @Composable fun chips(title: String, all: List<Pair<String, Boolean>>, tap: (Int) -> Unit) { if (all.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt(title, size = 13.sp, weight = 600, color = p.secondary)

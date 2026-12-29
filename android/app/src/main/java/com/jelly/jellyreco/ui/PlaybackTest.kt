@@ -104,7 +104,7 @@ fun PlaybackTest(padding: PaddingValues) {
     DisposableEffect(Unit) { onDispose { t.stop() } }
     Form(padding) {
         Section(space = 12.dp, footer = "Each file plays muted for a moment while every audio and subtitle track is switched on in turn. Direct play only: nothing is converted. Keep the app open; the screen stays on while testing.") {
-            PickRow("Mode", full, listOf(false to "Quick (each format once)", true to "Every file")) { full = it }
+            PickRow("Mode", full, listOf(false to "Quick (each format once)", true to "Every file"), look = Pick.Purple) { full = it }
             all.forEach { l -> ToggleRow(l.name, l.id !in off) { off = if (it) off - l.id else off + l.id } }
             ActionRow(if (t.running) "Stop" else "Start test", if (t.running) R.drawable.ic_stop else R.drawable.ic_play_fill, enabled = t.running || chosen.isNotEmpty()) { if (t.running) t.stop() else m.client?.let { t.start(it, chosen, full) } }
         }

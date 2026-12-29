@@ -158,7 +158,7 @@ fun BigCover(url: String?, match: Int?, symbol: Int, tint: Color? = null, modifi
 
 /** Details of a title that isn't on your server. */
 fun Navigator.titleSheet(first: Title) = sheet(null) { padding, close -> TitleDetails(first, padding, close) }
-fun Navigator.moreLikeSheet(t: Title) = sheet("Like ${t.title}") { padding, _ -> MoreLike(t, padding) }
+fun Navigator.moreLikeSheet(t: Title) = sheet("Like ${t.title}", rise = Rise.Half) { padding, _ -> MoreLike(t, padding) }
 
 @Composable
 private fun TitleDetails(first: Title, padding: androidx.compose.foundation.layout.PaddingValues, close: () -> Unit) {
@@ -193,12 +193,12 @@ private fun TitleDetails(first: Title, padding: androidx.compose.foundation.layo
         if (t.genres.isNotEmpty()) Box(side) { Chips(t.genres) }
         if (t.tags.isNotEmpty()) Box(side) { Chips(t.tags.take(12), Color.Gray) }
         Row(side, Arrangement.spacedBy(10.dp)) {
-            TextButton(t.site, { openLink(context, t.webUrl) }, icon = R.drawable.ic_language)
-            t.imdbId?.let { TextButton("IMDb", { openLink(context, "https://www.imdb.com/title/$it/") }, icon = R.drawable.ic_language) }
+            TextButton(t.site, { openLink(context, t.webUrl) }, icon = R.drawable.ic_compass)
+            t.imdbId?.let { TextButton("IMDb", { openLink(context, "https://www.imdb.com/title/$it/") }, icon = R.drawable.ic_compass) }
         }
         Row(side, Arrangement.spacedBy(10.dp)) {
             TextButton("Already seen", { m.scope.launch { m.markSeen(t) }; close() })
-            TextButton("Not for me", { m.scope.launch { m.markNotForMe(t) }; close() }, red = true)
+            TextButton("Not for me", { m.scope.launch { m.markNotForMe(t) }; close() })
         }
     }
 }
@@ -245,7 +245,7 @@ fun TmdbKeyCard() = InfoCard(R.drawable.ic_wand, "Connect TMDB") {
     }
     Txt("For You finds new movies, shows and anime on TMDB, based on what you watched on your server, and never suggests anything you already have. It needs a free TMDB API key (once).", size = 15.sp, color = p.secondary)
     Txt("1. Sign up at themoviedb.org\n2. Settings → API → create a key (Developer, personal use)\n3. Copy the \"API Read Access Token\" (or the API key) and paste it here", size = 13.sp)
-    TextButton("Open TMDB API settings", { openLink(context, "https://www.themoviedb.org/settings/api") }, icon = R.drawable.ic_language)
+    TextButton("Open TMDB API settings", { openLink(context, "https://www.themoviedb.org/settings/api") }, icon = R.drawable.ic_compass)
     InputBox { Field(key, "TMDB API key or read access token", secret = true, action = ImeAction.Done, onDone = ::save) }
     problem?.let { Txt(it, size = 13.sp, color = p.red) }
     TextButton("Save and find picks", ::save, Modifier.fillMaxWidth(), ButtonKind.Accent, !busy && key.text.isNotBlank(), large = true, busy = busy)
@@ -274,7 +274,7 @@ fun AniListCard(library: AnimeLibrary) = InfoCard(R.drawable.ic_tv, "Connect Ani
     val p = LocalPalette.current; val context = LocalContext.current
     Txt("${if (library == AnimeLibrary.Movies) "Anime Movies" else "Anime"} picks come from your AniList list, the same way as in AniReco, and never include anything already on your server. Add to My List puts a show on your AniList Planning list, Not for me goes to a private \"Not for me\" list on AniList, Watched marks it Completed.", size = 15.sp, color = p.secondary)
     Txt("1. On AniList: Settings → Developer → Create New Client\n2. Redirect URL: jellyreco://auth\n3. Paste the client ID here and log in", size = 13.sp)
-    TextButton("Open AniList developer settings", { openLink(context, "https://anilist.co/settings/developer") }, icon = R.drawable.ic_language)
+    TextButton("Open AniList developer settings", { openLink(context, "https://anilist.co/settings/developer") }, icon = R.drawable.ic_compass)
     AniListLogin()
     Txt("The login is kept encrypted on this phone, for this Jellyfin account only. The client ID is saved with your settings, so your other devices have it too.", size = 11.sp, color = p.secondary)
 }

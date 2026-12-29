@@ -132,7 +132,7 @@ fun categoryMenu(m: AppModel, nav: Navigator, now: Category?, pick: (Category?) 
     val known = m.anilist.categories; val top = if (known.isEmpty()) Category.FEATURED else Category.FEATURED.filter { it in known }
     add(MenuItem("Any category", checked = now == null) { pick(null) })
     for (genre in listOf(true, false)) { add(MenuLine); add(MenuTitle(if (genre) "Genres" else "Tags")); top.filter { it.genre == genre }.forEach { c -> add(MenuItem(c.name, checked = c == now) { pick(c) }) } }
-    add(MenuLine); add(MenuItem("All categories…", R.drawable.ic_search) { nav.sheet("Categories", "Close") { padding, close -> AllCategories(m, padding) { pick(it); close() } } })
+    add(MenuLine); add(MenuItem("All categories…", R.drawable.ic_search) { nav.sheet("Categories", "Close", Rise.Half) { padding, close -> AllCategories(m, padding) { pick(it); close() } } })
 }
 @Composable
 private fun AllCategories(m: AppModel, padding: PaddingValues, pick: (Category) -> Unit) {
@@ -149,7 +149,7 @@ private fun AllCategories(m: AppModel, padding: PaddingValues, pick: (Category) 
 
 /** The search field under a page's title: 40 high. */
 @Composable
-fun SearchBox(state: TextFieldState, hint: String) = Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(40.dp).clip(CircleShape).background(LocalPalette.current.card).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+fun SearchBox(state: TextFieldState, hint: String, inset: androidx.compose.ui.unit.Dp = 16.dp) = Row(Modifier.padding(horizontal = inset).fillMaxWidth().height(40.dp).clip(CircleShape).background(LocalPalette.current.card).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Icon(R.drawable.ic_search, size = 20.dp); Box(Modifier.weight(1f)) { Field(state, hint, action = ImeAction.Search, plain = true) }
     if (state.text.isNotEmpty()) Icon(R.drawable.ic_close, Modifier.press { state.edit { replace(0, length, "") } }, 20.dp, LocalPalette.current.secondary, "Clear")
 }

@@ -76,8 +76,17 @@ import kotlin.math.roundToInt
 @Composable
 fun Form(padding: PaddingValues, refresh: (suspend () -> Unit)? = null, content: @Composable () -> Unit) {
     LocalSheetBar.current?.let { androidx.compose.runtime.SideEffect { it.grouped = true } }
-    val rows = @Composable { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp)) { content() } }
+    val rows = @Composable { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp)) { if (LocalSheetBar.current == null) Pulled(content) else Column { content() } } }
     if (refresh == null) rows() else Refreshable(refresh, padding.calculateTopPadding()) { rows() }
+}
+
+/** Under a page's big title the first card sits closer than the cards to each other: 19 less above its title, 23 less without one. */
+private data class Pull(val by: Dp) : androidx.compose.ui.layout.ParentDataModifier { override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?) = this@Pull }
+@Composable
+private fun Pulled(content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxWidth()) { parts, limits ->
+    val placed = parts.map { it.measure(limits.copy(minHeight = 0)) }; val first = placed.indexOfFirst { it.height > 0 }
+    val up = (parts.getOrNull(first)?.parentData as? Pull)?.by?.roundToPx() ?: 0
+    layout(limits.maxWidth, (placed.sumOf { it.height } - up).coerceAtLeast(0)) { var y = -up; placed.forEach { it.placeRelative(0, y); y += it.height } }
 }
 
 /** Where the card is that a row is on. */
@@ -88,7 +97,7 @@ private val LocalCard = androidx.compose.runtime.staticCompositionLocalOf { Card
 @Composable
 fun Section(title: String? = null, footer: String? = null, space: Dp = 35.dp, content: @Composable () -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth()) {
+    Column(Pull(if (title != null) 19.4.dp else if (space == 35.dp) 23.dp else 0.dp).fillMaxWidth()) {
         if (title != null) Txt(title, Modifier.padding(start = 16.dp, end = 16.dp, top = 27.dp, bottom = 9.dp), 17.sp, 600, p.secondary) else Spacer(Modifier.height(space))
         // Rows may be left out by a condition: only what's really there gets a line.
         val card = remember { Card() }
@@ -159,15 +168,18 @@ private fun RowScope.TwoSides(title: @Composable () -> Unit, value: @Composable 
     val h = maxOf(left.height, right.height); layout(limits.maxWidth, h) { left.place(0, (h - left.height) / 2); right.place(limits.maxWidth - right.width, (h - right.height) / 2) }
 }
 
+/** The iPhone has two kinds of menu rows: its own tall one, and the system's, which is lower and mostly purple. */
+enum class Pick { Tall, Low, Purple }
+
 /** A dropdown: the grey value on the right, with its arrows. */
 @Composable
-fun <T> PickRow(title: String, value: T, options: List<Pair<T, String>>, help: String? = null, enabled: Boolean = true, change: (T) -> Unit) {
-    val overlays = LocalOverlays.current; val p = LocalPalette.current; var at by remember { mutableStateOf(Rect.Zero) }
+fun <T> PickRow(title: String, value: T, options: List<Pair<T, String>>, help: String? = null, enabled: Boolean = true, look: Pick = Pick.Tall, change: (T) -> Unit) {
+    val overlays = LocalOverlays.current; val p = LocalPalette.current; val c = if (look == Pick.Purple) p.accent else p.secondary; var at by remember { mutableStateOf(Rect.Zero) }
     // A saved value the list doesn't have still shows.
     val shown = options.firstOrNull { it.first == value }?.second ?: "$value"
-    FormRow(Modifier.onGloballyPositioned { at = it.boundsInRoot() }, minHeight = 62.dp, enabled = enabled, onClick = { overlays.menu = Menu(at, options.map { (v, t) -> MenuItem(t, checked = v == value) { if (v != value) change(v) } }) }) {
+    FormRow(Modifier.onGloballyPositioned { at = it.boundsInRoot() }, minHeight = if (look == Pick.Tall) 62.dp else 50.dp, enabled = enabled, onClick = { overlays.menu = Menu(at, options.map { (v, t) -> MenuItem(t, checked = v == value) { if (v != value) change(v) } }) }) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            Row { TwoSides({ Txt(title, size = 17.sp) }) { Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) { Txt(shown, Modifier.weight(1f, false), 17.sp, color = p.secondary, lines = 1); Icon(R.drawable.ic_unfold, size = 17.dp, color = p.secondary) } } }
+            Row { TwoSides({ Txt(title, size = 17.sp) }) { Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) { Txt(shown, Modifier.weight(1f, false), 17.sp, color = c, lines = 1); Icon(R.drawable.ic_unfold, size = 17.dp, color = c) } } }
             help?.let { Txt(it, size = 12.sp, color = p.secondary) }
         }
     }

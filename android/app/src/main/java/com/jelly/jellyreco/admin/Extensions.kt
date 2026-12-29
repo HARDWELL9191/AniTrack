@@ -94,7 +94,7 @@ internal fun Catalog(padding: PaddingValues) {
     fun bare(s: String?) = s.orEmpty().replace("-", "").lowercase()
     fun install(x: JsonObject, v: JsonObject, first: Boolean) { val name = x.str("Name").orEmpty(); m.scope.launch { try { m.client?.ask("POST", "Packages/Installed/$name", "assemblyGuid" to x.str("Guid"), "version" to v.str("Version"), "repositoryUrl" to v.str("RepositoryUrl")); message = "${if (first) "Installing" else "Updating"} $name. Restart the server to finish."; fresh = fresh + id(x) } catch (e: ServerProblem) { message = e.message } } }
     Form(padding, ::load) {
-        SearchBox(word, "Search plugins")
+        SearchBox(word, "Search plugins", 0.dp)
         message?.let { Section(space = 12.dp) { TextRow(it, true) } }; if (all == null) Section { BusyRow() }
         all.orEmpty().filter { it.str("Name").orEmpty().contains("${word.text}".trim(), true) }.groupBy { it.str("Category") ?: "Other" }.toSortedMap().forEach { (category, list) ->
             Section(category) {

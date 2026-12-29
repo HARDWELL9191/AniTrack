@@ -1,6 +1,20 @@
 package com.jelly.jellyreco.ui
 
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -83,7 +97,7 @@ fun safe(): PaddingValues {
  * a big one below them that goes away as you scroll and shows small in the bar then. `small`: only that small one. `over`: the content starts at the very top (details).
  */
 @Composable
-fun Frame(title: String, over: Boolean = false, small: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+fun Frame(title: String, over: Boolean = false, small: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, back: (() -> Unit)? = null, content: @Composable (PaddingValues) -> Unit) {
     val p = LocalPalette.current; val nav = LocalNavigator.current; val s = safe(); val top = s.calculateTopPadding(); val dir = LocalLayoutDirection.current
     val behind = rememberLayerBackdrop(onDraw = { drawRect(p.page); drawContent() })
     val root = LocalEntry.current.page == Page.Root; val big = !root && !over && !small
@@ -91,7 +105,7 @@ fun Frame(title: String, over: Boolean = false, small: Boolean = false, actions:
     val follow = remember { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { scrolled.floatValue = (scrolled.floatValue - consumed.y).coerceAtLeast(0f); return Offset.Zero } } }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(behind).nestedScroll(follow)) {
-            content(PaddingValues(s.calculateStartPadding(dir), if (over) 0.dp else top + BAR + if (big) BIG else 0.dp, s.calculateEndPadding(dir), s.calculateBottomPadding() + 86.dp))
+            content(PaddingValues(s.calculateStartPadding(dir), if (over) 0.dp else top + BAR + if (big) BIG + 2.4.dp else 0.dp, s.calculateEndPadding(dir), s.calculateBottomPadding() + 86.dp))
             if (big) Box(Modifier.fillMaxWidth().padding(top = top + BAR, start = s.calculateStartPadding(dir) + 16.dp, end = s.calculateEndPadding(dir) + 16.dp).height(BIG).graphicsLayer { translationY = -scrolled.floatValue; alpha = (1 - scrolled.floatValue / room).coerceIn(0f, 1f) }, Alignment.CenterStart) {
                 Txt(title, size = 34.sp, weight = 700, lines = 1)
             }
@@ -101,7 +115,7 @@ fun Frame(title: String, over: Boolean = false, small: Boolean = false, actions:
             Box(Modifier.fillMaxWidth().padding(top = top, start = s.calculateStartPadding(dir) + 16.dp, end = s.calculateEndPadding(dir) + 16.dp).height(44.dp)) {
                 if (!root) Txt(title, Modifier.align(Alignment.Center).padding(horizontal = 104.dp).graphicsLayer { alpha = if (small) 1f else if (over) 0f else ((scrolled.floatValue - room * 0.6f) / (room * 0.4f)).coerceIn(0f, 1f) }, 17.sp, 600, lines = 1)
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    if (root) Txt(title, Modifier.weight(1f), 34.sp, 700, lines = 1, exact = true) else { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { nav.back() }; Spacer(Modifier.weight(1f)) }
+                    if (root) Txt(title, Modifier.weight(1f), 34.sp, 700, lines = 1, exact = true) else { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { back?.invoke() ?: nav.back() }; Spacer(Modifier.weight(1f)) }
                     actions()
                 }
             }
@@ -117,11 +131,11 @@ fun OverlayHost(backdrop: com.kyant.backdrop.Backdrop?) {
         LaunchedEffect(Unit) { x.open = true; x.shown = true }
         LaunchedEffect(x.open) { if (!x.open && x.shown) { delay(400); nav.sheets.remove(x) } }
         val close = { x.open = false }
-        Sheet(x.title, x.open, close, done = x.done) { x.content(it, close) }
+        Sheet(x.title, x.open, close, x.left, x.done, x.rise, backdrop) { x.content(it, close) }
     }
     // "How did you like it?", also after finishing something in the player.
-    m.anilist.finishedPrompt?.let { x -> LaunchedEffect(x.id) { m.anilist.finishedPrompt = null; nav.sheet("", "Skip") { padding, close -> Box(Modifier.padding(padding)) { RatePrompt(m, x, true, close) } } } }
-    m.anilist.ratePrompt?.let { x -> LaunchedEffect(x.id) { m.anilist.ratePrompt = null; nav.sheet("", "Skip") { padding, close -> Box(Modifier.padding(padding)) { RatePrompt(m, x, false, close) } } } }
+    m.anilist.finishedPrompt?.let { x -> LaunchedEffect(x.id) { m.anilist.finishedPrompt = null; nav.sheet("", "", Rise.Fixed(400.dp)) { _, close -> RatePrompt(m, x, true, close) } } }
+    m.anilist.ratePrompt?.let { x -> LaunchedEffect(x.id) { m.anilist.ratePrompt = null; nav.sheet("", "", Rise.Fixed(360.dp)) { _, close -> RatePrompt(m, x, false, close) } } }
     o.menu?.let { menu ->
         BackHandler { o.menu = null }
         val s = safe()
@@ -180,8 +194,8 @@ fun Ask(title: String, text: String, yes: String, red: Boolean = false, cancel: 
     }
 }
 
-/** What a page on a sheet puts into the bar at its top. */
-class SheetBar { var button by mutableStateOf<SheetButton?>(null); var go: () -> Unit = {}; var sub by mutableStateOf<String?>(null); var back: () -> Unit = {}; var grouped by mutableStateOf(false) }
+/** What a page on a sheet puts into the bar at its top. `fixed`: it can't be closed right now. */
+class SheetBar { var button by mutableStateOf<SheetButton?>(null); var go: () -> Unit = {}; var sub by mutableStateOf<String?>(null); var back: () -> Unit = {}; var grouped by mutableStateOf(false); var fixed by mutableStateOf(false) }
 data class SheetButton(val text: String, val enabled: Boolean, val busy: Boolean)
 val LocalSheetBar = staticCompositionLocalOf<SheetBar?> { null }
 
@@ -192,25 +206,63 @@ fun SheetAction(text: String, enabled: Boolean = true, busy: Boolean = false, go
 @Composable
 fun SheetBack(title: String, back: () -> Unit) { val bar = LocalSheetBar.current ?: return; BackHandler { back() }; SideEffect { bar.back = back; bar.sub = title }; DisposableEffect(bar) { onDispose { bar.sub = null } } }
 
-/** A page that slides up over the others. Cancel is on the left, Done on the right (the iPhone's sheets). */
+/** How high a sheet comes up, as on the iPhone: all the way; to the middle as a floating card, which can be pulled up to all of it; only to the middle; or just this high. */
+sealed interface Rise { data object Full : Rise; data object Half : Rise; data object Middle : Rise; data class Fixed(val height: Dp) : Rise }
+
+/** Where a sheet is while a finger moves it: 0 where it came up to, 1 all the way up, -1 gone. */
+class Pulling(private val scope: CoroutineScope, private val grows: Boolean, private val may: () -> Boolean, private val close: () -> Unit) : NestedScrollConnection {
+    var at by mutableFloatStateOf(0f); private set
+    var low = 1f; var top = 1f; private var job: Job? = null
+    private fun height(x: Float) = if (x > 0) low + (top - low) * x else low * (1 + x)
+    /** Moves it down by `dy`, or up; what of that it took. */
+    fun by(dy: Float): Float {
+        job?.cancel(); val before = height(at); val to = (before - dy).coerceIn(0f, if (grows) top else low)
+        at = if (to > low) (to - low) / (top - low) else to / low - 1; return before - to
+    }
+    /** Let go: on to where it was heading. `speed`: down, in pixels a second. */
+    fun letGo(speed: Float) {
+        val aim = height(at) - speed * 0.2f
+        if (aim < low * 0.6f && at <= 0 && may()) { close(); return }
+        val end = if (grows && aim > (low + top) / 2) 1f else 0f
+        job?.cancel(); job = scope.launch { animate(at, end, animationSpec = spring(0.9f, 500f)) { v, _ -> at = v } }
+    }
+    private val resting get() = at == 0f || at == 1f
+    // Pulling up makes a half one bigger before anything on it scrolls; pulling down moves it once what's on it is at its top.
+    override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (source == NestedScrollSource.UserInput && available.y < 0 && (if (grows) at < 1 else at < 0)) Offset(0f, by(available.y)) else Offset.Zero
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (source == NestedScrollSource.UserInput && available.y > 0) Offset(0f, by(available.y)) else Offset.Zero
+    override suspend fun onPreFling(available: Velocity): Velocity { if (resting) return Velocity.Zero; letGo(available.y); return available }
+}
+
+/** A page that slides up over the others; swiping it down closes it. Cancel is on the left, Done on the right. `done` empty: no bar at all. */
 @Composable
-fun Sheet(title: String?, open: Boolean, close: () -> Unit, left: @Composable () -> Unit = {}, done: String = "Done", content: @Composable (PaddingValues) -> Unit) {
-    val dark = LocalPalette.current.dark; val s = safe(); val bar = remember { SheetBar() }
-    if (open) BackHandler { close() }
-    AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { close() } }) }
+fun Sheet(title: String?, open: Boolean, close: () -> Unit, left: @Composable () -> Unit = {}, done: String = "Done", rise: Rise = Rise.Full, backdrop: com.kyant.backdrop.Backdrop? = null, content: @Composable (PaddingValues) -> Unit) {
+    val dark = LocalPalette.current.dark; val s = safe(); val bar = remember { SheetBar() }; val shut by rememberUpdatedState { if (!bar.fixed) close() }
+    if (open) BackHandler { shut() }
+    AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { shut() } }) }
     AnimatedVisibility(open, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-        CompositionLocalProvider(LocalBackdrop provides null, LocalSheetBar provides bar, LocalPalette provides remember(dark, bar.grouped) { Palette(dark, true, bar.grouped) }) {
-            val p = LocalPalette.current
-            Box(Modifier.fillMaxSize().padding(top = s.calculateTopPadding() + 24.dp).clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(p.page).pointerInput(Unit) { detectTapGestures { } }.imePadding()) {
-                content(PaddingValues(top = if (title == null) 0.dp else 68.dp, bottom = s.calculateBottomPadding() + 24.dp))
-                // The title in the middle, the buttons 44 high at the sides.
-                Box((if (title == null) Modifier else Modifier.background(p.page.copy(alpha = 0.94f))).fillMaxWidth().padding(horizontal = 16.dp).height(68.dp)) {
-                    title?.let { Txt(bar.sub ?: it, Modifier.align(Alignment.Center).padding(horizontal = 88.dp), 17.sp, 600, lines = 1) }
-                    @Composable fun word(at: Alignment, weight: Int) = GlassButton(close, Modifier.align(at).then(if (title == null) Modifier.background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50)) else Modifier).height(44.dp)) { Txt(done, Modifier.padding(horizontal = 16.dp), 17.sp, weight, if (title == null) Color(0xFF8E3EA8) else p.accent, 1) }   // over a picture the iPhone's glass turns white
-                    Box(Modifier.align(Alignment.CenterStart)) { left() }
-                    if (bar.sub != null) Box(Modifier.align(Alignment.CenterStart)) { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { bar.back() } }
-                    else if (done == "Cancel") word(Alignment.CenterStart, 400) else word(Alignment.CenterEnd, 600)
-                    bar.button?.let { b -> GlassButton({ bar.go() }, Modifier.align(Alignment.CenterEnd).height(44.dp), if (b.enabled) ButtonKind.Accent else ButtonKind.Glass, b.enabled && !b.busy) { if (b.busy) Spinner(Modifier.padding(horizontal = 16.dp), 20.dp) else Txt(b.text, Modifier.padding(horizontal = 16.dp), 17.sp, 600, if (b.enabled) Color.White else p.secondary, 1) } }
+        BoxWithConstraints(Modifier.fillMaxSize().imePadding(), Alignment.BottomCenter) {
+            val scope = rememberCoroutineScope(); val pull = remember { Pulling(scope, rise == Rise.Half, { !bar.fixed }) { shut() } }; val d = LocalDensity.current; val top = maxHeight - s.calculateTopPadding()
+            val low = when (rise) { Rise.Full -> top; Rise.Half, Rise.Middle -> minOf(top, maxOf(maxHeight / 2, 320.dp)); is Rise.Fixed -> minOf(top, rise.height + s.calculateBottomPadding()) }
+            with(d) { pull.low = low.toPx(); pull.top = top.toPx() }
+            val grown by remember(rise) { derivedStateOf { if (rise == Rise.Full) 1f else pull.at.coerceIn(0f, 1f) } }; val high = low + (top - low) * grown; val gap = 8.dp * (1 - grown)
+            val shape = RoundedCornerShape(38.dp + 6.dp * (1 - grown), 38.dp + 6.dp * (1 - grown), 44.dp * (1 - grown), 44.dp * (1 - grown))
+            CompositionLocalProvider(LocalBackdrop provides null, LocalSheetBar provides bar, LocalPalette provides remember(dark, bar.grouped) { Palette(dark, true, bar.grouped) }) {
+                val p = LocalPalette.current; val floats = grown == 0f && backdrop != null
+                val under = if (floats) { var m: Modifier = Modifier; CompositionLocalProvider(LocalBackdrop provides backdrop) { m = Modifier.glass(44.dp, p.page.copy(alpha = 0.86f)) }; m } else Modifier.clip(shape).background(p.page)
+                Box(Modifier.padding(start = gap, end = gap, bottom = gap).fillMaxWidth().height(high - gap).graphicsLayer { translationY = if (pull.at < 0) -pull.at * pull.low else 0f }.then(under).clip(shape).pointerInput(Unit) { detectTapGestures { } }
+                    .nestedScroll(pull).draggable(rememberDraggableState { pull.by(it) }, Orientation.Vertical, onDragStopped = { pull.letGo(it) })) {
+                    val bottom = (if (grown == 1f) s.calculateBottomPadding() else 0.dp) + 24.dp
+                    content(PaddingValues(top = if (title == null || done.isEmpty()) 0.dp else 68.dp, bottom = bottom))
+                    // The title in the middle, the buttons 44 high at the sides.
+                    if (done.isNotEmpty()) Box((if (title == null || floats) Modifier else Modifier.background(p.page.copy(alpha = 0.94f))).fillMaxWidth().padding(horizontal = 16.dp).height(68.dp)) {
+                        title?.let { Txt(bar.sub ?: it, Modifier.align(Alignment.Center).padding(horizontal = 88.dp), 17.sp, 600, lines = 1) }
+                        @Composable fun word(at: Alignment, weight: Int) = GlassButton({ shut() }, Modifier.align(at).then(if (title == null) Modifier.background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50)) else Modifier).height(44.dp), enabled = !bar.fixed) { Txt(done, Modifier.padding(horizontal = 16.dp), 17.sp, weight, if (title == null) Color(0xFF8E3EA8) else p.accent, 1) }   // over a picture the iPhone's glass turns white
+                        Box(Modifier.align(Alignment.CenterStart)) { left() }
+                        if (bar.sub != null) Box(Modifier.align(Alignment.CenterStart)) { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { bar.back() } }
+                        else if (done == "Cancel") word(Alignment.CenterStart, 400) else word(Alignment.CenterEnd, 600)
+                        bar.button?.let { b -> GlassButton({ bar.go() }, Modifier.align(Alignment.CenterEnd).height(44.dp), if (b.enabled) ButtonKind.Accent else ButtonKind.Glass, b.enabled && !b.busy) { if (b.busy) Spinner(Modifier.padding(horizontal = 16.dp), 20.dp) else Txt(b.text, Modifier.padding(horizontal = 16.dp), 17.sp, 600, if (b.enabled) Color.White else p.secondary, 1) } }
+                    }
+                    if (rise == Rise.Half) Spacer(Modifier.align(Alignment.TopCenter).padding(top = 5.dp).size(36.dp, 5.dp).background(p.secondary.copy(alpha = 0.6f), RoundedCornerShape(50)))
                 }
             }
         }

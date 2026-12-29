@@ -85,7 +85,7 @@ fun opener(): (String, @Composable (PaddingValues) -> Unit) -> Unit { val nav = 
 fun SettingsScreen() = Grouped { Frame("Settings") { padding ->
     val m = App.model; val open = opener(); val nav = LocalNavigator.current
     Form(padding) {
-        Section(space = 28.dp) {
+        Section(space = 34.9.dp) {
             FormRow(Modifier.padding(vertical = 8.dp), onClick = { open("Account") { Account(it) } }) { Who(54); Chevron() }
         }
         Section {
@@ -125,14 +125,14 @@ private fun Account(padding: PaddingValues) {
     Form(padding) {
         Section("Profile") { FormRow(Modifier.padding(vertical = 6.dp)) { Who(64) } }
         Section("Password") { ActionRow("Change password", R.drawable.ic_key) { nav.sheet("Change password", "Cancel") { pad, close -> ChangePassword(pad, m.client?.userId ?: "", true, close) } } }
-        Section("Sign in other devices", "Enter the code another device shows to sign it in as you.") { ActionRow("Approve a Quick Connect code", R.drawable.ic_qr) { nav.sheet("", "Done") { pad, _ -> QuickConnectCode(pad) } } }
+        Section("Sign in other devices", "Enter the code another device shows to sign it in as you.") { ActionRow("Approve a Quick Connect code", R.drawable.ic_qr) { nav.sheet("", "", Rise.Fixed(280.dp)) { _, _ -> QuickConnectCode() } } }
         Section { ActionRow("Sign out", R.drawable.ic_logout, red = true) { leaving = true } }
     }
     if (leaving) Ask("Sign out of ${m.store.saved.currentServer?.name ?: "this server"}?", "", "Sign out", red = true, close = { leaving = false }) { m.signOut() }
 }
 
 @Composable
-private fun QuickConnectCode(padding: PaddingValues) = Column(Modifier.fillMaxWidth().padding(padding).padding(horizontal = 24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+private fun QuickConnectCode() = Column(Modifier.fillMaxSize().padding(bottom = safe().calculateBottomPadding()).padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     val m = App.model; val p = LocalPalette.current; val code = rememberTextFieldState(); var result by remember { mutableStateOf<String?>(null) }; val focus = LocalFocusManager.current
     Txt("Approve Quick Connect", size = 20.sp, weight = 700)
     Box(Modifier.fillMaxWidth().background(p.text.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).padding(12.dp)) { Field(code, "6-digit code", type = KeyboardType.Number, plain = true) }
@@ -454,8 +454,7 @@ private fun Subtitles(padding: PaddingValues) {
 @Composable
 private fun SubtitlePreview(s: SubtitleStyle) = androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(26.dp)).background(Brush.verticalGradient(listOf(Color(0xFF6B78FF), Color.Black))), Alignment.BottomCenter) {
     val d = LocalDensity.current; val unit = maxHeight / 720; val text = "The quick brown fox jumps."; val color = Color(0xFF000000 or s.rgb.toLong(16))
-    // libass takes a font's size as its whole height, Inter's is 1.21 of its letters.
-    val style = with(d) { TextStyle(color, (unit * 52 * s.size / 1.21f).toSp(), FontWeight(if (s.bold) 700 else 400), fontFamily = Inter, textAlign = TextAlign.Center) }
+    val style = with(d) { TextStyle(color, (unit * 52 * s.size).toSp(), FontWeight(if (s.bold) 700 else 400), fontFamily = Inter, textAlign = TextAlign.Center) }
     val low = maxOf(0.dp, unit * 22 + maxHeight * ((100 - s.place) / 100).toFloat())
     Box(Modifier.padding(horizontal = 8.dp).offset(y = -low).then(if (s.box) Modifier.background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = unit * 3) else Modifier), Alignment.Center) {
         val line = with(d) { (unit * s.border * s.size).toPx() }; val drop = with(d) { (unit * s.shadow * s.size).toPx() }
@@ -493,7 +492,7 @@ private fun ForYou(padding: PaddingValues) {
             ToggleRow("Hide Chinese animation", s.anilistHideChinese) { s.anilistHideChinese = it; a.invalidate() }
             ToggleRow("Include unreleased anime", s.anilistIncludeUnreleased) { s.anilistIncludeUnreleased = it; a.invalidate() }
             ToggleRow("Mark finished anime as Completed", s.anilistMarkFinished) { s.anilistMarkFinished = it }
-            PickRow("Titles in", s.anilistTitleLanguage, listOf("" to "AniList setting", "english" to "English", "romaji" to "Romaji", "native" to "Native (日本語)")) { s.anilistTitleLanguage = it }
+            PickRow("Titles in", s.anilistTitleLanguage, listOf("" to "AniList setting", "english" to "English", "romaji" to "Romaji", "native" to "Native (日本語)"), look = Pick.Purple) { s.anilistTitleLanguage = it }
         }
         Section(footer = LEARN) {
             ToggleRow("On-device AI ranking for anime", s.useOnDeviceAI) { s.useOnDeviceAI = it; m.library.changed() }

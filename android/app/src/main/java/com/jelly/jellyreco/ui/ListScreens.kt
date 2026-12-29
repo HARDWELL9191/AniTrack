@@ -78,7 +78,7 @@ private fun ListFrame(title: String, search: TextFieldState, refresh: suspend ()
         Refreshable(refresh, padding.calculateTopPadding()) {
             LazyColumn(Modifier.fillMaxSize().imePadding(), LocalEntry.current.keep("scroll") { androidx.compose.foundation.lazy.LazyListState() }, padding) {
                 item(key = "search") { SearchBox(search, "Filter this list") }
-                item(key = "controls") { Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 31.dp, bottom = 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically, controls) }
+                item(key = "controls") { Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 31.dp, bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically, controls) }
                 rows()
             }
         }
@@ -279,7 +279,7 @@ private fun scoreColor(p: Palette, v: Int) = if (v >= 8) p.green else if (v >= 5
 @Composable
 fun RatePrompt(m: AppModel, x: Media, finished: Boolean, close: () -> Unit) {
     val p = LocalPalette.current; var busy by remember { mutableStateOf(false) }
-    Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(bottom = safe().calculateBottomPadding()).padding(20.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Picture(x.thumb, Modifier.size(fit(46), fit(66)).clip(RoundedCornerShape(6.dp)), R.drawable.ic_tv)
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {

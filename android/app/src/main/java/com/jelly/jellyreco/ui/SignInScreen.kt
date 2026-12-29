@@ -4,6 +4,12 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +68,8 @@ import com.jelly.jellyreco.player.PlayerActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private val PURPLE = Color(0xFF8E3EA8)
+
 /** Opens a video from the phone. */
 @Composable
 fun rememberFileOpener(backup: Boolean = false): () -> Unit {
@@ -95,12 +103,10 @@ private fun PickServer(found: (Jellyfin, ServerInfo) -> Unit) {
         }
     }
     val s = safe()
-    Box(Modifier.fillMaxSize().background(p.page).background(Brush.linearGradient(listOf(Color(0xFF8E3EA8).copy(alpha = 0.45f), Color(0xFF0083B0).copy(alpha = 0.30f), p.page))), Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 520.dp).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(s).padding(horizontal = 24.dp), Arrangement.spacedBy(28.dp)) {
+    Box(Modifier.fillMaxSize().background(p.page).drawBehind { drawRect(Brush.linearGradient(listOf(PURPLE.copy(alpha = 0.45f), Color(0xFF0083B0).copy(alpha = 0.30f), p.page), Offset.Zero, Offset(size.width / 2, size.height))) }, Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 520.dp).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(s).padding(start = 24.dp, end = 24.dp, bottom = 32.dp), Arrangement.spacedBy(28.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                Box(Modifier.size(112.dp).clip(RoundedCornerShape(25.dp))) {
-                    Image(painterResource(R.drawable.ic_app_background), null, Modifier.fillMaxSize()); Image(painterResource(R.drawable.ic_app_foreground), "JellyReco", Modifier.fillMaxSize())
-                }
+                AppMark(112.dp, Modifier.dropShadow(RoundedCornerShape(25.dp), Shadow(36.dp, PURPLE.copy(alpha = 0.45f), offset = DpOffset(0.dp, 8.dp))))
                 Txt("JellyReco", size = 34.sp, weight = 700)
                 Txt("Your Jellyfin library, every format, with picks made for you.", color = p.secondary, align = TextAlign.Center)
             }
@@ -108,16 +114,16 @@ private fun PickServer(found: (Jellyfin, ServerInfo) -> Unit) {
             if (saved.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Txt("Signed-in accounts", weight = 600)
                 saved.forEach { v -> v.users.forEach { u ->
-                    Row(Modifier.fillMaxWidth().press { m.switchTo(v, u) }.background(p.card.copy(alpha = 0.7f), RoundedCornerShape(16.dp)).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().press { m.switchTo(v, u) }.glass(16.dp).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Face(u.image?.let { v.urls.first().trimEnd('/') + "/Users/${u.id}/Images/Primary?maxWidth=200&tag=$it" }, 40.dp)
                         Column(Modifier.weight(1f)) { Txt(u.name, weight = 600); Txt(v.name, size = 12.sp, color = p.secondary) }
-                        Icon(R.drawable.ic_chevron_right, size = 20.dp, color = p.secondary)
+                        Chevron()
                     }
                 } }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Txt("Server address", weight = 600)
-                Box(Modifier.background(p.card.copy(alpha = 0.8f), RoundedCornerShape(14.dp))) { Field(address, "e.g. 192.168.1.20:8096 or jellyfin.example.com", type = KeyboardType.Uri, action = ImeAction.Go, onDone = go) }
+                Box(Modifier.background(Color(0xFF767680).copy(alpha = if (p.dark) 0.24f else 0.12f), RoundedCornerShape(14.dp)).padding(horizontal = 2.dp, vertical = 3.dp)) { Field(address, "e.g. 192.168.1.20:8096 or jellyfin.example.com", type = KeyboardType.Uri, action = ImeAction.Go, onDone = go) }
                 problem?.let { Txt(it, size = 13.sp, color = p.red) }
             }
             GlassButton(go, Modifier.fillMaxWidth(), ButtonKind.Accent, !busy && address.text.isNotBlank()) {
@@ -130,7 +136,7 @@ private fun PickServer(found: (Jellyfin, ServerInfo) -> Unit) {
 @Composable
 private fun PickUser(c: Jellyfin, info: ServerInfo, back: () -> Unit) {
     val m = App.model; val p = LocalPalette.current; val scope = rememberCoroutineScope(); val s = safe()
-    var users by rememberState<List<User>>(emptyList()); var quick by rememberState(false); var quickOpen by rememberState(false)
+    var users by rememberState<List<User>>(emptyList()); var quick by rememberState(false)
     val name = rememberTextFieldState(); val password = remember { TextFieldState() }   // not kept when the system restarts the app
     val focus = remember { FocusRequester() }
     var busy by rememberState(false); var problem by rememberState<String?>(null)
@@ -142,12 +148,12 @@ private fun PickUser(c: Jellyfin, info: ServerInfo, back: () -> Unit) {
             try { m.signedIn(c, info, c.signIn(name.text.toString(), password.text.toString())) } catch (e: ServerProblem) { problem = if (e.code == 401) "Wrong username or password." else e.message } finally { busy = false }
         }
     }
-    Box(Modifier.fillMaxSize().background(p.page), Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(s).padding(horizontal = 16.dp), Arrangement.spacedBy(18.dp)) {
-            Title(info.name ?: "Sign in", back)
-            Group { RowItem("Server", detail = info.name ?: c.server.host); info.version?.let { RowItem("Version", detail = it) } }
-            if (users.isNotEmpty()) Group("Who's watching?") {
-                LazyRow(contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    val nav = LocalNavigator.current
+    CompositionLocalProvider(LocalEntry provides remember { Entry(Page.Screen("") {}, "sign-in") }) { Grouped { Frame(info.name ?: "Sign in", back = back) { padding ->
+        Box(Modifier.fillMaxSize().imePadding(), Alignment.TopCenter) { Box(Modifier.widthIn(max = 600.dp)) { Form(padding) {
+            Section(space = 12.dp) { ValueRow("Server", info.name ?: c.server.host); info.version?.let { ValueRow("Version", it) } }
+            if (users.isNotEmpty()) Section("Who's watching?") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 17.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(users, key = { it.id }) { u ->
                         Column(Modifier.width(76.dp).press { name.setTextAndPlaceCursorAtEnd(u.name); password.clearText(); if (u.hasPassword == false) signIn() else focus.requestFocus() }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                             Face(u.image?.let { c.userImage(u.id, it) }, 64.dp); Txt(u.name, size = 12.sp, lines = 1)
@@ -155,20 +161,20 @@ private fun PickUser(c: Jellyfin, info: ServerInfo, back: () -> Unit) {
                     }
                 }
             }
-            Group("Sign in") {
-                Field(name, "Username"); Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.line))
-                Box(Modifier.focusRequester(focus)) { Field(password, "Password", secret = true, action = ImeAction.Go, onDone = ::signIn) }
+            Section("Sign in") {
+                FieldRow(name, "Username", action = ImeAction.Next)
+                Box(Modifier.focusRequester(focus)) { FieldRow(password, "Password", true, action = ImeAction.Go, onDone = ::signIn) }
+                val can = !busy && name.text.isNotBlank()
+                FormRow(enabled = can, onClick = ::signIn) { Txt("Sign in", Modifier.weight(1f), 17.sp, 600, p.accent); if (busy) Spinner(size = 20.dp) }
+                problem?.let { TextRow(it, true, p.red) }
             }
-            problem?.let { Txt(it, Modifier.padding(horizontal = 14.dp), 13.sp, color = p.red) }
-            TextButton(if (busy) "Signing in…" else "Sign in", ::signIn, Modifier.fillMaxWidth(), ButtonKind.Accent, !busy && name.text.isNotBlank())
-            if (quick) Group(footer = "Get a code here, then approve it from the Jellyfin web dashboard or another app where you're signed in.") { RowItem("Use Quick Connect", R.drawable.ic_qr_code, onClick = { quickOpen = true }) }
-        }
-        Sheet("Quick Connect", quickOpen, { quickOpen = false }) { padding -> QuickConnectCode(padding, c, info) }
-    }
+            if (quick) Section(footer = "Get a code here, then approve it from the Jellyfin web dashboard or another app where you're signed in.") { ActionRow("Use Quick Connect", R.drawable.ic_qr_code) { nav.sheet("", "", Rise.Middle) { _, _ -> QuickConnectCode(c, info) } } }
+        } } }
+    } } }
 }
 
 @Composable
-private fun QuickConnectCode(padding: PaddingValues, c: Jellyfin, info: ServerInfo) {
+private fun QuickConnectCode(c: Jellyfin, info: ServerInfo) {
     val m = App.model; val p = LocalPalette.current
     var code by rememberState<String?>(null); var problem by rememberState<String?>(null)
     LaunchedEffect(Unit) {
@@ -184,9 +190,10 @@ private fun QuickConnectCode(padding: PaddingValues, c: Jellyfin, info: ServerIn
             code = null; problem = "The code expired. Try again."
         } catch (e: ServerProblem) { code = null; problem = e.message }
     }
-    Column(Modifier.fillMaxSize().padding(padding).padding(28.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(bottom = safe().calculateBottomPadding()).padding(28.dp), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Txt("Quick Connect", size = 22.sp, weight = 700)
         if (code != null) {
-            SelectionContainer { Txt(code!!, Modifier.background(p.accent.copy(alpha = 0.2f), RoundedCornerShape(18.dp)).padding(horizontal = 24.dp, vertical = 12.dp), 44.sp, 700, tabular = true) }
+            SelectionContainer { Txt(code!!, Modifier.glass(18.dp, p.accent.copy(alpha = 0.2f)).padding(horizontal = 24.dp, vertical = 12.dp), 44.sp, 700, tabular = true) }
             Txt("Enter this code in Jellyfin under Profile → Quick Connect on a device where you're signed in.", size = 15.sp, color = p.secondary, align = TextAlign.Center); Spinner()
         } else if (problem != null) Txt(problem!!, color = p.red) else Spinner()
     }

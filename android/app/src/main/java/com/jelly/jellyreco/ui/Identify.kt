@@ -82,6 +82,8 @@ private fun Match(x: JsonObject, modifier: Modifier) = androidx.compose.foundati
 @Composable
 private fun Confirm(padding: PaddingValues, i: Item, x: JsonObject, close: () -> Unit) {
     val m = App.model; var pictures by remember { mutableStateOf(true) }; var busy by remember { mutableStateOf(false) }
+    // It stays open until the server is done.
+    LocalSheetBar.current?.let { bar -> androidx.compose.runtime.SideEffect { bar.fixed = busy } }
     Form(padding) {
         Section { FormRow { Match(x, Modifier.weight(1f)) } }
         Section(footer = "${i.name} becomes ${x.str("Name") ?: "Untitled"}: the server sets its provider ids and refreshes all of its metadata. For a show with many episodes this takes a moment.") { ToggleRow("Replace existing images", pictures) { pictures = it } }
