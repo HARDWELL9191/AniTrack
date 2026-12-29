@@ -27,6 +27,9 @@ run() { one "$@"; if grep -q "System has crashed" /tmp/run.txt; then echo "::war
 one() { echo "== $*"; adb shell am instrument -w -r "$@" "$R" | tee /tmp/run.txt | grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|AssertionError|Error|Exception|^OK|^FAILURES|^Tests run|at com.jelly' | awk '!s[$0]++'; }
 wm() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 2; }
 if [ "${ONLY_LOOK:-}" = "" ]; then wm 1080x2400 420; run -e notClass "$P.AppTest#g1_forYou"; fi
+# A cold start: how long it takes, and what the app's main thread does meanwhile.
+adb shell am force-stop $P; sleep 2; (adb shell am start -W -n $P/com.jelly.jellyreco.MainActivity > shots/start-time.txt 2>&1 &)
+for n in 1 2 3 4 5 6 7 8; do I=$(adb shell pidof $P | tr -d '\r'); if [ -n "$I" ]; then { echo "== $n $(date +%s.%N)"; adb shell debuggerd -b "$I" 2>/dev/null | awk '/sysTid=/{p=(++k==1)} p' | head -45; } >> shots/start-threads.txt; fi; sleep 0.2; done
 # The iPhone 17 Pro's screen (402 x 874 points), dark: its pages can be laid over the iPhone app's own screenshots.
 wm 1206x2622 480; adb shell cmd uimode night yes; sleep 2; run -e class "$P.AppTest#g1_forYou,$P.AppTest#g2_lists,$P.AppTest#g3_ratingAndPosterMenu,$P.AppTest#h5_identify,$P.AppTest#h1_settingsPages" -e look iphone; adb shell cmd uimode night no
 # The For You card on a small, a normal (Pixel 6) and a large phone, and with very large text.

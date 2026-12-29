@@ -116,8 +116,18 @@ class AppTest {
     /** Its HEVC decoder can't do 10 bits ("Decoder failed: c2.goldfish.hevc.decoder"): the backup player is right to take over there. */
     private val emulator = android.os.Build.HARDWARE.let { "ranchu" in it || "goldfish" in it }
 
-    /** The first page, before any server. */
-    @Test fun a0_firstPage() { if (App.model.client == null) { open(0); assertNotNull(device.wait(Until.findObject(By.textContains("Jellyfin")), 15_000)); Thread.sleep(1_500); shot("start") } }
+    /** The first start, as a person does it: the server's address, who's watching, the password, and Home. */
+    @Test fun a0_firstStart() {
+        if (App.model.client != null) return
+        open(0); assertNotNull(device.wait(Until.findObject(By.text("Server address")), 20_000)); Thread.sleep(1_500); shot("start")
+        device.findObject(By.clazz("android.widget.EditText")).click(); Thread.sleep(1_500); device.executeShellCommand("input text 10.0.2.2:8096"); Thread.sleep(800); shot("start-typed"); device.findObject(By.text("Connect")).click()
+        assertNotNull("who's watching", device.wait(Until.findObject(By.text("Who's watching?")), 30_000)); Thread.sleep(1_500); shot("start-users")
+        // A wrong password says so and nothing else happens.
+        device.findObject(By.text("tester")).click(); Thread.sleep(1_500); device.executeShellCommand("input text wrong"); device.executeShellCommand("input keyevent 66")
+        assertNotNull("a wrong password", device.wait(Until.findObject(By.text("Wrong username or password.")), 20_000)); shot("start-wrong")
+        device.findObject(By.text("tester")).click(); Thread.sleep(1_000); device.executeShellCommand("input text test1234"); device.executeShellCommand("input keyevent 66")
+        assertNotNull("Home", device.wait(Until.findObject(By.text("My Media")), 40_000)); assertEquals("tester", com.jelly.jellyreco.data.AccountStore(context).saved.currentUser?.name); Thread.sleep(2_000); shot("start-home")
+    }
 
     @Test fun a1_plainFilePlaysOnMedia3WithTheRightTracks() {
         val (a, s) = file("plain.mkv")
@@ -319,6 +329,16 @@ class AppTest {
     }
     private fun fine(where: String) = device.findObject(By.text("Something went wrong"))?.let { shot("wrong-$where"); throw AssertionError("$where: something went wrong") }
 
+    /** A half sheet pulls up to the whole screen, and swiping a sheet down closes it. */
+    @Test fun f4_sheetsFollowTheFinger() {
+        signIn(); open(0); assertNotNull(wait("Recently Added in Movies")); film(); device.wait(Until.findObject(By.desc("More")), 10_000)!!.click(); device.wait(Until.findObject(By.text("Media info")), 5_000)!!.click()
+        assertNotNull(wait("Container")); Thread.sleep(1_200); shot("sheet-half"); val x = device.displayWidth / 2; val h = device.displayHeight
+        fun title() = device.findObject(By.text("Media info"))?.visibleBounds?.centerY() ?: h
+        val low = title(); assertTrue("half way up: $low of $h", low > h * 4 / 10); device.swipe(x, low, x, h / 6, 25); Thread.sleep(1_200); shot("sheet-full"); val high = title(); assertTrue("all the way up: $high of $h", high < h * 2 / 10)
+        device.swipe(x, high, x, high + h * 4 / 10, 60); Thread.sleep(1_200); assertTrue("back to half", title() in low - 40..low + 40)
+        device.swipe(x, low, x, h - 60, 12); assertTrue("closed", device.wait(Until.gone(By.text("Container")), 5_000)); device.pressBack()
+    }
+
     /** After a key press Android puts the cursor in the first box by itself: the keyboard only opens when it's tapped. */
     @Test fun f3_keyboardOnlyWhenTapped() {
         fun shown() = "mInputShown=true" in device.executeShellCommand("dumpsys input_method")
@@ -435,13 +455,13 @@ class AppTest {
         signIn(); pretendList(); open(1); val there = wait("% match", 90)
         val name = InstrumentationRegistry.getArguments().getString("look", "normal")
         Thread.sleep(5_000); shot("foryou-$name"); assertNotNull("picks", there)
-        for (t in listOf("Plan to watch", "Details", "Not for me", "Watched", "More like this", "Another pick")) assertNotNull(t, device.findObject(By.text(t)) ?: run { device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight / 4, 20); device.wait(Until.findObject(By.text(t)), 3_000) })
+        for (t in listOf("Plan to watch", "Details", "Not for me", "Watched", "More like this", "Another pick")) assertNotNull(t, device.findObject(By.text(t)) ?: (0 until 6).firstNotNullOfOrNull { device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 30); device.wait(Until.findObject(By.text(t)), 2_000) })
         shot("foryou-$name-buttons")
     }
 
     /** The lists and what opens from For You; also what's laid over the iPhone's own screenshots. */
     @Test fun g2_lists() {
-        signIn(); pretendList(); open(2); Thread.sleep(2_000); val look = InstrumentationRegistry.getArguments().getString("look", "normal")
+        signIn(); pretendList(); open(2); assertNotNull(wait("Anime lists", 40)); Thread.sleep(2_000); val look = InstrumentationRegistry.getArguments().getString("look", "normal")
         fun page(tile: String, title: String, check: String) { assertNotNull(tile, wait(tile)); device.findObject(By.text(tile)).click(); assertNotNull("$title: $check", wait(check)); Thread.sleep(3_000); shot("$look-$title") }
         shot("$look-library"); page("Anime lists", "anime-lists", "Watching ("); assertNotNull(wait("DEATH NOTE"))
         device.findObject(By.textContains("Watching (")).click(); assertNotNull(wait("Rewatching (")); Thread.sleep(800); shot("$look-anime-lists-menu"); device.findObject(By.textContains("Completed (")).click(); assertNotNull(wait("Not rated (")); Thread.sleep(1_500); shot("$look-anime-lists-completed"); device.pressBack()
