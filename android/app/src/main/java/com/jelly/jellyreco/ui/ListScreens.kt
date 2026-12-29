@@ -296,7 +296,8 @@ fun RatePrompt(m: AppModel, x: Media, finished: Boolean, close: () -> Unit) {
 @Composable
 private fun RateFinished(m: AppModel, padding: PaddingValues) {
     val a = m.anilist; val p = LocalPalette.current; val scores = remember { mutableStateMapOf<String, Int>() }; val chosen = remember { mutableStateMapOf<String, Boolean>() }; val rows = a.toRate; val busy = a.completing
-    fun on(f: FinishedShow) = chosen[f.key] ?: (f.key in scores || a.openSeasons(f).isNotEmpty()); val picked = rows.filter(::on)
+    fun on(f: FinishedShow) = chosen[f.key] ?: (f.key in scores || a.openSeasons(f).isNotEmpty())
+    val picked = rows.filter { on(it) }
     fun state(f: FinishedShow): String { if (!a.isListed(f)) return "Finished, not on your AniList yet"; val open = a.openSeasons(f); return if (open.isEmpty()) "Completed, not rated" else if (open.any { a.planned(it.id) }) "Finished, still on Planning" else "Finished, not Completed yet" }
     if (rows.isEmpty()) { Box(Modifier.padding(padding)) { Empty("All caught up", R.drawable.ic_check_circle_fill, "Everything you finished is Completed and rated on AniList.") }; return }
     Column(Modifier.fillMaxSize()) {
