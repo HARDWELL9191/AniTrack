@@ -2,7 +2,7 @@ name: JellyReco AirPlay stream (real Jellyfin)
 # Runs only when what the app asks the server for changes.
 on:
   push:
-    branches: [ios-preview]
+    branches: [airplay-check]
     paths: [JellyReco/API/DeviceProfile.swift, tools/jellyfintest/airplay.sh, .github/workflows/jellyreco-airplay-server.yml]
 permissions:
   contents: read
