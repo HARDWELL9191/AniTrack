@@ -139,6 +139,15 @@ public final class MPVExternalPlaybackController {
     public var sourceProvider: (@MainActor () async throws -> MPVExternalPlaybackSource?)?
     @ObservationIgnored
     private var showsSubtitles: Bool?
+    /// JellyReco: the subtitle track the receiver shows (for the tests).
+    @ObservationIgnored
+    public private(set) var shownSubtitle: String?
+
+    /// JellyReco: the hand-over without choosing a receiver (the simulator has none).
+    public func start(with source: MPVExternalPlaybackSource) async throws {
+        showsSubtitles = source.showsSubtitles
+        try await start(using: source.url)
+    }
 
     /// JellyReco: hands the media that's loaded now to the receiver sound already goes to (the next episode, other tracks).
     #if os(iOS)
@@ -945,7 +954,9 @@ public final class MPVExternalPlaybackController {
         // JellyReco: the subtitles the server marked, whatever the phone's own caption setting says.
         if overrideURL != nil, let showsSubtitles, let group = try? await asset.loadMediaSelectionGroup(for: .legible) {
             try validate(id)
-            item.select(showsSubtitles ? group.defaultOption ?? group.options.first : nil, in: group)
+            let option = showsSubtitles ? group.defaultOption ?? group.options.first : nil
+            item.select(option, in: group)
+            shownSubtitle = option?.extendedLanguageTag ?? option?.displayName
         }
         try validate(id)
 

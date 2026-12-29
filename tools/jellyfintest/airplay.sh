@@ -56,12 +56,12 @@ check() { # name, address, wanted video, wanted audio
   echo "$got" | jq -e --arg v "$3" --arg a "$4" '[.streams[].codec_name]|index($v)!=null and index($a)!=null' >/dev/null || fail "$1: expected $3 and $4"
 }
 U=$(ask -1 true); check "no subtitles" "$U" hevc eac3
-echo "$U" | grep -qi "SubtitleMethod=Encode" && fail "no subtitles: something is drawn in"
+echo "$U" | grep -qi "SubtitleStreamIndex=[0-9]" && fail "no subtitles: something is drawn in"
 SRT=$(index subrip); U=$(ask "$SRT" true); check "text subtitles" "$U" hevc eac3
 grep -q 'TYPE=SUBTITLES.*DEFAULT=YES' /tmp/master.m3u8 || fail "text subtitles: the chosen one isn't marked"
 S=$(grep 'DEFAULT=YES' /tmp/master.m3u8 | grep TYPE=SUBTITLES | sed -E 's/.*URI="([^"]*)".*/\1/')
 curl -s "$J/Videos/$ID/$S" | sed -E 's/ApiKey=[^&"]*/ApiKey=x/g' | head -12
 ASS=$(index ass); U=$(ask "$ASS" false); check "styled subtitles" "$U" "${BURNED:-h264}" eac3
-echo "$U" | grep -qi "SubtitleMethod=Encode" || fail "styled subtitles aren't drawn in"
+echo "$U" | grep -qi "SubtitleStreamIndex=$ASS&.*SubtitleMethod=Encode\|SubtitleMethod=Encode.*SubtitleStreamIndex=$ASS&" || fail "styled subtitles aren't drawn in"
 U=$(ask -1 true dts); check "DTS sound" "$U" hevc eac3
 echo "All AirPlay streams are right"

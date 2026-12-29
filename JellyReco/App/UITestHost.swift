@@ -57,6 +57,8 @@ struct UITestHost: View {
                 #endif
             } else if mode == "subrender" {
                 SubtitleRenderHost(settings: model.settings)
+            } else if mode == "airplay" {
+                AirPlayHost(model: model)
             } else if mode == "jump" {
                 JumpHost(model: model)
             } else if mode == "zoom" {
@@ -425,6 +427,58 @@ private struct TracksHost: View {
 
 /// Exact jumps in a film that marks frames as not needed although others need them, then the app left while paused and
 /// a jump before pressing play: does the picture come back at once, without the decoder missing frames?
+/// The hand-over to a TV: the server's stream takes over where mpv was, with its subtitles, and gives playback back there.
+private struct AirPlayHost: View {
+    let model: AppModel
+    @State private var controller: PlaybackController?
+    @State private var status = "starting"
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let controller {
+                VideoSurface(controller: controller, pinch: nil).ignoresSafeArea()
+                if controller.isOnAirPlay { AirPlayCard(name: "Living Room", connecting: controller.player.externalPlayback.isPreparing) }
+            }
+            Text(status).font(.system(size: 9)).foregroundStyle(.white).frame(maxHeight: .infinity, alignment: .top)
+                .accessibilityIdentifier("airplay-state")
+        }
+        .task { await run() }
+    }
+
+    private func run() async {
+        let env = ProcessInfo.processInfo.environment
+        guard let s = env["JELLYRECO_SAMPLE"], let url = URL(string: s), let h = env["JELLYRECO_STREAM"], let stream = URL(string: h),
+              let server = URL(string: "http://127.0.0.1:1"),
+              let item = try? JSONCoding.decoder.decode(BaseItem.self, from: Data(#"{"Id":"a","Name":"a","Type":"Movie"}"#.utf8))
+        else { status = "FAIL no sample"; return }
+        let c = PlaybackController(request: PlaybackRequest(item: item, startSeconds: 0, queue: []), model: model,
+                                   client: JellyfinClient(baseURL: server, token: "t", userId: "airplay"))
+        controller = c
+        let p = c.player
+        p.load(url, playAutomatically: true, startTime: .seconds(20))
+        for _ in 0..<200 where p.state != .playing { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(2))
+        let before = c.currentSeconds
+        do { try await p.externalPlayback.start(with: MPVExternalPlaybackSource(url: stream, showsSubtitles: true)) }
+        catch { status = "FAIL \(error)"; return }
+        try? await Task.sleep(for: .seconds(4))
+        let on = c.isOnAirPlay, there = c.currentSeconds, playing = p.state == .playing
+        let subtitle = p.externalPlayback.shownSubtitle ?? "none"
+        status = "CARD"
+        try? await Task.sleep(for: .seconds(4))
+        c.seek(to: 40)
+        try? await Task.sleep(for: .seconds(4))
+        let jumped = c.currentSeconds
+        p.externalPlayback.stop()
+        try? await Task.sleep(for: .seconds(4))
+        let back = c.currentSeconds
+        let went = there - before
+        status = "READY on=\(on) playing=\(playing) follows=\(went > 1 && went < 9) sub=\(subtitle) jump=\(jumped >= 40 && jumped < 46) "
+            + "back=\(!c.isOnAirPlay && p.state == .playing && back > jumped && back - jumped < 7) | \(before) \(there) \(jumped) \(back)"
+    }
+}
+
 private struct JumpHost: View {
     let model: AppModel
     @State private var controller: PlaybackController?

@@ -70,6 +70,15 @@ mkdir -p ../render_zoom && mv zoom_*.mkv ../render_zoom/; rm -f long.sup long.sr
 # HEVC with frames marked "not needed" that others do need, as in some Dolby Vision films (JumpUITests).
 make marked_src.mkv -f lavfi -i "testsrc2=size=640x272:rate=24:duration=60" -f lavfi -i "sine=440:duration=60" -map 0 -map 1 -pix_fmt yuv420p10le -c:v libx265 -preset ultrafast -x265-params "log-level=none:keyint=240:min-keyint=24:scenecut=0:open-gop=0" -c:a aac
 mkdir -p ../render_jump && python3 "$here/mark_frames.py" marked_src.mkv ../render_jump/marked.mkv 7; rm -f marked_src.mkv
+# A film and the stream a Jellyfin server makes of it for a TV, with two subtitle tracks, English chosen (AirPlayUITests).
+A=../render_airplay; mkdir -p $A
+ffmpeg -nostdin -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=24:duration=60" -f lavfi -i "sine=440:duration=60" -map 0 -map 1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac $A/film.mkv
+ffmpeg -nostdin -loglevel error -y -i $A/film.mkv -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 -hls_segment_filename "$A/s%d.m4s" $A/main.m3u8
+for l in de en; do
+  printf 'WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n00:00:00.000 --> 00:01:00.000\nSubtitle %s\n' $l > $A/$l.vtt
+  printf '#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:60\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:60,\n%s.vtt\n#EXT-X-ENDLIST\n' $l > $A/$l.m3u8
+done
+printf '#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Deutsch",DEFAULT=NO,FORCED=NO,AUTOSELECT=YES,URI="de.m3u8",LANGUAGE="de"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",DEFAULT=YES,FORCED=NO,AUTOSELECT=YES,URI="en.m3u8",LANGUAGE="en"\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,CODECS="avc1.42C01E,mp4a.40.2",RESOLUTION=640x360,SUBTITLES="subs"\nmain.m3u8\n' > $A/master.m3u8
 make render_dvb.ts $VB -i subs.sup -map 0 -map 1 -c:v mpeg2video -c:s dvbsub
 # DVD VobSub: ffmpeg drops the converted picture when it encodes next to a video stream, so the
 # subtitle is converted on its own first (shown from the start; the tests look at 2 s), then muxed.
