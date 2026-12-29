@@ -61,7 +61,11 @@ class Subtitles(private val context: Context, private val ass: AssHandler) {
         val look = k.script.look(style, fitted); k.look = look; val old = k.track
         k.track = ass.createTrack(k.format.buildUpon().setInitializationData(listOf(ByteArray(0), look.header.toByteArray())).build())
         // Not before the first track: the library forgets them when a film is opened.
-        if (!fonts) { fonts = true; for (n in listOf("Regular", "Bold")) ass.addFont("Inter-$n.ttf", context.assets.open("fonts/Inter-$n.ttf").use { it.readBytes() }) }
+        if (!fonts) { fonts = true; for (n in listOf("Regular", "Bold")) {
+            val font = context.assets.open("fonts/Inter-$n.ttf").use { it.readBytes() }; ass.addFont("Inter-$n.ttf", font)
+            // What the library asks for when a film's own font is missing: Inter then too, as in the backup player, not the phone's Roboto.
+            ass.addFont("Fallback-$n.ttf", FontName.renamed(font, "sans-serif", n))
+        } }
         k.order = 0; k.lines.forEach { feed(k, it) }; old?.release()
     }
     private fun feed(k: Known, l: ScriptLine) {

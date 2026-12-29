@@ -105,4 +105,12 @@ class PlaybackTest {
         val w = com.jelly.jellyreco.player.HangWatch(); assertTrue("it moves", (0..60 step 2).none { w.hangs(it.toDouble(), s.copy(position = it / 1.0, buffered = 100.0, duration = 200.0)) })
         assertTrue("stuck close to the end", after(s.copy(position = 58.0, buffered = 60.0), 14))
     }
+
+    /** A film that doesn't bring its font gets Inter on both players: the library looks for "sans-serif" then. */
+    @Test fun interUnderTheFallbackName() {
+        for (style in listOf("Regular", "Bold")) {
+            val font = java.io.File("src/main/assets/fonts/Inter-$style.ttf").readBytes(); fun read(b: ByteArray) = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, b.inputStream())
+            val new = read(com.jelly.jellyreco.player.FontName.renamed(font, "sans-serif", style)); assertEquals("sans-serif", new.family); assertEquals(read(font).numGlyphs, new.numGlyphs)
+        }
+    }
 }

@@ -39,10 +39,10 @@ wm 2400x1080 420; run -e class "$P.AppTest#g1_forYou" -e look side
 wm 1080x2400 420; adb shell settings put system font_scale 1.8; sleep 2; run -e class "$P.AppTest#g1_forYou" -e look bigtext; adb shell settings put system font_scale 1.0
 adb logcat -d -s JellyReco | tail -400
 # The build people install: shrunk, without any test code in it.
+adb pull "/sdcard/Android/data/$P/files/." shots/ > /dev/null
 wm 1080x2400 420; adb shell pm clear $P > /dev/null; adb uninstall $P > /dev/null; adb install -g "$3" && python3 "$(dirname "$0")/release_test.py" shots || { fail=1; echo "Error: the release build"; }
 # "JellyReco isn't responding" fails the run, and what the app was doing then is kept.
 if grep -q "ANR in $P" shots/app-log.txt; then fail=1; echo "Error: the app stopped responding"; grep -A6 "ANR in $P" shots/app-log.txt | head -20; for t in $(adb shell ls /data/anr | tr -d '\r' | head -3); do adb shell cat "/data/anr/$t" > "shots/$t.txt"; done; fi
 for t in $(adb shell ls /data/tombstones 2>/dev/null | tr -d '\r' | grep -v pb | head -4); do echo "-- $t"; adb shell cat /data/tombstones/$t | grep -E 'Cmdline|^Abort message|^ +#0[0-9]' | head -14; done
-adb pull "/sdcard/Android/data/$P/files/." shots/ > /dev/null
 adb logcat -d > shots/log.txt; grep -E 'FATAL EXCEPTION|Fatal signal|ANR in com.jelly' -A12 shots/log.txt | head -60
 kill $WATCH; exit $fail

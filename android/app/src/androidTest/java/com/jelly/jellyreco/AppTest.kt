@@ -124,12 +124,12 @@ class AppTest {
         assertNotNull("who's watching", device.wait(Until.findObject(By.text("Who's watching?")), 30_000)); Thread.sleep(1_500); shot("start-users")
         val name = App.model.let { runBlocking { Jellyfin.find(it.store.device, "10.0.2.2:8096") }.second.name }!!
         fun bigTitle() = device.findObjects(By.text(name)).maxBy { it.visibleBounds.height() }.visibleBounds.top
-        val titleAt = bigTitle()
+        val titleAt = bigTitle(); val versionAt = device.findObject(By.text("Version"))!!.visibleBounds.top
         // A wrong password says so and nothing else happens.
         device.findObject(By.text("tester")).click(); Thread.sleep(1_500); device.executeShellCommand("input text wrong"); Thread.sleep(800); shot("start-password"); device.executeShellCommand("input keyevent 66")
         val wrong = device.wait(Until.findObject(By.text("Wrong username or password.")), 20_000); Thread.sleep(600); shot("start-wrong"); assertNotNull("a wrong password", wrong)
-        // The keyboard closed, so the page moved back: its small title must be gone again. (Compose still lists it, but the big one is where it was.)
-        assertEquals("the title came back down", titleAt, bigTitle())
+        // The keyboard closed, so the page moved back by itself: its title has to move with it.
+        val moved = device.findObject(By.text("Version"))!!.visibleBounds.top - versionAt; assertTrue("the title is where the page is: ${bigTitle() - titleAt}, $moved", kotlin.math.abs(bigTitle() - titleAt - moved) <= 3)
         device.findObject(By.text("tester")).click(); Thread.sleep(1_000); device.executeShellCommand("input text test1234"); device.executeShellCommand("input keyevent 66")
         assertNotNull("Home", device.wait(Until.findObject(By.text("My Media")), 40_000)); assertEquals("tester", com.jelly.jellyreco.data.AccountStore(context).saved.currentUser?.name); Thread.sleep(2_000); shot("start-home")
     }
@@ -181,8 +181,10 @@ class AppTest {
         Thread.sleep(3_500)
         val b = shot("subtitles-styled").copy(Bitmap.Config.ARGB_8888, false)
         // The test line is pure green at the top; the picture itself is grey.
-        var green = 0
-        for (y in 0 until b.height / 2 step 2) for (x in 0 until b.width step 2) { val c = b.getPixel(x, y); if ((c shr 8 and 255) > 180 && (c shr 16 and 255) < 90 && (c and 255) < 90) green++ }
+        var green = 0; var from = b.width; var to = 0
+        for (y in 0 until b.height / 2 step 2) for (x in 0 until b.width step 2) { val c = b.getPixel(x, y); if ((c shr 8 and 255) > 180 && (c shr 16 and 255) < 90 && (c and 255) < 90) { green++; from = minOf(from, x); to = maxOf(to, x) } }
+        // Its font isn't in the file: Inter's letters are wider than those of the phone's Roboto (35 % of a 16:9 picture, not 30 %).
+        val wide = (to - from) / (minOf(b.height, b.width) * 16f / 9); assertTrue("drawn with Inter: $wide", wide > 0.325f)
         assertTrue("styled line drawn: $green green points", green > 150)
     }
 
