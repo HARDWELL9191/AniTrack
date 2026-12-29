@@ -474,6 +474,7 @@ private struct ZoomHost: View {
         // Again and again: does each change get to the screen, or does a half-done one stay there?
         await turn(landscape: true); c.setFill(false)
         try? await Task.sleep(for: .milliseconds(1500))
+        for _ in 0..<50 where Self.subtitle() == nil { try? await Task.sleep(for: .milliseconds(100)) }
         let place = Self.subtitle() ?? .null
         var stuck: [String] = []
         for i in 1...16 {
