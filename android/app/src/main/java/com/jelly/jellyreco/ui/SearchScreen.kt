@@ -66,7 +66,7 @@ fun SearchScreen() {
     }
     Frame("Search") { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            item { Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().background(p.card, RoundedCornerShape(50))) { Field(s.text, "Movies, shows, episodes, people", action = ImeAction.Search) } }
+            item { SearchBox(s.text, "Movies, shows, episodes, people") }
             if (text.isEmpty()) {
                 item { Bar { Dropdown("Categories", R.drawable.ic_filter, s.genres.isNotEmpty()) { s.genres.map { g -> MenuItem(g.name) { nav.open(Page.Genre(g.name)) } } } } }
                 item { Empty("Search your server", R.drawable.ic_search, "Movies, shows, episodes, collections and people. Pick a category to browse it.") }

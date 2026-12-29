@@ -207,7 +207,7 @@ private fun LicenceText(padding: PaddingValues, part: Part) {
     val c = LocalContext.current; val p = LocalPalette.current; var text by remember { mutableStateOf<List<String>>(emptyList()) }
     // Long texts in pieces, so only what's on the screen gets laid out.
     LaunchedEffect(part.name) { text = withContext(Dispatchers.IO) { c.assets.open("licenses/${part.file}").bufferedReader().readText().split(Regex("\\n\\s*\\n")) } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets(padding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), headed(), contentPadding = pageInsets(padding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Txt(listOf(part.by.ifEmpty { null }?.let { "By $it" }, part.licence, part.version.ifEmpty { null }?.let { "Version $it" }, part.source.ifEmpty { null }).filterNotNull().joinToString("\n"), size = 13.sp) }
         if (part.note.isNotEmpty()) item { Txt(part.note, size = 13.sp, color = p.secondary) }
         items(text) { SelectionContainer { androidx.compose.foundation.text.BasicText(it, style = textStyle(12.sp).copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)) } }

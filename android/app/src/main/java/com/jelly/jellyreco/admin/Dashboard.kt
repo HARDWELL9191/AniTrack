@@ -381,7 +381,7 @@ private fun LogText(padding: PaddingValues, name: String, lines: List<String>?, 
         else {
             val style = textStyle(11.sp).copy(fontFamily = FontFamily.Monospace); val one = rememberTextMeasurer().measure("0".repeat(100), style, softWrap = false).size.width / 100f; val longest = remember(shown) { shown.maxOfOrNull { it.length } ?: 0 }
             val width = with(LocalDensity.current) { (one * (longest + 2)).coerceAtMost(200_000f).toDp() }
-            SelectionContainer { Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) { LazyColumn(Modifier.width(width + 32.dp), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = padding.calculateBottomPadding())) { items(shown) { BasicText(it, style = style, softWrap = false) } } } }
+            SelectionContainer { Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) { LazyColumn(Modifier.width(width + 32.dp), com.jelly.jellyreco.ui.headed(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = padding.calculateBottomPadding())) { items(shown) { BasicText(it, style = style, softWrap = false) } } } }
         }
     }
 }
@@ -396,7 +396,7 @@ private fun Activity(padding: PaddingValues) {
     }
     LaunchedEffect(people) { load(false) }
     com.jelly.jellyreco.ui.Refreshable({ load(false) }, padding.calculateTopPadding()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = com.jelly.jellyreco.ui.pageInsets(padding)) {
+        LazyColumn(Modifier.fillMaxSize(), com.jelly.jellyreco.ui.headed(), com.jelly.jellyreco.ui.pageInsets(padding)) {
             item { Segments(listOf("All", "User activity"), if (people) 1 else 0) { people = it == 1 }; Box(Modifier.height(16.dp)) }
             val l = all
             if (l == null) item { BusyRow() } else items(l.size) { n ->

@@ -44,7 +44,7 @@ fun LiveTvScreen() = Grouped { Frame("Live TV") { padding ->
     val m = App.model; val p = LocalPalette.current; val context = LocalContext.current; val s = LocalEntry.current.keep("channels") { Channels() }
     LaunchedEffect(Unit) { s.load(m) }
     Refreshable({ s.load(m) }, padding.calculateTopPadding()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets(padding)) {
+        LazyColumn(Modifier.fillMaxSize(), headed(), pageInsets(padding)) {
             val l = s.all; item { Spacer(Modifier.height(12.dp)) }
             if (l.isNullOrEmpty()) item { if (s.failed) Empty("Couldn't load the channels", R.drawable.ic_cloud_off, "Pull down to try again.") else if (l == null) Loading() else Empty("No channels", R.drawable.ic_tv) }
             else items(l, key = { it.id }) { ch -> val love = { m.scope.launch { m.toggleFavourite(ch) }; Unit }

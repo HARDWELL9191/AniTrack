@@ -76,7 +76,7 @@ import kotlin.math.roundToInt
 @Composable
 fun Form(padding: PaddingValues, refresh: (suspend () -> Unit)? = null, content: @Composable () -> Unit) {
     LocalSheetBar.current?.let { androidx.compose.runtime.SideEffect { it.grouped = true } }
-    val rows = @Composable { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp)) { if (LocalSheetBar.current == null) Pulled(content) else Column { content() } } }
+    val rows = @Composable { Column(Modifier.fillMaxSize().verticalScroll(headed(rememberScrollState())).padding(padding).padding(horizontal = 16.dp)) { if (LocalSheetBar.current == null) Pulled(content) else Column { content() } } }
     if (refresh == null) rows() else Refreshable(refresh, padding.calculateTopPadding()) { rows() }
 }
 
@@ -266,8 +266,8 @@ fun BusyRow() = FormRow { Box(Modifier.weight(1f), Alignment.Center) { Spinner(s
 
 /** Words in the bar at the top: 44 high like the round ones. */
 @Composable
-fun BarButton(text: String, enabled: Boolean = true, main: Boolean = false, onClick: () -> Unit) =
-    GlassButton(onClick, Modifier.height(44.dp), if (main && enabled) ButtonKind.Accent else ButtonKind.Glass, enabled) { val p = LocalPalette.current; Txt(text, Modifier.padding(horizontal = 16.dp), 17.sp, if (main) 600 else 400, if (!enabled) p.secondary else if (main) Color.White else p.text, 1) }
+fun BarButton(text: String, enabled: Boolean = true, main: Boolean = false, busy: Boolean = false, onClick: () -> Unit) =
+    GlassButton(onClick, Modifier.height(44.dp), enabled = enabled && !busy) { val p = LocalPalette.current; if (busy) Spinner(Modifier.padding(horizontal = 16.dp), 20.dp) else Txt(text, Modifier.padding(horizontal = 16.dp), 19.sp, if (main) 600 else 400, if (enabled) p.accent else p.secondary, 1) }
 
 /** A question with boxes to fill in. */
 @Composable

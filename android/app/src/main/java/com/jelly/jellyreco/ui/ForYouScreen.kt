@@ -150,7 +150,7 @@ private fun AllCategories(m: AppModel, padding: PaddingValues, pick: (Category) 
 /** The search field under a page's title: 40 high. */
 @Composable
 fun SearchBox(state: TextFieldState, hint: String, inset: androidx.compose.ui.unit.Dp = 16.dp) = Row(Modifier.padding(horizontal = inset).fillMaxWidth().height(40.dp).clip(CircleShape).background(LocalPalette.current.card).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    Icon(R.drawable.ic_search, size = 20.dp); Box(Modifier.weight(1f)) { Field(state, hint, action = ImeAction.Search, plain = true) }
+    Icon(R.drawable.ic_search, size = 20.dp); Box(Modifier.weight(1f)) { Field(state, hint, action = ImeAction.Search, plain = true, search = true) }
     if (state.text.isNotEmpty()) Icon(R.drawable.ic_close, Modifier.press { state.edit { replace(0, length, "") } }, 20.dp, LocalPalette.current.secondary, "Clear")
 }
 @Composable

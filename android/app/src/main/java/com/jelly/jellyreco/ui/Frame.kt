@@ -90,6 +90,15 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 val BAR = 54.dp
 private val BIG = 52.dp
 
+/** How far a page is scrolled, for its big title. */
+private val LocalHead = staticCompositionLocalOf<androidx.compose.runtime.MutableFloatState?> { null }
+/** A page can move without a finger: its list got shorter, or the keyboard closed. The title has to follow then too. */
+@Composable
+private fun Follow(at: () -> Pair<Int, Int>) { val head = LocalHead.current ?: return; LaunchedEffect(head) { androidx.compose.runtime.snapshotFlow(at).collect { (item, offset) -> if (item == 0) head.floatValue = offset.toFloat() } } }
+@Composable fun headed(state: androidx.compose.foundation.ScrollState) = state.also { Follow { 0 to it.value } }
+@Composable fun headed(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState()) = state.also { Follow { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset } }
+@Composable fun headed(state: androidx.compose.foundation.lazy.grid.LazyGridState) = state.also { Follow { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset } }
+
 /** Room for the status bar and the tab bar. */
 @Composable
 fun safe(): PaddingValues {
@@ -110,7 +119,7 @@ fun Frame(title: String, over: Boolean = false, small: Boolean = false, actions:
     val follow = remember { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { scrolled.floatValue = (scrolled.floatValue - consumed.y).coerceAtLeast(0f); return Offset.Zero } } }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(behind).nestedScroll(follow)) {
-            content(PaddingValues(s.calculateStartPadding(dir), if (over) 0.dp else top + BAR + if (big) BIG + 2.4.dp else 0.dp, s.calculateEndPadding(dir), s.calculateBottomPadding() + 86.dp))
+            CompositionLocalProvider(LocalHead provides scrolled) { content(PaddingValues(s.calculateStartPadding(dir), if (over) 0.dp else top + BAR + if (big) BIG + 2.4.dp else 0.dp, s.calculateEndPadding(dir), s.calculateBottomPadding() + 86.dp)) }
             if (big) Box(Modifier.fillMaxWidth().padding(top = top + BAR, start = s.calculateStartPadding(dir) + 16.dp, end = s.calculateEndPadding(dir) + 16.dp).height(BIG).graphicsLayer { translationY = -scrolled.floatValue; alpha = (1 - scrolled.floatValue / room).coerceIn(0f, 1f) }, Alignment.CenterStart) {
                 Txt(title, size = 34.sp, weight = 700, lines = 1)
             }
@@ -118,7 +127,7 @@ fun Frame(title: String, over: Boolean = false, small: Boolean = false, actions:
         if (!over) Spacer(Modifier.fillMaxWidth().height(top + BAR).background(Brush.verticalGradient(0f to p.page, 0.7f to p.page.copy(alpha = 0.9f), 1f to p.page.copy(alpha = 0f))))
         CompositionLocalProvider(LocalBackdrop provides if (liveGlass()) behind else null) {
             Box(Modifier.fillMaxWidth().padding(top = top, start = s.calculateStartPadding(dir) + 16.dp, end = s.calculateEndPadding(dir) + 16.dp).height(44.dp)) {
-                if (!root) Txt(title, Modifier.align(Alignment.Center).padding(horizontal = 104.dp).graphicsLayer { alpha = if (small) 1f else if (over) 0f else ((scrolled.floatValue - room * 0.6f) / (room * 0.4f)).coerceIn(0f, 1f) }, 17.sp, 600, lines = 1)
+                if (!root) Txt(title, Modifier.align(Alignment.Center).padding(horizontal = 104.dp).graphicsLayer { alpha = if (small) 1f else if (over) 0f else ((scrolled.floatValue - room * 0.6f) / (room * 0.4f)).coerceIn(0f, 1f) }, 19.sp, 600, lines = 1)
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     if (root) Txt(title, Modifier.weight(1f), 34.sp, 700, lines = 1, exact = true) else { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { back?.invoke() ?: nav.back() }; Spacer(Modifier.weight(1f)) }
                     actions()
@@ -266,12 +275,12 @@ fun Sheet(title: String?, open: Boolean, close: () -> Unit, left: @Composable ()
                     content(PaddingValues(top = if (title == null || done.isEmpty()) 0.dp else 68.dp, bottom = bottom))
                     // The title in the middle, the buttons 44 high at the sides.
                     if (done.isNotEmpty()) Box((if (title == null || floats) Modifier else Modifier.background(p.page.copy(alpha = 0.94f))).fillMaxWidth().padding(horizontal = 16.dp).height(68.dp)) {
-                        title?.let { Txt(bar.sub ?: it, Modifier.align(Alignment.Center).padding(horizontal = 88.dp), 17.sp, 600, lines = 1) }
-                        @Composable fun word(at: Alignment, weight: Int) = GlassButton({ shut() }, Modifier.align(at).then(if (title == null) Modifier.background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50)) else Modifier).height(44.dp), enabled = !bar.fixed) { Txt(done, Modifier.padding(horizontal = 16.dp), 17.sp, weight, if (title == null) Color(0xFF8E3EA8) else p.accent, 1) }   // over a picture the iPhone's glass turns white
+                        title?.let { Txt(bar.sub ?: it, Modifier.align(Alignment.Center).padding(horizontal = 96.dp), 19.sp, 600, lines = 1) }
+                        @Composable fun word(at: Alignment, weight: Int) = GlassButton({ shut() }, Modifier.align(at).then(if (title == null) Modifier.background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(50)) else Modifier).height(44.dp), enabled = !bar.fixed) { Txt(done, Modifier.padding(horizontal = 16.dp), 19.sp, weight, if (title == null) Color(0xFF8E3EA8) else p.accent, 1) }   // over a picture the iPhone's glass turns white
                         Box(Modifier.align(Alignment.CenterStart)) { left() }
                         if (bar.sub != null) Box(Modifier.align(Alignment.CenterStart)) { RoundButton(R.drawable.ic_chevron_left, "Back", p.text) { bar.back() } }
                         else if (done == "Cancel" || done == "Close" || done == "Later") word(Alignment.CenterStart, 400) else word(Alignment.CenterEnd, 600)
-                        bar.button?.let { b -> GlassButton({ bar.go() }, Modifier.align(Alignment.CenterEnd).height(44.dp), if (b.enabled) ButtonKind.Accent else ButtonKind.Glass, b.enabled && !b.busy) { if (b.busy) Spinner(Modifier.padding(horizontal = 16.dp), 20.dp) else Txt(b.text, Modifier.padding(horizontal = 16.dp), 17.sp, 600, if (b.enabled) Color.White else p.secondary, 1) } }
+                        bar.button?.let { b -> Box(Modifier.align(Alignment.CenterEnd)) { BarButton(b.text, b.enabled, true, b.busy) { bar.go() } } }
                     }
                     if (rise == Rise.Half) Spacer(Modifier.align(Alignment.TopCenter).padding(top = 5.dp).size(36.dp, 5.dp).background(p.secondary.copy(alpha = 0.6f), RoundedCornerShape(50)))
                 }

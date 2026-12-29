@@ -122,9 +122,14 @@ class AppTest {
         open(0); assertNotNull(device.wait(Until.findObject(By.text("Server address")), 20_000)); Thread.sleep(1_500); shot("start")
         device.findObject(By.clazz("android.widget.EditText")).click(); Thread.sleep(1_500); device.executeShellCommand("input text 10.0.2.2:8096"); Thread.sleep(800); shot("start-typed"); device.findObject(By.text("Connect")).click()
         assertNotNull("who's watching", device.wait(Until.findObject(By.text("Who's watching?")), 30_000)); Thread.sleep(1_500); shot("start-users")
+        val name = App.model.let { runBlocking { Jellyfin.find(it.store.device, "10.0.2.2:8096") }.second.name }!!
+        fun bigTitle() = device.findObjects(By.text(name)).maxBy { it.visibleBounds.height() }.visibleBounds.top
+        val titleAt = bigTitle()
         // A wrong password says so and nothing else happens.
         device.findObject(By.text("tester")).click(); Thread.sleep(1_500); device.executeShellCommand("input text wrong"); Thread.sleep(800); shot("start-password"); device.executeShellCommand("input keyevent 66")
-        val wrong = device.wait(Until.findObject(By.text("Wrong username or password.")), 20_000); shot("start-wrong"); assertNotNull("a wrong password", wrong)
+        val wrong = device.wait(Until.findObject(By.text("Wrong username or password.")), 20_000); Thread.sleep(600); shot("start-wrong"); assertNotNull("a wrong password", wrong)
+        // The keyboard closed, so the page moved back: its small title must be gone again. (Compose still lists it, but the big one is where it was.)
+        assertEquals("the title came back down", titleAt, bigTitle())
         device.findObject(By.text("tester")).click(); Thread.sleep(1_000); device.executeShellCommand("input text test1234"); device.executeShellCommand("input keyevent 66")
         assertNotNull("Home", device.wait(Until.findObject(By.text("My Media")), 40_000)); assertEquals("tester", com.jelly.jellyreco.data.AccountStore(context).saved.currentUser?.name); Thread.sleep(2_000); shot("start-home")
     }

@@ -184,7 +184,7 @@ fun LibraryScreen(library: Item, sort: LibrarySort) {
     Box(Modifier.fillMaxSize()) {
         Frame(library.name, actions = {
             if (set.showRandomButton) RoundButton(R.drawable.ic_casino, "Random") { scope.launch { try { m.client?.items(s.query(0).copy(sort = listOf("Random"), limit = 1))?.items?.firstOrNull()?.let { m.play(context, it) } } catch (e: ServerProblem) { m.report(e) } } }
-            RoundButton(R.drawable.ic_filter, "Filters", if (s.filters.active) LocalPalette.current.accent else LocalPalette.current.text) { nav.sheet("Filters", rise = Rise.Half, left = { TextButton("Reset", { s.filters = LibraryFilters() }, enabled = s.filters.active) }) { pad, _ -> Filters(pad, s) } }
+            RoundButton(R.drawable.ic_filter, "Filters", if (s.filters.active) LocalPalette.current.accent else LocalPalette.current.text) { nav.sheet("Filters", rise = Rise.Half, left = { BarButton("Reset", s.filters.active) { s.filters = LibraryFilters() } }) { pad, _ -> Filters(pad, s) } }
             MenuButton({
                 listOf(MenuTitle("Sort by")) + LibrarySort.entries.map { MenuItem(it.label, checked = s.sort == it) { s.sort = it; s.down = it.down } } + listOf(
                     MenuTitle("Order"), MenuItem("Ascending", R.drawable.ic_arrow_upward, checked = !s.down) { s.down = false }, MenuItem("Descending", R.drawable.ic_arrow_downward, checked = s.down) { s.down = true },
@@ -200,7 +200,7 @@ fun LibraryScreen(library: Item, sort: LibrarySort) {
                     val columns = if (list) 1 else set.gridColumns.coerceIn(2, 6).let { if (wide) maxOf(1, it - 1) else it }.let { if (maxWidth >= 600.dp) (it * maxWidth.value / 440).toInt() else it }
                     val around = gridPadding(padding, if (letters) 14.dp else 0.dp)
                     val width = (maxWidth - 32.dp - (if (letters) 14.dp else 0.dp) - 12.dp * (columns - 1)) / columns
-                    LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(), grid, around, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(if (list) 10.dp else 18.dp)) {
+                    LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(), headed(grid), around, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(if (list) 10.dp else 18.dp)) {
                         itemsIndexed(s.items, key = { _, i -> i.id }) { n, i ->
                             if (n >= s.items.size - 20) LaunchedEffect(s.items.size) { s.more(m) }
                             if (list) ItemRow(i) else if (wide) LandscapeCard(i, width) { nav.open(Page.Details(i)) } else PosterCard(i, width)
@@ -306,7 +306,7 @@ private fun Covers(title: String, q: Query, empty: String, problem: String) {
         Refreshable({ load() }, padding.calculateTopPadding()) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val least = fit(104); val n = maxOf(1, ((maxWidth - 32.dp + 12.dp) / (least + 12.dp)).toInt()); val width = (maxWidth - 32.dp - 12.dp * (n - 1)) / n
-                LazyVerticalGrid(GridCells.Fixed(n), Modifier.fillMaxSize(), contentPadding = gridPadding(padding), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyVerticalGrid(GridCells.Fixed(n), Modifier.fillMaxSize(), headed(androidx.compose.foundation.lazy.grid.rememberLazyGridState()), contentPadding = gridPadding(padding), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(s.items.orEmpty(), key = { it.id }) { PosterCard(it, width) }
                     if (s.items.isNullOrEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { if (s.failed) Empty(problem, R.drawable.ic_cloud_off, "Pull down to try again.") else if (s.items == null) Loading() else Empty(empty, R.drawable.ic_collections) }
                 }
@@ -330,7 +330,7 @@ fun FavouritesScreen() {
         }
     }
     Frame("Favourites") { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), headed(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(24.dp)) {
             items(s.groups.orEmpty(), key = { it.first }) { (t, i) -> Shelf(t, i, landscape = t == "Episodes") }
             if (s.groups == null) item { Loading() } else if (s.groups!!.isEmpty()) item { Empty("No favourites", R.drawable.ic_heart, "Press and hold anything and choose Add to favourites.") }
         }
@@ -356,8 +356,8 @@ fun FolderScreen(folder: Item) {
     val text = typed.text.toString().trim(); val shown = s.items?.filter { it.name.contains(text, true) }
     Frame(folder.name) { padding ->
         Refreshable({ load() }, padding.calculateTopPadding()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = gridPadding(padding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Box(Modifier.fillMaxWidth().background(p.card, RoundedCornerShape(50))) { Field(typed, "Filter this folder", action = ImeAction.Search) } }
+            LazyColumn(Modifier.fillMaxSize(), headed(), contentPadding = gridPadding(padding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { SearchBox(typed, "Filter this folder", 0.dp) }
                 items(shown.orEmpty(), key = { it.id }) { i ->
                     if (i.isFolder && i.type !in setOf("Series", "Season", "BoxSet")) Row(Modifier.fillMaxWidth().press { nav.open(Page.Library(i)) }.padding(vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).background(p.accent.copy(alpha = 0.15f), RoundedCornerShape(12.dp)), Alignment.Center) { Icon(R.drawable.ic_folder, color = p.accent) }

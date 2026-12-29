@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
@@ -76,7 +77,7 @@ private fun ListFrame(title: String, search: TextFieldState, refresh: suspend ()
     val m = App.model; LaunchedEffect(Unit) { m.anilist.sync(); m.library.refreshIfOlder(3); m.library.ready() }
     Frame(title, actions = actions) { padding ->
         Refreshable(refresh, padding.calculateTopPadding()) {
-            LazyColumn(Modifier.fillMaxSize().imePadding(), LocalEntry.current.keep("scroll") { androidx.compose.foundation.lazy.LazyListState() }, padding) {
+            LazyColumn(Modifier.fillMaxSize().imePadding(), headed(LocalEntry.current.keep("scroll") { androidx.compose.foundation.lazy.LazyListState() }), padding) {
                 item(key = "search") { SearchBox(search, "Filter this list") }
                 item(key = "controls") { Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 31.dp, bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically, controls) }
                 rows()
@@ -251,7 +252,7 @@ fun NotForMeScreen() {
     val rows = all.filter { ok(it, s.type) && (s.category == null || s.category in it.categories) }.byKey({ it.name }) { when (s.sort) { "Type" -> -it.type; "Best match" -> match(it) ?: -1; "Average score" -> ((it.score ?: 0.0) * 10).toInt(); "Age rating" -> ageRank(it.media?.let { x -> a.ages.label(x.id) } ?: it.title.age); "Year" -> it.title.year ?: 0; else -> 0 } }
     ListFrame("Not for me", s.text, { m.storage?.load(); a.refresh() }, {
         // Clears what's saved on the server; AniList's are undone one by one.
-        if (!m.storage?.notForMe.isNullOrEmpty()) TextButton("Clear all", { s.ask = true }, Modifier.height(44.dp))
+        if (!m.storage?.notForMe.isNullOrEmpty()) BarButton("Clear all") { s.ask = true }
         SortButton(listOf("Title", "Type", "Best match", "Average score", "Age rating", "Year"), s.sort) { s.sort = it }
     }, {
         Dropdown(TYPES[s.type].first, TYPES[s.type].second, modifier = Modifier.weight(1f, false), count = rows.size) { TYPES.mapIndexed { i, (n, icon) -> MenuItem("$n (${all.count { ok(it, i) }})", icon, checked = i == s.type) { s.type = i; s.category = null } } }
@@ -312,7 +313,7 @@ private fun RateFinished(m: AppModel, padding: PaddingValues) {
                         Box(Modifier.size(44.dp).press(busy == null) { chosen[f.key] = !on(f) }.semantics { selected = on(f) }, Alignment.Center) { Icon(if (on(f)) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, size = 26.dp, color = if (on(f)) p.accent else p.secondary, label = "Include $name") }
                     }
                     val open = busy == null && !a.isRated(f)
-                    Row(Modifier.alpha(if (a.isRated(f)) 0.5f else 1f).fillMaxWidth().glass().padding(3.dp)) { for (v in 1..10) {
+                    Row(Modifier.alpha(if (a.isRated(f)) 0.5f else 1f).fillMaxWidth().background(if (LocalPalette.current.dark) Color(0xFF212122) else LocalPalette.current.page, CircleShape).border(0.5.dp, LocalPalette.current.line, CircleShape).padding(3.dp)) { for (v in 1..10) {
                         val mine = scores[f.key] == v
                         Box(Modifier.weight(1f).height(38.dp).press(open) { if (mine) scores.remove(f.key) else { scores[f.key] = v; chosen[f.key] = true } }.semantics { selected = mine }.then(if (mine) Modifier.background(p.accent, CircleShape) else Modifier), Alignment.Center) { Txt("$v", size = 15.sp, weight = 600, color = if (mine) Color.White else scoreColor(p, v)) } } }
                 }

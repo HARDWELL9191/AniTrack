@@ -83,6 +83,8 @@ jobs:
           gradle --console=plain :app:assembleRelease :app:listParts -Pabis=arm64-v8a 2>&1 | grep -vE '^(> Task|$)' | tail -50
           mkdir -p ../out; cp app/build/outputs/apk/release/app-release*.apk ../out/JellyReco-$(cat VERSION).apk
           gradle --console=plain :app:assembleDebug :app:assembleDebugAndroidTest -Pabis=x86_64 2>&1 | grep -vE '^(> Task|$)' | tail -30
+          # The same shrunk build for the emulator's processor: what people install is tried as well.
+          gradle --console=plain :app:assembleRelease -Pabis=x86_64 2>&1 | grep -vE '^(> Task|$)' | tail -30; cp app/build/outputs/apk/release/app-release*.apk ../out/emulator-release.apk
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../out/
       - name: Licences and credits
         run: python3 android/tools/check_licenses.py android/app/build/parts.txt out/JellyReco-*.apk
@@ -135,7 +137,7 @@ jobs:
           # GitHub's older Android tools don't understand "37.0" and write "android-0", and then the emulated phone's own graphics stop all the time.
           pre-emulator-launch-script: |
             for f in $HOME/.android/avd/test.ini ${ANDROID_AVD_HOME:-$HOME/.config/.android/avd}/test.ini; do [ ! -f $f ] || { sed -i 's/^target=android-0$/target=android-${{ matrix.android }}/' $f; echo "$f"; cat $f; }; done
-          script: android/tools/emulator_tests.sh out/app-debug.apk out/app-debug-androidTest.apk
+          script: android/tools/emulator_tests.sh out/app-debug.apk out/app-debug-androidTest.apk out/emulator-release.apk
       - name: Publish screenshots and log to the ci-logs-android branch
         if: always()
         env: { TOKEN: "${{ github.token }}", V: "${{ matrix.android }}" }
