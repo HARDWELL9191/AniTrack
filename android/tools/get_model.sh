@@ -4,7 +4,9 @@
 set -euo pipefail
 OUT="${1:?folder}"; mkdir -p "$OUT"; W=$(mktemp -d); URL=https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/main
 curl -fsSL --retry 5 --retry-all-errors "$URL/onnx/model.onnx" -o "$W/full.onnx"; curl -fsSL --retry 5 --retry-all-errors "$URL/vocab.txt" -o "$OUT/vocab.txt"; curl -fsSL --retry 5 --retry-all-errors "$URL/tokenizer.json" -o "$W/tokenizer.json"
-sha256sum "$W/full.onnx" "$OUT/vocab.txt"
+# Exactly the files that were checked and are credited.
+echo "828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f08db0f559940cf35  $W/full.onnx
+07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3  $OUT/vocab.txt" | sha256sum -c
 python3 -m venv "$W/v"; "$W/v/bin/pip" -q install onnx onnxruntime==1.32.0 numpy tokenizers
 cat > "$W/small.py" <<'P'
 import sys, json, numpy as np, onnxruntime as ort
@@ -31,5 +33,5 @@ r = np.corrcoef((A @ A.T)[i], (B @ B.T)[i])[0, 1]; print("likeness between title
 # The app's own word splitter and results are checked against these.
 json.dump([{"text": t, "ids": tok.encode(t).ids, "first": [round(float(x), 5) for x in B[k][:8]]} for k, t in enumerate(texts)], open(samples, "w"), ensure_ascii=False)
 P
-"$W/v/bin/python" -I "$W/small.py" "$W/full.onnx" "$OUT/model.onnx" "$OUT/samples.json" 2>&1 | grep -v WARNING
+"$W/v/bin/python" -I "$W/small.py" "$W/full.onnx" "$OUT/model.onnx" "$W/tokenizer.json" "$OUT/samples.json" 2>&1 | grep -v WARNING
 ls -l "$OUT"; rm -rf "$W"
