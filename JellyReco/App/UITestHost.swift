@@ -517,7 +517,7 @@ private struct ZoomHost: View {
     }
     /// The bright part (the caption; the picture is black) of what the layers show, on the screen.
     private static func subtitle() -> CGRect? {
-        for (n, layer) in layers().enumerated() {
+        for (n, layer) in layers().enumerated().reversed() {   // (the subtitle layer first)
             guard let pb = layer.sampleBufferRenderer.displayedPixelBuffer() else { continue }
             CVPixelBufferLockBaseAddress(pb, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
@@ -529,16 +529,22 @@ private struct ZoomHost: View {
             guard w > 0, h > 0 else { continue }
             let step = planar ? (row >= w * 2 ? 2 : 1) : 4
             guard row >= w * step, planar || row < w * 8 else { continue }
+            func bright(_ x: Int, _ y: Int) -> Bool {
+                let px = base.advanced(by: y * row + x * step).assumingMemoryBound(to: UInt8.self)
+                return planar ? px[step - 1] > 150 : max(px[0], px[1], px[2]) > 150
+            }
+            // A rough look first: reading every pixel each time took so long that the film was over.
             var x0 = w, x1 = -1, y0 = h, y1 = -1
-            for y in 0..<h {
-                let line = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
-                for x in 0..<w {
-                    let i = x * step
-                    let bright = planar ? line[i + step - 1] : max(line[i], line[i + 1], line[i + 2])
-                    if bright > 150 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
+            func look(_ xs: Range<Int>, _ ys: Range<Int>, every n: Int) {
+                for y in stride(from: ys.lowerBound, to: ys.upperBound, by: n) {
+                    for x in stride(from: xs.lowerBound, to: xs.upperBound, by: n) where bright(x, y) {
+                        x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+                    }
                 }
             }
+            look(0..<w, 0..<h, every: 6)
             guard x1 >= 0 else { continue }
+            look(max(0, x0 - 12)..<min(w, x1 + 13), max(0, y0 - 12)..<min(h, y1 + 13), every: 1)
             drawnBy = n == 0 ? "picture" : "layer"
             let b = layer.bounds, sx = b.width / CGFloat(w), sy = b.height / CGFloat(h)
             return place(layer, CGRect(x: CGFloat(x0) * sx, y: CGFloat(y0) * sy, width: CGFloat(x1 - x0 + 1) * sx, height: CGFloat(y1 - y0 + 1) * sy))
