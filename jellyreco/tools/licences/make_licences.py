@@ -32,10 +32,10 @@ def add(group, name, version, licence, url, bodies, base=None, source=None):
 where = "l" if target == "linux" else "w"
 ffmpeg = json.loads((here / "native.json").read_text())["parts"]
 for name, licence, url, _, platforms in ffmpeg:
-    if where in platforms: add("player" if name not in ("ONNX Runtime", "ONNX Runtime WebGPU plugin", "OpenVINO", "oneTBB", "DirectX Shader Compiler") and not name.startswith("BGE") else "ai",
+    if where in platforms: add("player" if name not in ("ONNX Runtime", "ONNX Runtime WebGPU plugin", "OpenVINO", "oneTBB", "hwloc", "ocl-icd (OpenCL loader)", "DirectX Shader Compiler") and not name.startswith("BGE") else "ai",
                                name, "", licence, url, [(here / "texts" / f"{slug(name)}.txt").read_text()])
 if target == "windows-arm64":
-    parts[:] = [p for p in parts if p["n"] not in ("OpenVINO", "oneTBB")]
+    parts[:] = [p for p in parts if p["n"] not in ("OpenVINO", "oneTBB", "hwloc")]
     add("ai", "Qualcomm AI Engine Direct (QNN)", "", "Qualcomm AI Stack License", "https://www.qualcomm.com/developer/software/qualcomm-ai-engine-direct-sdk",
         ["Qualcomm's own libraries for the Snapdragon NPU, unchanged, in object code. Their licence is the file ai/Qualcomm_LICENSE.pdf in JellyReco's folder.\n\nCopyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries."])
 for name, file, licence, url in (("Inter", "Inter-LICENSE.txt", "OFL-1.1", "https://rsms.me/inter/"),
@@ -100,7 +100,10 @@ if target == "linux" and option("--base"):
     built = {p["name"]: p for p in json.loads((here.parent / "linux_extra.json").read_text())["parts"]}
     for url in linux_base.locked():
         name, version = linux_base.split(url)
-        folder = pkgs / re.sub(r"\.(conda|tar\.bz2)(#.*)?$", "", url.rsplit("/", 1)[1])
+        file = re.sub(r"\.(conda|tar\.bz2)(#.*)?$", "", url)
+        # (micromamba 2.10 keeps them under their address; earlier ones all in one folder)
+        folder = next((f for f in (pkgs / file.replace("://", "/"), pkgs / file.rsplit("/", 1)[1]) if f.is_dir()), None)
+        if not folder: sys.exit(f"::error::{name}: its package isn't in {pkgs}")
         info = json.loads((folder / "info/index.json").read_text())
         files = json.loads((base / "conda-meta" / f"{folder.name}.json").read_text())["files"]
         found = [f.read_text(errors="replace") for f in sorted((folder / "info/licenses").rglob("*")) if f.is_file()] if (folder / "info/licenses").is_dir() else []

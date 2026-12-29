@@ -112,6 +112,8 @@
   ["DirectX Shader Compiler", "NCSA", "https://github.com/microsoft/DirectXShaderCompiler", "g:microsoft/DirectXShaderCompiler:LICENSE.TXT,ThirdPartyNotices.txt", "w"],
   ["OpenVINO", "Apache-2.0", "https://github.com/openvinotoolkit/openvino", "g:openvinotoolkit/openvino:LICENSE", "wl"],
   ["oneTBB", "Apache-2.0", "https://github.com/uxlfoundation/oneTBB", "g:uxlfoundation/oneTBB", "wl"],
+  ["ocl-icd (OpenCL loader)", "BSD-2-Clause", "https://github.com/OCL-dev/ocl-icd", "d:ocl-icd-libopencl1", "l"],
+  ["hwloc", "BSD-3-Clause", "https://www.open-mpi.org/projects/hwloc/", "g:open-mpi/hwloc", "wl"],
   ["BGE small en v1.5 (AI model, fixed input size)", "MIT", "https://huggingface.co/BAAI/bge-small-en-v1.5", "g:FlagOpen/FlagEmbedding", "wl"],
   ["AppImage runtime", "MIT", "https://github.com/AppImage/type2-runtime", "g:AppImage/type2-runtime", "l"]
  ]

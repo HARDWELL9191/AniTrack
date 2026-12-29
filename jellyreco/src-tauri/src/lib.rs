@@ -2,6 +2,7 @@
 //! front end; this part runs mpv (playback), the on-device AI (For You), and keeps sign-ins encrypted.
 
 pub mod ai;
+mod moved;
 pub mod mpv;
 mod applog;
 #[doc(hidden)]
@@ -450,6 +451,7 @@ fn delete_subtitle(app: tauri::AppHandle, path: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    moved::run();
     #[cfg(target_os = "linux")]
     linux_environment();
     #[cfg(windows)]
