@@ -196,7 +196,7 @@ internal object HW {
 @Composable
 fun SaveButtons(dirty: Boolean, saving: Boolean, discard: () -> Unit, save: () -> Unit) {
     if (dirty) BarButton("Discard", onClick = discard)
-    BarButton("Save", dirty && !saving, true, save)
+    BarButton("Save", dirty, true, saving, save)
 }
 
 fun configPage(p: ConfigPage): Page.Screen {
