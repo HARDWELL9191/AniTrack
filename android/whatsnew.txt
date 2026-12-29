@@ -1,0 +1,15 @@
+The first JellyReco for Android. It's an early test version (alpha): expect bugs.
+
+**What's in it**
+- Home, Library, Search and the pages of your titles, as in the iPhone app
+- For You: movies and shows from TMDB, and anime from AniList with a match % and on-device AI
+- My List, Anime lists, Not for me and your ratings, shared with your other JellyReco apps through your own server
+- A player for nearly every file: HDR, styled anime subtitles, picture subtitles, Dolby and DTS sound, skip intro, next episode, preview pictures, picture in picture and background playback
+- A backup player that takes over by itself when a file doesn't play
+- All settings, app lock, and the server's dashboard for administrators
+
+**What you need**
+- Android 16 or newer on a 64-bit phone or tablet
+- Your own Jellyfin server
+
+**To install:** download the APK below and open it. Android asks once if your browser may install apps.

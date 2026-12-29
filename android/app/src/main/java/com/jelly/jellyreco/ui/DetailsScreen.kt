@@ -242,7 +242,7 @@ private fun Actions(s: Details) {
         if (i.playable && source != null) {
             val audio = source.streams.filter { it.isAudio }; val subs = source.streams.filter { it.isSubtitle }
             if (sources.size > 1 || audio.size > 1 || subs.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                @Composable fun pick(text: String, icon: Int, parts: () -> List<MenuPart>) = MenuButton(parts) { Row(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(icon, size = 16.dp); Txt(text, size = 12.sp, weight = 600, lines = 1) } }
+                @Composable fun pick(text: String, icon: Int, parts: () -> List<MenuPart>) = MenuButton(parts) { Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(icon, size = 16.dp); Txt(text, size = 12.sp, weight = 600, lines = 1) } }
                 // Track numbers belong to one version: another one starts from its own defaults.
                 if (sources.size > 1) pick(source.name ?: "Version", R.drawable.ic_stacks) { sources.mapIndexed { n, v -> MenuItem(v.name ?: "Version ${n + 1}", checked = n == s.version) { s.version = n; s.audio = null; s.subtitle = null } } }
                 if (audio.size > 1) pick(audio.firstOrNull { it.index == s.audio }?.label() ?: "Audio: default", R.drawable.ic_graphic_eq) {

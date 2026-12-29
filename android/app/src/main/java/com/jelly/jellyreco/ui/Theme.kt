@@ -37,6 +37,8 @@ class Palette(val dark: Boolean, sheet: Boolean = false, grouped: Boolean = fals
     // A sheet lies higher, so it's lighter in the dark. A page of settings is grey with white cards in the light.
     val page = if (dark) (if (sheet) Color(0xFF1C1C1E) else Color.Black) else if (grouped) Color(0xFFF2F2F7) else Color.White
     val card = if (dark) (if (sheet) Color(0xFF2C2C2E) else Color(0xFF1C1C1E)) else if (grouped) Color.White else Color(0xFFF2F2F7)
+    /** Behind a picture that isn't there yet: shows on a page and on a card. */
+    val empty = if (dark) (if (sheet) Color(0xFF3A3A3C) else Color(0xFF2C2C2E)) else Color(0xFFE5E5EA)
     val text = if (dark) Color.White else Color.Black
     val secondary = if (dark) Color(0x99EBEBF5) else Color(0x993C3C43)
     val line = if (dark) Color(0x33FFFFFF) else Color(0x1F000000)

@@ -224,7 +224,7 @@ private fun Devices(padding: PaddingValues) {
             Section(server.name + (server.version?.let { " · $it" } ?: "")) {
                 server.users.forEach { u ->
                     val now = server.id == s.server && u.id == s.user
-                    Swipeable(Swipe("Remove", R.drawable.ic_trash, p.red) { m.remove(server, u) }) {
+                    SwipeRow(Swipe("Remove", R.drawable.ic_trash, p.red) { m.remove(server, u) }) {
                         FormRow(onClick = { if (!now) m.switchTo(server, u) }) {
                             Face(u.image?.let { tag -> server.urls.firstOrNull()?.toHttpUrlOrNull()?.let { Jellyfin(m.store.device, it).userImage(u.id, tag) } }, 36.dp)
                             Column(Modifier.weight(1f)) { Txt(u.name, size = 17.sp); if (u.admin) Txt("Administrator", size = 12.sp, color = p.secondary) }
@@ -326,7 +326,7 @@ private class HomeSettings { var sections by mutableStateOf(Rules.homeSections(e
 
 private fun homePage(): Page.Screen {
     val h = HomeSettings()
-    return Page.Screen("Home", actions = { TextButton(if (h.editing) "Done" else "Edit", { h.editing = !h.editing }) }) { Home(it, h) }
+    return Page.Screen("Home", actions = { BarButton(if (h.editing) "Done" else "Edit") { h.editing = !h.editing } }) { Home(it, h) }
 }
 
 private fun AppModel.flag(key: String, saved: Boolean?, else_: Boolean = false) = (pending[key] as? JsonPrimitive)?.booleanOrNull ?: saved ?: else_

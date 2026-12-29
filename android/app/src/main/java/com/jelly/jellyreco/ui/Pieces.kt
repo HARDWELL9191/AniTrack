@@ -74,7 +74,7 @@ import java.util.Locale
 fun Picture(url: String?, modifier: Modifier, symbol: Int = R.drawable.ic_movie, scale: ContentScale = ContentScale.Crop, align: Alignment = Alignment.Center) {
     var missing by remember(url) { mutableStateOf(url == null) }
     val p = LocalPalette.current
-    Box(modifier.background(if (scale == ContentScale.Crop) p.card else Color.Transparent), Alignment.Center) {
+    Box(modifier.background(if (scale == ContentScale.Crop) p.empty else Color.Transparent), Alignment.Center) {
         if (missing) { if (scale == ContentScale.Crop) Icon(symbol, size = 24.dp, color = p.secondary) }
         else AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = scale, alignment = align, onError = { missing = true })
     }

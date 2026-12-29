@@ -262,10 +262,11 @@ class AppTest {
 
     /** Scrolls down to a row, a bit at a time. */
     private fun row(text: String): UiObject2 {
-        repeat(14) { n ->
-            // Not under the bar of tabs: a tap would hit that.
-            device.findObject(By.text(text))?.takeIf { it.visibleBounds.bottom < device.displayHeight * 0.86 }?.let { return it }
-            if (n == 0) device.wait(Until.findObject(By.text(text)), 4_000); device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 25); Thread.sleep(400)
+        fun there() = device.findObjects(By.text(text)).lastOrNull { it.visibleBounds.bottom < device.displayHeight * 0.9 && it.visibleBounds.top > device.displayHeight * 0.09 }   // not under the bars
+        device.wait(Until.findObject(By.text(text)), 3_000); Thread.sleep(300)
+        for (down in listOf(true, false)) repeat(10) {
+            there()?.let { return it }
+            device.swipe(device.displayWidth / 2, device.displayHeight * (if (down) 6 else 4) / 10, device.displayWidth / 2, device.displayHeight * (if (down) 4 else 6) / 10, 25); Thread.sleep(500)
         }
         shot("missing-" + text.replace(' ', '-')); throw AssertionError("no \"$text\" on the page")
     }
@@ -290,7 +291,7 @@ class AppTest {
         signIn(); open(4); row("Dashboard").click(); assertNotNull(wait("Branding")); Thread.sleep(500); shot("dashboard")
         for ((page, inside) in listOf("General" to "Server name", "Branding" to "Splash", "Users" to "tester", "Libraries" to "Movies", "Display" to "", "Metadata" to "", "NFO settings" to "", "Transcoding" to "Hardware acceleration", "Resume" to "Minimum", "Streaming" to "bitrate",
             "Trickplay" to "", "Devices" to "Last used", "Activity" to "User activity", "Live TV" to "Add tuner", "My plugins" to "Version", "Catalog" to "Search plugins", "Repositories" to "", "Networking" to "HTTP", "API keys" to "", "Backups" to "Create backup", "Logs" to "log_", "Scheduled tasks" to "Library")) {
-            (if (page in setOf("Libraries", "Live TV")) device.findObjects(By.text(page)).maxByOrNull { it.visibleBounds.top }.let { if (it != null && it.visibleBounds.bottom < device.displayHeight * 0.86) it else { row(page); device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 25); Thread.sleep(500); device.findObjects(By.text(page)).maxBy { x -> x.visibleBounds.top } } } else row(page)).click()
+            row(page).click()
             Thread.sleep(2_500); shot("dashboard-" + page.replace(' ', '-')); fine(page); if (inside.isNotEmpty()) assertNotNull("$page: $inside", wait(inside, 8)); device.pressBack(); Thread.sleep(600)
         }
     }

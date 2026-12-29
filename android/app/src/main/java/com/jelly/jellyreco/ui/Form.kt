@@ -216,7 +216,7 @@ fun FormSlider(name: String, value: Float, range: ClosedFloatingPointRange<Float
     }) {
         val y = size.height / 2; val h = 5.dp.toPx(); val w = 38.dp.toPx(); val at = ((value - range.start) / length).coerceIn(0f, 1f); val x = (size.width - w) * at
         drawRoundRect(p.text.copy(alpha = 0.12f), Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2)); drawRoundRect(p.accent, Offset(0f, y - h / 2), Size(x + w / 2, h), CornerRadius(h / 2))
-        val t = 25.dp.toPx(); if (!p.dark) drawRoundRect(Color.Black.copy(alpha = 0.12f), Offset(x - 1, y - t / 2 + 1), Size(w + 2, t + 2), CornerRadius(t / 2)); drawRoundRect(Color.White, Offset(x, y - t / 2), Size(w, t), CornerRadius(t / 2))
+        val t = 25.dp.toPx(); if (!p.dark) drawRoundRect(Color.Black.copy(alpha = 0.12f), Offset(x - 1, y - t / 2 + 1), Size(w + 2, t + 2), CornerRadius(t / 2)); drawRoundRect(Color.White, Offset(x, y - t / 2), Size(w, t), CornerRadius(t / 2)); if (!p.dark) drawRoundRect(Color.Black.copy(alpha = 0.08f), Offset(x, y - t / 2), Size(w, t), CornerRadius(t / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
     }
 }
 

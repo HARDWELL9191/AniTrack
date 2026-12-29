@@ -1,5 +1,5 @@
 # JellyReco for Android: builds the player parts, the app, and tests it on emulators.
-# A release only goes out when this is started by hand with "publish" on.
+# A release only goes out when this is started by hand with "publish" on, or for a commit that says "[release <version>]", and only after every test passed.
 name: JellyReco Android
 on:
   push:
@@ -143,3 +143,24 @@ jobs:
           cd shots; tail -c 3000000 log.txt > l && mv l log.txt
           git init -q -b "ci-logs-android-$V"; git add -A; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Test run ${{ github.run_id }}"
           git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "ci-logs-android-$V"
+
+  publish:
+    needs: [app, test]
+    if: inputs.publish || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release '))
+    permissions: { contents: write }
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: app, path: out }
+      - name: Under Releases, as its own entry
+        env: { GH_TOKEN: "${{ github.token }}", MESSAGE: "${{ github.event.head_commit.message }}" }
+        run: |
+          V=$(cat android/VERSION); A="out/JellyReco-$V.apk"; T="jellyreco-android-$V"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "$MESSAGE" != *"[release $V]"* ]]; then echo "::error::the commit names another version than $V"; exit 1; fi
+          B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1); $B/apksigner verify --print-certs "$A" | tee /tmp/c | grep SHA-256; grep -q c22eeffc41efad79673835370b57391eea1eb5e536313c87caabf25abd556208 /tmp/c || { echo "::error::not signed with JellyReco's key"; exit 1; }
+          if gh release view "$T" > /dev/null 2>&1; then echo "::error::$V is out already"; exit 1; fi
+          cp "$A" "JellyReco-Android-$V.apk"
+          { cat android/whatsnew.txt; printf '\n---\nUnofficial client for Jellyfin, not affiliated with the Jellyfin project. This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.\n\nThe player parts mpv and FFmpeg are under the LGPL. [Their source and how they are built](https://github.com/%s/tree/%s/android/tools). All licences are in the app under Settings → About.\n\nSHA-256: `%s`\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$(sha256sum "$A" | cut -d' ' -f1)"; } > notes.md
+          # A test version never becomes the page's "latest release": that's what the other apps' links lead to.
+          gh release create "$T" "JellyReco-Android-$V.apk" --target "$GITHUB_SHA" --prerelease --latest=false --title "JellyReco $V for Android (alpha)" --notes-file notes.md

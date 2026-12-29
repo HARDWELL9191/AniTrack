@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -63,7 +66,8 @@ fun Lock(locked: Boolean) = AnimatedVisibility(locked, enter = EnterTransition.N
     androidx.lifecycle.compose.LifecycleStartEffect(Unit) { onStopOrDispose { if (asking == null) asked = false } }
     Box(Modifier.fillMaxSize().background(p.page).pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) {
         Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(84.dp).clip(RoundedCornerShape(19.dp)), Alignment.Center) { Image(painterResource(R.drawable.ic_app_background), null, Modifier.size(126.dp)); Image(painterResource(R.drawable.ic_app_foreground), null, Modifier.size(126.dp)) }
+            // The icon's own background, as in ic_app_background.
+            Box(Modifier.size(84.dp).clip(RoundedCornerShape(19.dp)).background(Brush.verticalGradient(listOf(Color(0xFF313133), Color(0xFF141416)))), Alignment.Center) { Image(painterResource(R.drawable.ic_app_foreground), null, Modifier.requiredSize(126.dp)) }
             Txt("JellyReco is locked", size = 20.sp, weight = 700)
             TextButton("Unlock", ::unlock, Modifier.width(260.dp), ButtonKind.Accent, icon = R.drawable.ic_fingerprint, large = true)
             if (failed) Txt("Couldn't verify. Try again.", size = 13.sp, color = p.secondary)

@@ -67,7 +67,8 @@ fun Modifier.glass(radius: Dp = 100.dp, tint: Color = Color.Unspecified): Modifi
     val p = LocalPalette.current
     val shape = RoundedCornerShape(radius)
     val backdrop = LocalBackdrop.current
-    val clear = if (p.dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.45f)
+    // In the dark it dims a bright picture behind it, so what's on it stays readable; over black it's as light as the iPhone's.
+    val clear = if (p.dark) Color(0xFF2C2C2E).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.45f)
     val edge = Color.White.copy(alpha = if (p.dark) 0.18f else 0.55f)
     if (backdrop == null) {
         // Nothing to bend: the same surface as the iPhone's glass has over a plain page. On white it only shows by its soft shadow.
@@ -113,7 +114,8 @@ enum class ButtonKind { Glass, Accent }
 @Composable
 fun GlassButton(onClick: () -> Unit, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.Glass, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val p = LocalPalette.current
-    Box(modifier.press(enabled, onClick).alpha(if (enabled) 1f else 0.55f).glass(tint = if (kind == ButtonKind.Accent) p.accent.copy(alpha = if (enabled) 0.65f else 0.25f) else Color.Unspecified), Alignment.Center, content = content)
+    // Only what's on it fades: fading the glass too would cut its soft shadow off in a square.
+    Box(modifier.press(enabled, onClick).glass(tint = if (kind == ButtonKind.Accent) p.accent.copy(alpha = if (enabled) 0.65f else 0.25f) else Color.Unspecified), Alignment.Center) { Box(Modifier.alpha(if (enabled) 1f else 0.55f), Alignment.Center, content = content) }
 }
 
 /** `large`: the iPhone's big buttons (Save, Sign in…). */

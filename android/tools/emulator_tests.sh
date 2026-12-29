@@ -2,9 +2,6 @@
 # Runs on the emulator (see the workflow). Screenshots end up in shots/.
 set -uo pipefail
 mkdir -p shots; P=com.jelly.jellyreco; R="$P.test/androidx.test.runner.AndroidJUnitRunner"
-# Google's Android 17 emulator kills its own screen service when that samples colours behind the navigation bar (a known fault
-# of its image, not of apps): switched off, before anything is installed.
-if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 37 ]; then adb root; sleep 3; adb wait-for-device; adb shell setprop debug.sf.luma_sampling 0; adb shell stop; sleep 2; adb shell start; sleep 10; fi
 # Installed only once Android has really started (its own services were still crashing on Android 17 otherwise).
 # "Booted" can come before a restart of its system: ready is only when its services answer five times in a row.
 ready() { local ok=0 i; for i in $(seq 150); do
@@ -14,7 +11,9 @@ done; echo "Android ready after $i checks"; }; ready
 adb install -r -g "$1"; adb install -r "$2"
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own "Viewing full screen" note
-adb logcat -c; fail=0
+adb logcat -G 16M; adb logcat -c; fail=0
+# Everything that matters, from the start: Android itself only keeps the end.
+(adb logcat -v time JellyReco:V AndroidRuntime:E ExoPlayerImpl:V ExoPlayerImplInternal:V MediaCodecRenderer:V MediaCodecVideoRenderer:V MediaCodec:W CCodec:W Codec2Client:W libc:F DEBUG:F '*:S' > shots/app-log.txt &)
 # When Android itself crashes, that run says nothing about the app: it's started once more, and said out loud.
 run() { one "$@"; if grep -q "System has crashed" /tmp/run.txt; then echo "::warning::Android itself crashed, once more: $*"; ready; one "$@"; fi; grep -qE '^OK \(' /tmp/run.txt || fail=1; }
 one() { echo "== $*"; adb shell am instrument -w -r "$@" "$R" | tee /tmp/run.txt | grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|AssertionError|Error|Exception|^OK|^FAILURES|^Tests run|at com.jelly' | awk '!s[$0]++'; }
