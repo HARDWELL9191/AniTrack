@@ -3,16 +3,16 @@
 # For the phone its numbers are stored in 8 bits instead of 32 (133 MB → 34 MB); it's checked against the full one here.
 set -euo pipefail
 OUT="${1:?folder}"; mkdir -p "$OUT"; W=$(mktemp -d); URL=https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/main
-curl -fsSL --retry 5 --retry-all-errors "$URL/onnx/model.onnx" -o "$W/full.onnx"; curl -fsSL --retry 5 --retry-all-errors "$URL/vocab.txt" -o "$OUT/vocab.txt"
+curl -fsSL --retry 5 --retry-all-errors "$URL/onnx/model.onnx" -o "$W/full.onnx"; curl -fsSL --retry 5 --retry-all-errors "$URL/vocab.txt" -o "$OUT/vocab.txt"; curl -fsSL --retry 5 --retry-all-errors "$URL/tokenizer.json" -o "$W/tokenizer.json"
 sha256sum "$W/full.onnx" "$OUT/vocab.txt"
 python3 -m venv "$W/v"; "$W/v/bin/pip" -q install onnx onnxruntime==1.32.0 numpy tokenizers
 cat > "$W/small.py" <<'P'
 import sys, json, numpy as np, onnxruntime as ort
 from onnxruntime.quantization import quantize_dynamic, QuantType
-from tokenizers import BertWordPieceTokenizer
-full, small, vocab, samples = sys.argv[1:5]
+from tokenizers import Tokenizer
+full, small, words, samples = sys.argv[1:5]
 quantize_dynamic(full, small, weight_type=QuantType.QInt8, per_channel=True, reduce_range=False)
-tok = BertWordPieceTokenizer(vocab, lowercase=True); tok.enable_truncation(128)
+tok = Tokenizer.from_file(words); tok.no_padding(); tok.enable_truncation(128)
 texts = ["Attack on Titan. Action, Drama. Military, Gore. Centuries ago, mankind was slaughtered to near extinction by monstrous humanoid creatures called Titans.",
  "K-ON!. Comedy, Slice of Life. School, Band. Four girls join their school's light music club and drink tea.",
  "Mushoku Tensei: Jobless Reincarnation. Adventure, Fantasy. Isekai, Magic. A 34-year-old NEET is reborn in a world of swords and sorcery.",
