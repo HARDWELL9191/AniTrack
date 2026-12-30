@@ -66,15 +66,19 @@ mod dpapi {
     }
 }
 
+/// What is kept: each has its own place in the Linux keyring (one never replaces the other).
+#[derive(Clone, Copy)]
+pub enum Kind { SignIns, AppleTvs }
+
 #[cfg(not(target_os = "linux"))]
-pub fn load(path: &Path) -> Option<String> {
+pub fn load(path: &Path, _kind: Kind) -> Option<String> {
     let bytes = std::fs::read(path).ok()?;
     let plain = dpapi::unprotect(&bytes)?;
     String::from_utf8(plain).ok().filter(|s| !s.is_empty())
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn store(path: &Path, token: Option<&str>) -> Result<(), String> {
+pub fn store(path: &Path, _kind: Kind, token: Option<&str>) -> Result<(), String> {
     match token {
         None | Some("") => {
             let _ = std::fs::remove_file(path);
@@ -96,23 +100,25 @@ mod keyring {
     use secret_service::EncryptionType;
     use std::collections::HashMap;
 
-    fn attrs() -> HashMap<&'static str, &'static str> {
-        HashMap::from([("application", "jellyreco"), ("kind", "sign-ins")])
+    use super::Kind;
+
+    fn attrs(kind: Kind) -> HashMap<&'static str, &'static str> {
+        HashMap::from([("application", "jellyreco"), ("kind", match kind { Kind::SignIns => "sign-ins", Kind::AppleTvs => "apple-tvs" })])
     }
 
-    pub fn put(data: &str) -> Result<(), String> {
+    pub fn put(kind: Kind, data: &str) -> Result<(), String> {
         let ss = SecretService::connect(EncryptionType::Dh).map_err(|e| e.to_string())?;
         let c = ss.get_default_collection().map_err(|e| e.to_string())?;
         if c.is_locked().map_err(|e| e.to_string())? {
             c.unlock().map_err(|e| e.to_string())?;
         }
-        c.create_item("JellyReco sign-ins", attrs(), data.as_bytes(), true, "application/json").map_err(|e| e.to_string())?;
+        c.create_item(match kind { Kind::SignIns => "JellyReco sign-ins", Kind::AppleTvs => "JellyReco Apple TVs" }, attrs(kind), data.as_bytes(), true, "application/json").map_err(|e| e.to_string())?;
         Ok(())
     }
 
-    pub fn get() -> Option<String> {
+    pub fn get(kind: Kind) -> Option<String> {
         let ss = SecretService::connect(EncryptionType::Dh).ok()?;
-        let found = ss.search_items(attrs()).ok()?;
+        let found = ss.search_items(attrs(kind)).ok()?;
         let item = found.unlocked.into_iter().next().or_else(|| {
             let locked = found.locked.into_iter().next()?;
             locked.unlock().ok()?;
@@ -121,9 +127,9 @@ mod keyring {
         String::from_utf8(item.get_secret().ok()?).ok()
     }
 
-    pub fn remove() {
+    pub fn remove(kind: Kind) {
         if let Ok(ss) = SecretService::connect(EncryptionType::Dh) {
-            if let Ok(found) = ss.search_items(attrs()) {
+            if let Ok(found) = ss.search_items(attrs(kind)) {
                 for i in found.unlocked.into_iter().chain(found.locked) {
                     let _ = i.delete();
                 }
@@ -137,17 +143,17 @@ mod keyring {
 const IN_KEYRING: &str = "jellyreco:keyring:v1";
 
 #[cfg(target_os = "linux")]
-pub fn load(path: &Path) -> Option<String> {
+pub fn load(path: &Path, kind: Kind) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
-    let data = if text.trim() == IN_KEYRING { keyring::get()? } else { text };
+    let data = if text.trim() == IN_KEYRING { keyring::get(kind)? } else { text };
     Some(data).filter(|s| !s.is_empty())
 }
 
 #[cfg(target_os = "linux")]
-pub fn store(path: &Path, token: Option<&str>) -> Result<(), String> {
+pub fn store(path: &Path, kind: Kind, token: Option<&str>) -> Result<(), String> {
     match token {
         None | Some("") => {
-            keyring::remove();
+            keyring::remove(kind);
             let _ = std::fs::remove_file(path);
             Ok(())
         }
@@ -155,7 +161,7 @@ pub fn store(path: &Path, token: Option<&str>) -> Result<(), String> {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
-            let contents = match keyring::put(t) {
+            let contents = match keyring::put(kind, t) {
                 Ok(()) => IN_KEYRING.to_string(),
                 Err(_) => t.to_string(), // no keyring on this desktop: a file only you can read
             };
@@ -202,12 +208,12 @@ mod tests {
     #[test]
     fn token_round_trip() {
         let path = std::env::temp_dir().join(format!("jellyreco-token-{}.bin", std::process::id()));
-        super::store(&path, Some("abc.def")).unwrap();
-        assert_eq!(super::load(&path).as_deref(), Some("abc.def"));
-        super::store(&path, Some("second")).unwrap();
-        assert_eq!(super::load(&path).as_deref(), Some("second"), "an existing file is replaced");
+        super::store(&path, super::Kind::SignIns, Some("abc.def")).unwrap();
+        assert_eq!(super::load(&path, super::Kind::SignIns).as_deref(), Some("abc.def"));
+        super::store(&path, super::Kind::SignIns, Some("second")).unwrap();
+        assert_eq!(super::load(&path, super::Kind::SignIns).as_deref(), Some("second"), "an existing file is replaced");
         assert!(!path.with_extension("part").exists(), "nothing left behind");
-        super::store(&path, None).unwrap();
-        assert_eq!(super::load(&path), None);
+        super::store(&path, super::Kind::SignIns, None).unwrap();
+        assert_eq!(super::load(&path, super::Kind::SignIns), None);
     }
 }

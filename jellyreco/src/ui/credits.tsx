@@ -14,6 +14,7 @@ const open = async (url: string) => { const { openUrl } = await import("@tauri-a
 const DATA: { name: string; url: string; text: string }[] = [
   { name: "AniList", url: "https://anilist.co", text: "Anime details, covers, your lists and what fans recommend." },
   { name: "Kitsu", url: "https://kitsu.app", text: "Age ratings of anime." },
+  { name: "node-appletv-remote", url: "https://github.com/energee/node-appletv-remote", text: "How AirPlay talks to an Apple TV (MIT licence, © 2025 Ted Slesinski)." },
   { name: "TheIntroDB", url: "https://theintrodb.org", text: "Times of intros, recaps and credits." },
   { name: "IntroDB", url: "https://introdb.app", text: "Contains data from IntroDB (introdb.app), available under the ODbL." },
   { name: "AniSkip", url: "https://aniskip.com", text: "Skip times from AniSkip (https://aniskip.com), available under the ODbL 1.0." },

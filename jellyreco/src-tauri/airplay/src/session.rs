@@ -27,6 +27,8 @@ type Listener = Box<dyn Fn(Status) + Send + Sync>;
 struct Control { stream: TcpStream, address: SocketAddr, seal: Sealer, open: Opener, waiting: Vec<u8>, count: u32, id: String, remote: u32 }
 
 struct Shared {
+    /// The connection once more, to end it without waiting for an answer that's on its way.
+    line: TcpStream,
     control: Mutex<Control>,
     status: Mutex<Status>,
     /// A jump made while paused: some tvOS versions go on from the old place (from, to).
@@ -130,7 +132,9 @@ impl Session {
         };
         let clock = UdpSocket::bind(SocketAddr::new(local.ip(), 0)).map_err(text("Network"))?;
         let clock_port = clock.local_addr().map_err(text("Network"))?.port();
+        let line = control.stream.try_clone().map_err(text("Network"))?;
         let shared = |control| Arc::new(Shared {
+            line,
             control: Mutex::new(control), status: Mutex::new(Status { state: "loading".into(), position: Some(position), ..Default::default() }), jumped: Mutex::new(None),
             ended: AtomicBool::new(false), info: AtomicI64::new(0), seeks: AtomicI64::new(0), uuid: uuid(), item: uuid(), channel: Mutex::new(String::new()), listener: Box::new(listener),
         });
@@ -206,7 +210,7 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.shared.ended.store(true, Ordering::Relaxed);
-        let _ = lock(&self.shared.control).stream.shutdown(std::net::Shutdown::Both);
+        let _ = self.shared.line.shutdown(std::net::Shutdown::Both);
     }
 }
 

@@ -110,7 +110,7 @@ pub fn exchange(stream: &mut TcpStream, address: SocketAddr, path: &str, body: &
 pub fn refusal(status: u16) -> String {
     match status {
         403 => "The Apple TV doesn't allow this PC. On the Apple TV: Settings › AirPlay and HomeKit › Allow Access › Anyone on the Same Network.".into(),
-        470 | 401 => "The Apple TV has to be paired again.".into(),
+        470 | 401 => crate::PAIR_AGAIN.into(),
         _ => format!("The Apple TV refused ({status})."),
     }
 }

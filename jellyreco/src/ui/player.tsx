@@ -5,6 +5,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Select } from "./select";
+import { getTvBridge, NEEDS_PAIRING, type TvDevice } from "../core/airplay";
 import type { PlayerController, PlayerState, TrackOption } from "../core/player";
 import { BITRATES, SPEEDS } from "../core/settings";
 import type { Item, MediaSegment } from "../core/types";
@@ -37,7 +38,7 @@ const SEGMENT_LABEL: Record<string, string> = { Intro: "Skip intro", Outro: "Ski
 
 const upNextShown = (st: PlayerState) => !!st.upNext && st.upNextCountdown !== null && !st.stillWatching;
 
-type Panel = null | "audio" | "subs" | "episodes" | "chapters" | "queue" | "settings" | "speed" | "help";
+type Panel = null | "audio" | "subs" | "episodes" | "chapters" | "queue" | "settings" | "speed" | "help" | "airplay";
 
 export function PlayerOverlay() {
   const model = useModel();
@@ -310,6 +311,13 @@ export function PlayerOverlay() {
       onWheel={(e) => { if (model.settings.wheelVolume && !panel && (e.target as HTMLElement).classList.contains("player-surface")) { void p.setVolume(st.volume + (e.deltaY < 0 ? 5 : -5)); poke(); } }}
       data-tauri-drag-region={pip ? "" : undefined}>
       <div className="player-surface" onClick={() => { if (panel) setPanel(null); else { void p.togglePause(); show(st.paused ? "playFill" : "pauseFill"); } }} />
+      {st.airPlay && (
+        <div className="player-tv">
+          <Icon name="tv" size={64} strokeWidth={1.3} />
+          <strong>{st.airPlay.connecting ? "Connecting…" : "AirPlay"}</strong>
+          <span>{st.airPlay.connecting ? st.airPlay.name : `This video is playing on “${st.airPlay.name}”.`}</span>
+        </div>
+      )}
       {/* Dimming behind the clear glass, only while the controls show (keeps them legible on bright video). */}
       <div className="player-dim" />
 
@@ -389,6 +397,7 @@ export function PlayerOverlay() {
               <button className={`pd-button speed ${panel === "speed" ? "on" : ""}`} onClick={(e) => openPanel("speed", e)} title="Playback speed" aria-label="Playback speed">
                 {st.speed === 1 ? <Icon name="gauge" size={21} /> : <span className="tabular">{st.speed}×</span>}
               </button>
+              {p.canAirPlay && <PanelButton icon="tv" label="AirPlay" on={panel === "airplay" || !!st.airPlay} onClick={(e) => openPanel("airplay", e)} />}
               <PanelButton icon="ellipsis" label="More" on={panel === "settings"} onClick={(e) => openPanel("settings", e)} />
               <button className="pd-button" onClick={() => void toggleFull()} title={fullscreen ? "Exit full screen (F)" : "Full screen (F)"} aria-label="Full screen"><Icon name={fullscreen ? "shrink" : "expand"} size={20} /></button>
             </div>
@@ -406,6 +415,7 @@ export function PlayerOverlay() {
           {panel === "episodes" && <EpisodesPanel st={st} p={p} close={() => setPanel(null)} />}
           {panel === "queue" && <QueuePanel st={st} p={p} />}
           {panel === "help" && <HelpPanel />}
+          {panel === "airplay" && <AirPlayPanel st={st} p={p} close={() => setPanel(null)} />}
         </aside>
       )}
     </div>
@@ -632,6 +642,87 @@ function SubsPanel({ st, p }: { st: PlayerState; p: PlayerController }) {
       <Slider label="Delay" value={st.subDelay} min={-10} max={10} step={0.1} format={(v) => `${v.toFixed(1)}s`} onChange={(v) => void p.setSubDelay(v)} reset={0} />
       <Slider label="Size" value={st.subScale} min={0.5} max={2.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => void p.setSubScale(v)} reset={settingsSize} />
       <Slider label="Position" value={st.subPos} min={50} max={110} step={1} format={(v) => `${Math.round(v)}`} onChange={(v) => void p.setSubPos(v)} reset={100} />
+    </>
+  );
+}
+
+/** Where the video plays: this PC or an Apple TV. A TV that isn't paired yet shows a PIN to type in here. */
+function AirPlayPanel({ st, p, close }: { st: PlayerState; p: PlayerController; close: () => void }) {
+  const [devices, setDevices] = useState<TvDevice[] | null>(null);
+  const [pairing, setPairing] = useState<TvDevice | null>(null);
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+  const say = (e: unknown) => { if (open.current) setProblem(e instanceof Error ? e.message : String(e)); };
+  const search = async () => {
+    setDevices(null);
+    setProblem(null);
+    const found = await getTvBridge()!.devices().catch((e) => { say(e); return []; });
+    if (open.current) setDevices(found);
+  };
+  useEffect(() => { void search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const askPin = async (d: TvDevice) => {
+    setBusy(true);
+    setPin("");
+    try { await getTvBridge()!.pairStart(d.id); if (open.current) setPairing(d); } catch (e) { say(e); }
+    if (open.current) setBusy(false);
+  };
+  const choose = async (d: TvDevice) => {
+    if (busy) return;
+    setProblem(null);
+    if (!d.paired) return askPin(d);
+    setBusy(true);
+    try { await p.playOnTv(d); if (open.current) close(); }
+    catch (e) {
+      if (e instanceof Error && e.message === NEEDS_PAIRING) return askPin(d);
+      say(e);
+    }
+    if (open.current) setBusy(false);
+  };
+  const pair = async () => {
+    const d = pairing;
+    if (!d || !pin.trim() || busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await getTvBridge()!.pairFinish(pin);
+      if (!open.current) return;
+      setPairing(null);
+      setDevices((all) => all?.map((x) => (x.id === d.id ? { ...x, paired: true } : x)) ?? null);
+      await p.playOnTv({ ...d });
+      if (open.current) close();
+    } catch (e) { setPairing(null); say(e); }
+    if (open.current) setBusy(false);
+  };
+  const row = (key: string, icon: string, name: string, on: boolean, act: () => void) => (
+    <button key={key} className={`track ${on ? "on" : ""}`} onClick={act} disabled={busy}>
+      <span className="track-check">{on && <Icon name="check" size={16} />}</span>
+      <span className="track-text tv-row"><Icon name={icon} size={17} /> <span>{name}</span></span>
+    </button>
+  );
+  return (
+    <>
+      <div className="panel-head-row"><h3>AirPlay</h3>{devices && !pairing && <button className="link-button small" onClick={() => void search()}>Search again</button>}</div>
+      {problem && <p className="small tv-problem">{problem}</p>}
+      {pairing ? (
+        <form className="tv-pin" onSubmit={(e) => { e.preventDefault(); void pair(); }}>
+          <p className="small">Type the code that {pairing.name} shows now. This is only needed once.</p>
+          <input autoFocus inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} aria-label="Code" />
+          <div className="row-line">
+            <button type="button" className="glass-button" onClick={() => setPairing(null)}>Cancel</button>
+            <button type="submit" className="glass-button prominent" disabled={!pin || busy}>{busy ? "Connecting…" : "Connect"}</button>
+          </div>
+        </form>
+      ) : (
+        <div className="track-list">
+          {row("here", "laptop", "This PC", !st.airPlay, () => { if (st.airPlay) void p.leaveTv(!st.paused); close(); })}
+          {devices?.map((d) => row(d.id, "tv", d.name, st.airPlay?.id === d.id, () => { if (st.airPlay?.id !== d.id) void choose(d); }))}
+          {!devices && <div className="spinner-wrap"><span className="spinner" /></div>}
+          {devices?.length === 0 && !problem && <p className="muted small">No Apple TV found. It has to be on, and on the same network as this PC.</p>}
+        </div>
+      )}
     </>
   );
 }

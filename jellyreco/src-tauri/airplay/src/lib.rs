@@ -14,6 +14,9 @@ pub use discovery::{discover, Device};
 pub use pairing::{Credentials, Pairing};
 pub use session::{Session, Status};
 
+/// This PC isn't paired (any more) with the TV.
+pub const PAIR_AGAIN: &str = "The Apple TV has to be paired again.";
+
 pub type Result<T> = std::result::Result<T, String>;
 
 pub(crate) fn text<E: std::fmt::Display>(what: &str) -> impl Fn(E) -> String + '_ {

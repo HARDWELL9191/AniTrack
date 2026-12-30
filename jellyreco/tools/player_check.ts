@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Jellyfin } from "../src/core/api";
 import { type Engine, type EngineEvent, setEngine } from "../src/core/engine";
+import { NEEDS_PAIRING, setTvBridge, type TvStatus } from "../src/core/airplay";
 import { PlayerController } from "../src/core/player";
 import { DEFAULT_SETTINGS, type Settings } from "../src/core/settings";
 import type { Item } from "../src/core/types";
@@ -230,6 +231,59 @@ console.log("\nLanguages from the Jellyfin account, from episode to episode");
   await p.close();
   settings = { ...settings, ...none };
   await api.saveConfiguration(before);
+}
+
+console.log("\nAirPlay (everything but the TV itself)");
+{
+  const asked: { url: string; position: number; session: number }[] = [];
+  let tell: (s: TvStatus) => void = () => {}, at = 0, paused = false, stopped = 0, refuse = "", clock: ReturnType<typeof setInterval> | undefined;
+  const say = (state: string, error: string | null = null) => tell({ session: asked.at(-1)!.session, state, position: at, duration: p.state.duration, error });
+  setTvBridge({
+    devices: async () => [], pairStart: async () => {}, pairFinish: async () => {}, onStatus: (fn) => { tell = fn; return () => {}; },
+    play: async (_id, url, position, session) => {
+      if (refuse) throw refuse;
+      asked.push({ url, position, session }); at = position; paused = false;
+      clearInterval(clock); say("loading");
+      clock = setInterval(() => { if (!paused) at += 0.25; say(paused ? "paused" : "playing"); }, 250);
+    },
+    pause: async (on) => { paused = on; }, seek: async (s) => { at = s; }, stop: async () => { stopped++; clearInterval(clock); },
+  });
+  const tv = { id: "tv", name: "Living Room" };
+  const stream = async (url: string) => (await (await fetch(url)).text());
+  await p.playItem(film, { startSeconds: 60 }); await playing();
+  refuse = "PAIR";
+  check(await p.playOnTv(tv).then(() => false, (e) => e.message === NEEDS_PAIRING) && !p.state.airPlay && !p.state.paused, "a TV that wants a PIN first: the page hears it, the film goes on here");
+  refuse = "";
+  await p.playOnTv(tv); await sleep(1500);
+  const first = asked.at(-1)!, here = Number(await mpv.get("time-pos"));
+  check(near(first.position, here, 1.5) && near(p.state.position, first.position + 1.5, 2) && !!p.state.airPlay && !p.state.airPlay.connecting && !p.state.paused, `it goes on there from ${first.position.toFixed(1)}: the clock says ${p.state.position.toFixed(1)}`);
+  check((await mpv.get("pause")) === "yes", "and stands still here");
+  check(/#EXTM3U/.test(await stream(first.url)) && /CODECS="(hvc1|avc1)/.test(await stream(first.url)), "the server has the stream the TV was given");
+  await p.togglePause(); await sleep(600);
+  check(paused && p.state.paused, "pause");
+  await p.togglePause(); await sleep(600);
+  check(!paused && !p.state.paused, "play");
+  await p.seek(200); await sleep(600);
+  check(near(at, 200.5, 1.5) && near(p.state.position, at, 1), `jump to 200: ${p.state.position.toFixed(1)}`);
+  await p.seekBy(-30); await sleep(400);
+  check(near(at, 171, 2), `and 30 back: ${at.toFixed(1)}`);
+  const sub = p.state.subOptions.find((o) => !o.selected && o.jfIndex !== null)!;
+  await p.selectSub(sub); await sleep(600);
+  const second = asked.at(-1)!;
+  check(second !== first && near(second.position, 171, 3) && second.url.includes(`SubtitleStreamIndex=${sub.jfIndex}`) && /SubtitleMethod=Encode/.test(second.url), "another subtitle: a new stream from the same spot, with it in the picture");
+  check(/#EXTM3U/.test(await stream(second.url)), "which the server has too");
+  await p.leaveTv(); await sleep(1500);
+  check(!p.state.airPlay && stopped > 0 && near(Number(await mpv.get("time-pos")), at, 4) && !p.state.paused, `back here from ${at.toFixed(1)}: ${Number(await mpv.get("time-pos")).toFixed(1)}`);
+  await p.close();
+  settings = { ...settings, stillWatching: "disabled" };
+  await p.playItem(eps[0], { startSeconds: 0 }); await playing(); await p.playOnTv(tv); await sleep(600);
+  const before = asked.length;
+  at = p.state.duration - 0.5; clearInterval(clock); say("stopped");
+  check(await until("episode 2 on the TV", () => p.state.item?.Id === eps[1].Id && asked.length > before && p.state.position > 0.5, 30) && (await mpv.get("pause")) === "yes", "the next episode follows, on the TV");
+  clearInterval(clock); say("stopped", "The connection to the Apple TV was lost."); await sleep(800);
+  check(!p.state.airPlay && p.state.active && p.state.paused, "the TV goes away: paused here, where it was");
+  await p.close(); clearInterval(clock); setTvBridge(null);
+  settings = { ...settings, ...none };
 }
 
 console.log("\nCinema mode");

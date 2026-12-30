@@ -6,6 +6,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { type AiAvailable, type EngineStatus, getEmbedder, setEmbedder } from "./core/ai";
+import { setTvBridge, type TvStatus } from "./core/airplay";
 import { setCertificateCheck, setFetch } from "./core/api";
 import { type EngineEvent, type EngineInfo, setEngine } from "./core/engine";
 import { AppModel, type TokenStore } from "./core/model";
@@ -67,6 +68,19 @@ if (native) {
     get: (name) => invoke<string | null>("mpv_get", { name }),
     destroy: () => invoke("mpv_destroy"),
     onEvent: (fn) => { handlers.add(fn); return () => void handlers.delete(fn); },
+  });
+}
+
+if (native) {
+  setTvBridge({
+    devices: () => invoke("airplay_devices"),
+    pairStart: (id) => invoke("airplay_pair_start", { id }),
+    pairFinish: (pin) => invoke("airplay_pair_finish", { pin }),
+    play: (id, url, position, session) => invoke("airplay_play", { id, url, position, session }),
+    pause: (paused) => invoke("airplay_pause", { paused }),
+    seek: (seconds) => invoke("airplay_seek", { seconds }),
+    stop: () => invoke("airplay_stop"),
+    onStatus: (fn) => { let off: (() => void) | undefined; void listen<TvStatus>("airplay", (e) => fn(e.payload)).then((u) => (off = u)); return () => off?.(); },
   });
 }
 

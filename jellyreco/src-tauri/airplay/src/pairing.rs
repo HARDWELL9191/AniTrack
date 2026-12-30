@@ -73,7 +73,7 @@ fn need<'a>(answer: &'a BTreeMap<u8, Vec<u8>>, tag: u8) -> Result<&'a [u8]> {
 
 fn key(bytes: &[u8]) -> Result<Key> { bytes.try_into().map_err(|_| "The Apple TV's key isn't valid.".to_string()) }
 fn check(key: &Key, message: &[u8], signature: &[u8]) -> Result<()> {
-    let bad = |_| "The Apple TV couldn't prove who it is. Pair it again.".to_string();
+    let bad = |_| crate::PAIR_AGAIN.to_string();
     VerifyingKey::from_bytes(key).map_err(bad)?.verify(message, &Signature::from_slice(signature).map_err(bad)?).map_err(bad)
 }
 
@@ -118,13 +118,14 @@ pub fn verify(stream: &mut TcpStream, address: SocketAddr, credentials: &Credent
     let secret = StaticSecret::from(rand::random::<Key>());
     let public = PublicKey::from(&secret).to_bytes();
     let answer = untlv(&exchange(stream, address, "/pair-verify", &tlv(&[(tag::STATE, &[1]), (tag::PUBLIC_KEY, &public)]))?.body)?;
+    if answer.contains_key(&tag::ERROR) { return Err(crate::wire::refusal(470)); }
     let theirs = key(need(&answer, tag::PUBLIC_KEY)?)?;
     let shared = secret.diffie_hellman(&PublicKey::from(theirs)).to_bytes();
     let session = derive(&shared, "Pair-Verify-Encrypt-Salt", "Pair-Verify-Encrypt-Info");
     let tv = untlv(&open(&session, named(b"PV-Msg02"), need(&answer, tag::ENCRYPTED)?, &[])?)?;
     let id = need(&tv, tag::IDENTIFIER)?;
     check(&credentials.server_key, &[&theirs[..], id, &public].concat(), need(&tv, tag::SIGNATURE)?)?;
-    if id != credentials.server_id.as_bytes() { return Err("This isn't the Apple TV that was paired. Pair it again.".into()); }
+    if id != credentials.server_id.as_bytes() { return Err(crate::PAIR_AGAIN.into()); }
 
     let mine = SigningKey::from_bytes(&credentials.client_key);
     let signature = mine.sign(&[&public[..], credentials.client_id.as_bytes(), &theirs].concat()).to_bytes();
@@ -133,4 +134,28 @@ pub fn verify(stream: &mut TcpStream, address: SocketAddr, credentials: &Credent
     if answer.get(&tag::ERROR).is_some_and(|e| e.first() != Some(&0)) { return Err(crate::wire::refusal(470)); }
     if need(&answer, tag::STATE)? != [4] { return Err("The Apple TV's answer isn't what was expected.".into()); }
     Ok(shared)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The other side of the exchange (RFC 5054), with its own arithmetic: both have to end up with the same key.
+    #[test]
+    fn both_sides_agree_on_the_key_only_with_the_right_pin() {
+        let (n, g, salt) = (prime(), BigUint::from(5u8), [7u8; 16]);
+        assert_eq!(n.bits(), 3072);
+        let x = number(&[&salt, &hash(&[b"Pair-Setup:4821"])]);
+        let (v, b) = (g.modpow(&x, &n), BigUint::from_bytes_be(&[9u8; 32]));
+        let k = number(&[&pad(&n), &pad(&g)]);
+        let public = pad(&((&k * &v + g.modpow(&b, &n)) % &n));
+        for (pin, right) in [("4821", true), ("4822", false)] {
+            let us = srp(pin, &salt, &public, [3u8; 32]).unwrap();
+            let u = number(&[&us.public, &public]);
+            let theirs = hash(&[&pad(&(BigUint::from_bytes_be(&us.public) * v.modpow(&u, &n)).modpow(&b, &n))]);
+            assert_eq!(theirs == us.key, right, "{pin}");
+            assert_eq!(proof(&salt, &us.public, &public, &theirs) == us.proof, right, "{pin}");
+        }
+        assert!(srp("4821", &salt, &pad(&n), [3u8; 32]).is_err(), "a key of zero isn't accepted");
+    }
 }

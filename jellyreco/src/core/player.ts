@@ -3,6 +3,7 @@
 // episode. mpv plays every container/codec FFmpeg knows, so the file is played as stored
 // (direct play) unless a lower quality is chosen, which asks the server to transcode.
 
+import { airPlayProfile, getTvBridge, NEEDS_PAIRING, TvEngine, tvSubtitle, type TvDevice, type TvStatus } from "./airplay";
 import { invoke } from "@tauri-apps/api/core";
 import { ApiError, appFetch, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
@@ -99,6 +100,8 @@ export interface PlayerState {
   stillWatching: boolean;
   /** A theme video plays behind the page (nothing else is playing). */
   themeVideo: boolean;
+  /** The Apple TV this plays on (or is about to). */
+  airPlay: { id: string; name: string; connecting: boolean } | null;
 }
 
 const OBSERVED = [
@@ -133,7 +136,7 @@ const initial = (settings: Settings): PlayerState => ({
   subScale: 1, subPos: 100, aspect: "-1", videoFit: settings.videoFit, zoom: 0, tracks: [], audioOptions: [], subOptions: [], secondarySid: null,
   chapters: [], segments: [], activeSegment: null, trickplay: null, mediaSource: null, playMethod: "DirectPlay", maxBitrate: 0,
   playSessionId: null, upNext: null, upNextCountdown: null, ended: false, isAudio: false, hwdec: "", videoCodec: "", stats: {},
-  repeat: "none", shuffle: false, abLoop: [null, null], stillWatching: false, themeVideo: false,
+  repeat: "none", shuffle: false, abLoop: [null, null], stillWatching: false, themeVideo: false, airPlay: null,
 });
 
 export interface PlayOptions {
@@ -157,7 +160,8 @@ const UP_NEXT_LEAD_SECONDS = 30;
 export class PlayerController {
   state: PlayerState;
   private listeners = new Set<() => void>();
-  private engine: Engine = getEngine();
+  private tv = new TvEngine(getEngine());
+  private engine: Engine = this.tv;
   private started = false;
   private unsub: (() => void) | null = null;
   private progressTimer: ReturnType<typeof setInterval> | null = null;
@@ -550,8 +554,8 @@ export class PlayerController {
     await this.engine.set("volume-gain", String(gain)).catch(() => {});
     if (token !== this.loadToken) return;
     await this.presetTracks(source, method, isAudio, opts);
-    // mpv keeps "paused" from the last video: a new one always starts playing.
-    await this.engine.set("pause", "no");
+    // mpv keeps "paused" from the last video: a new one always starts playing (on the TV: over there, not here).
+    await this.engine.set("pause", this.tvDevice ? "yes" : "no");
     if (token !== this.loadToken) return; // closed, or something else chosen, meanwhile
     this.firstPicture = new Promise((r) => { this.pictureShown = r; });
     await this.engine.command(["loadfile", url, "replace"]);
@@ -703,6 +707,8 @@ export class PlayerController {
     }
     this.scheduleProgress();
     void this.findUpNext();
+    // The next episode follows to the TV this one was on.
+    if (this.tvDevice) void this.playOnTv(this.tvDevice).catch(() => {});
   }
 
   /** The tracks picked for this very title (on its page, or before a restart of the stream). */
@@ -1319,6 +1325,7 @@ export class PlayerController {
     }
     if (opt.mpvId !== null) await this.engine.set("aid", String(opt.mpvId));
     this.reportProgress("AudioTrackChange");
+    if (this.tv.on && this.tvDevice && opt.jfIndex !== null) await this.playOnTv(this.tvDevice, { audio: opt.jfIndex }).catch(() => {});
   }
 
   async selectSub(opt: TrackOption, secondary = false, byHand = true) {
@@ -1345,6 +1352,7 @@ export class PlayerController {
       }
     }
     this.reportProgress("SubtitleTrackChange");
+    if (this.tv.on && this.tvDevice && !secondary) await this.playOnTv(this.tvDevice, { sub: opt.jfIndex ?? -1 }).catch(() => {});
   }
 
   private async selectAudioByIndex(index: number, report = true) {
@@ -1397,6 +1405,102 @@ export class PlayerController {
     await this.engine.command(["sub-add", path, "select"]);
   }
 
+  // MARK: AirPlay (airplay.ts)
+
+  private tvDevice: Pick<TvDevice, "id" | "name"> | null = null;
+  private tvSession = 0;
+  private tvStream: string | null = null; // the server's stream for the TV (its play session)
+  private tvStart: ReturnType<typeof setTimeout> | undefined;
+  private tvUnsub: (() => void) | null = null;
+
+  /** Whether what plays can go to a TV: a video from the server that isn't live. */
+  get canAirPlay(): boolean {
+    const st = this.state;
+    return !!getTvBridge() && st.active && !st.isAudio && !!st.item && !st.item.Id.startsWith("local:") && !!st.mediaSource && !st.mediaSource.LiveStreamId;
+  }
+
+  /** Plays the current title on this TV, from where it is. Fails with NEEDS_PAIRING when the TV wants a PIN first. */
+  async playOnTv(device: Pick<TvDevice, "id" | "name">, tracks: { audio?: number; sub?: number } = {}) {
+    const bridge = getTvBridge(), st = this.state, source = st.mediaSource;
+    if (!bridge || !st.item || !source || !this.canAirPlay) { this.forgetTv(); return; }
+    this.tvUnsub ??= bridge.onStatus((s) => this.onTv(s));
+    const session = ++this.tvSession, token = this.loadToken, wasOn = this.tv.on, paused = st.paused && wasOn;
+    const stale = () => session !== this.tvSession || token !== this.loadToken || !this.state.active;
+    this.tvDevice = device;
+    this.patch({ airPlay: { id: device.id, name: device.name, connecting: true } });
+    try {
+      const audio = tracks.audio ?? this.currentAudioIndex() ?? source.DefaultAudioStreamIndex ?? undefined;
+      const sub = tvSubtitle(source.MediaStreams ?? [], tracks.sub ?? this.currentSubIndex() ?? -1);
+      const info = await this.api.playbackInfo(st.item.Id, {
+        MaxStreamingBitrate: 400_000_000, StartTimeTicks: 0, AudioStreamIndex: audio, SubtitleStreamIndex: sub.index, MaxAudioChannels: 8, MediaSourceId: source.Id,
+        EnableDirectPlay: false, EnableDirectStream: true, EnableTranscoding: true, AllowVideoStreamCopy: true, AllowAudioStreamCopy: true,
+        AutoOpenLiveStream: false, AlwaysBurnInSubtitleWhenTranscoding: sub.drawnIn, DeviceProfile: airPlayProfile(!sub.drawnIn),
+      });
+      if (stale()) return;
+      const path = info.MediaSources[0]?.TranscodingUrl;
+      if (!path) throw new Error("Your Jellyfin account isn't allowed to convert videos, which AirPlay needs. Turn it on for this user in the server's dashboard.");
+      const url = this.api.server + path + (/[?&](ApiKey|api_key)=/.test(path) ? "" : `&ApiKey=${encodeURIComponent(this.api.token ?? "")}`);
+      this.endTvStream();
+      this.tvStream = info.PlaySessionId ?? null;
+      const position = this.state.position;
+      await this.tv.handOver(position);
+      clearTimeout(this.tvStart);
+      await bridge.play(device.id, url, position, session);
+      if (stale()) return;
+      if (paused) await bridge.pause(true).catch(() => {});
+      this.tvStart = setTimeout(() => { if (session === this.tvSession) void this.leaveTv(false, `${device.name} didn't start the video. It gets it straight from your Jellyfin server: can it reach ${this.api.server}?`); }, 60_000);
+    } catch (e) {
+      if (stale()) return;
+      const why = e instanceof Error ? e.message : String(e);
+      await this.leaveTv(!wasOn && !st.paused, why === NEEDS_PAIRING ? undefined : why);
+      throw new Error(why);
+    }
+  }
+
+  /** Back to this PC, from where the TV is. */
+  async leaveTv(play = true, why?: string) {
+    const on = this.tv.on;
+    this.forgetTv();
+    if (on) await this.tv.takeBack(play && this.state.active);
+    if (why) this.onError?.(why);
+  }
+
+  private forgetTv() {
+    if (!this.tvDevice && !this.state.airPlay) return;
+    this.tvDevice = null;
+    this.tvSession++;
+    clearTimeout(this.tvStart);
+    void getTvBridge()?.stop().catch(() => {});
+    this.endTvStream();
+    this.patch({ airPlay: null, buffering: false });
+  }
+
+  private endTvStream() {
+    const id = this.tvStream;
+    this.tvStream = null;
+    if (id) void this.getApi()?.stopEncoding(id).catch(() => {});
+  }
+
+  private onTv(s: TvStatus) {
+    const st = this.state;
+    if (s.session !== this.tvSession || !this.tv.on || !st.airPlay) return;
+    if (s.state === "stopped") {
+      const length = s.duration || st.duration, at = s.position ?? st.position;
+      if (!s.error && length > 0 && at > length - 15) {
+        // Over: the next episode (or closing) as after any video. The TV stays chosen.
+        this.tv.on = false;
+        this.endTvStream();
+        this.tv.emit({ type: "end-file", reason: "eof" });
+      } else void this.leaveTv(false, s.error ?? undefined);
+      return;
+    }
+    const playing = s.state === "playing" || s.state === "paused";
+    if (playing) clearTimeout(this.tvStart);
+    if (playing && st.airPlay.connecting) this.patch({ airPlay: { ...st.airPlay, connecting: false } });
+    if (st.buffering !== !playing) this.patch({ buffering: !playing });
+    this.tv.follow(s);
+  }
+
   // MARK: Stats for nerds
 
   async refreshStats() {
@@ -1424,6 +1528,7 @@ export class PlayerController {
     this.clearUpNext();
     this.loadToken++;
     this.asked++;
+    this.forgetTv();
     await this.reportStop();
     await this.engine.command(["stop"]).catch(() => {});
     this.patch({ ...initial(this.getSettings()), active: false, repeat: st.repeat, volume: st.volume, muted: st.muted });

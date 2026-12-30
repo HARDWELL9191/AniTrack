@@ -4,6 +4,7 @@
 pub mod ai;
 mod moved;
 pub mod mpv;
+mod airplay;
 mod applog;
 #[doc(hidden)]
 pub mod display;
@@ -149,14 +150,14 @@ async fn ai_vectors(items: Vec<EmbedItem>, state: tauri::State<'_, AppState>) ->
 #[tauri::command]
 async fn accounts_load(app: tauri::AppHandle) -> Result<Option<String>, String> {
     let path = accounts_path(&app);
-    away(move || secure::load(&path)).await
+    away(move || secure::load(&path, secure::Kind::SignIns)).await
 }
 
 /// (The page sends one at a time, in order.)
 #[tauri::command]
 async fn accounts_save(app: tauri::AppHandle, data: Option<String>) -> Result<(), String> {
     let path = accounts_path(&app);
-    away(move || secure::store(&path, data.as_deref())).await?
+    away(move || secure::store(&path, secure::Kind::SignIns, data.as_deref())).await?
 }
 
 fn accounts_path(app: &tauri::AppHandle) -> std::path::PathBuf {
@@ -541,7 +542,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             licences, mpv_info, mpv_start, mpv_command, mpv_set, mpv_get, mpv_destroy, ai_status, ai_available, ai_set_hardware, ai_start, ai_cached, ai_vectors, accounts_load,
-            accounts_save, power_saver, device_name, platform, hide_pointer, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake, tls::certificate_problem, desktop::kde_adaptive_sync_off
+            accounts_save, power_saver, device_name, platform, hide_pointer, launch_file, set_app_icon, write_text_file, read_file_base64, save_subtitle, delete_subtitle, anilist_login, keep_awake::keep_awake, tls::certificate_problem, desktop::kde_adaptive_sync_off,
+            airplay::airplay_devices, airplay::airplay_pair_start, airplay::airplay_pair_finish, airplay::airplay_play, airplay::airplay_pause, airplay::airplay_seek, airplay::airplay_stop
         ])
         .run(tauri::generate_context!())
         .expect("error while running JellyReco");

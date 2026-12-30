@@ -30,6 +30,7 @@ unicode-normalization = "0.1"
 libloading = "0.9"
 raw-window-handle = "0.6"
 # ONNX Runtime for the For You tab's on-device AI (same engine as AniReco), loaded at run time.
+jellyreco-airplay = { path = "airplay" }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]

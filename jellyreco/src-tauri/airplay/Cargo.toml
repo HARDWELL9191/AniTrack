@@ -3,6 +3,10 @@ name = "jellyreco-airplay"
 version = "1.0.0"
 description = "Sends a video address to an Apple TV over AirPlay (discovery, PIN pairing, playback control)"
 edition = "2021"
+# Made after node-appletv-remote; its licence is next to this file.
+license = "MIT"
+authors = ["Ted Slesinski"]
+repository = "https://github.com/energee/node-appletv-remote"
 publish = false
 
 [dependencies]
