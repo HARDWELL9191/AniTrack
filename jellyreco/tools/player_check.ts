@@ -272,11 +272,13 @@ console.log("\nAirPlay (everything but the TV itself)");
   check(near(at, 200.5, 1.5) && near(p.state.position, at, 1), `jump to 200: ${p.state.position.toFixed(1)}`);
   await p.seekBy(-30); await sleep(400);
   check(near(at, 171, 2), `and 30 back: ${at.toFixed(1)}`);
-  const sub = p.state.subOptions.find((o) => !o.selected && o.jfIndex !== null)!;
+  const sub = p.state.subOptions.find((o) => !o.selected && (o.jfIndex ?? -1) >= 0)!; // (Off is -1)
   await p.selectSub(sub); await sleep(600);
   const second = asked.at(-1)!;
-  check(second !== first && near(second.position, 171, 3) && second.url.includes(`SubtitleStreamIndex=${sub.jfIndex}`) && /SubtitleMethod=Encode/.test(second.url), "another subtitle: a new stream from the same spot, with it in the picture");
+  check(second !== first && near(second.position, 171, 3) && second.url.includes(`SubtitleStreamIndex=${sub.jfIndex}`) && /SubtitleMethod=Encode/.test(second.url), `another subtitle (${sub.label}): a new stream from ${second.position.toFixed(1)}, with it in the picture (${/Subtitle\w+=\w+/g[Symbol.match](second.url)})`);
   check(/#EXTM3U/.test(await stream(second.url)), "which the server has too");
+  await p.selectSub(p.state.subOptions.find((o) => o.key === "off")!); await sleep(600);
+  check(asked.at(-1) !== second && near(asked.at(-1)!.position, second.position + 0.6, 2) && !/SubtitleStreamIndex=/.test(asked.at(-1)!.url), "subtitles off: a new stream without them");
   await p.leaveTv(); await sleep(1500);
   check(!p.state.airPlay && stopped > 0 && near(Number(await mpv.get("time-pos")), at, 4) && !p.state.paused, `back here from ${at.toFixed(1)}: ${Number(await mpv.get("time-pos")).toFixed(1)}`);
   await p.close();

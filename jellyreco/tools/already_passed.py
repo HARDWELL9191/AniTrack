@@ -11,11 +11,13 @@ REPO, FLOW = os.environ["GITHUB_REPOSITORY"], ".github/workflows/jellyrec-pc.yml
 J, S = "jellyreco/", "jellyreco/src-tauri/"
 LINUX_ONLY = [J + "tools/prepare_deps_linux.sh", J + "tools/linux_*", J + "tools/appimage_*", J + "tools/dbus_tests.sh", S + "linux", S + "tauri.linux.conf.json", S + "src/mpv/gl.rs", S + "src/mpv/wl.rs"]
 WINDOWS_ONLY = [J + "tools/*.ps1"]
+# Only the player-check job uses these; no build does.
+CHECKS = [J + "tools/player_check.ts", J + "tools/player_check.sh", J + "tools/click_check.py"]
 # Not in the app, and used by no build: the texts of the release, and this check.
 NEVER = [J + "WHATSNEW.txt", J + "tools/already_passed.py", J + "tools/latest_check.py"]
 JOBS = {
-    "windows": (["windows (arm64)", "windows (x64)"], LINUX_ONLY),
-    "linux": (["linux"], WINDOWS_ONLY),
+    "windows": (["windows (arm64)", "windows (x64)"], LINUX_ONLY + CHECKS),
+    "linux": (["linux"], WINDOWS_ONLY + CHECKS),
     "player-check": (["player-check"], LINUX_ONLY + WINDOWS_ONLY + [S + "src"]),
 }
 
