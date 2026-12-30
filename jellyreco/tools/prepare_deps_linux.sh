@@ -48,7 +48,7 @@ mkdir -p "$WORK"
 echo "::group::Build tools"
 $SUDO apt-get update -qq
 # (The last lines: what the base doesn't have. gbm belongs to the PC's graphics driver.)
-$SUDO apt-get install -y --no-install-recommends \
+$SUDO apt-get install -y --no-install-recommends groff \
   build-essential meson ninja-build pkg-config nasm git curl xz-utils zstd python3-pip python3-venv patchelf file dpkg-dev \
   autoconf automake libtool cmake m4 gettext autopoint texinfo \
   libfuse2t64 xvfb xauth x11-utils imagemagick dbus \
