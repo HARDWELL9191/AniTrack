@@ -118,6 +118,8 @@ jobs:
           npx vite build --ssr tools/player_check.ts --outDir .check
           npx vite build --ssr tools/anilist_lists_check.ts --outDir .check --emptyOutDir false
           node .check/anilist_lists_check.js
+          pip install --quiet --break-system-packages playwright
+          python3 tools/click_check.py "$RUNNER_TEMP/pc/log/clicks"
           tools/player_check.sh "$RUNNER_TEMP/pc"
       - uses: actions/upload-artifact@v7
         if: always()

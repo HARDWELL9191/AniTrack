@@ -157,6 +157,12 @@ export interface PlayOptions {
 /** The Up next card comes up this long before the end of an episode (as on the iPhone). */
 const UP_NEXT_LEAD_SECONDS = 30;
 
+/** What the title in the player opens: an episode's show, a movie itself. A file from this computer has no page. */
+export function titlePage(item: Item): Item | null {
+  if (item.Id.startsWith("local:")) return null;
+  return item.Type === "Episode" && item.SeriesId ? { Id: item.SeriesId, Type: "Series", Name: item.SeriesName ?? undefined } : item;
+}
+
 export class PlayerController {
   state: PlayerState;
   private listeners = new Set<() => void>();

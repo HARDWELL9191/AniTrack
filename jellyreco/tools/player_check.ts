@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { Jellyfin } from "../src/core/api";
 import { type Engine, type EngineEvent, setEngine } from "../src/core/engine";
 import { NEEDS_PAIRING, setTvBridge, type TvStatus } from "../src/core/airplay";
-import { PlayerController } from "../src/core/player";
+import { PlayerController, titlePage } from "../src/core/player";
 import { DEFAULT_SETTINGS, type Settings } from "../src/core/settings";
 import type { Item } from "../src/core/types";
 
@@ -232,6 +232,11 @@ console.log("\nLanguages from the Jellyfin account, from episode to episode");
   settings = { ...settings, ...none };
   await api.saveConfiguration(before);
 }
+
+console.log("\nThe title in the player");
+check(titlePage({ Id: "e", Type: "Episode", SeriesId: "s", SeriesName: "Show" })?.Id === "s", "an episode's title opens its show");
+check(titlePage({ Id: "m", Type: "Movie" })?.Id === "m", "a movie's title opens the movie");
+check(titlePage({ Id: "local:/a.mkv", Type: "Video" }) === null, "a file from this computer has no page to open");
 
 console.log("\nAirPlay (everything but the TV itself)");
 {

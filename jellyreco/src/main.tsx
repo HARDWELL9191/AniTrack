@@ -18,6 +18,7 @@ import { setAniSkipFetch } from "./core/aniskip";
 import { setAniListFetch } from "./core/anilist";
 import { setSeriesFetch } from "./core/series";
 import { App } from "./ui/app";
+import { installCopy } from "./ui/copy";
 import { Provider, ui } from "./ui/state";
 import "@fontsource-variable/inter";
 import "./styles.css";
@@ -192,6 +193,7 @@ window.addEventListener("pointermove", (e) => {
 // Scrolling moves the controls: measure again next time.
 window.addEventListener("scroll", () => { litRect = null; lit = null; }, { passive: true, capture: true });
 
+installCopy();
 // No browser right-click menu (the app has its own) and no Ctrl+wheel page zoom.
 window.addEventListener("contextmenu", (e) => {
   const t = e.target as HTMLElement;

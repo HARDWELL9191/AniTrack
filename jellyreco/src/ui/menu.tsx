@@ -7,6 +7,7 @@ import type { Item } from "../core/types";
 import { dismiss, toggleMyList, undismiss } from "./foryou";
 import { AccountStorage } from "../core/storage";
 import { libraryAdminItems } from "./libraryadmin";
+import { copyText } from "./copy";
 import { type DropItem, closeRoom, roomBelow } from "./components";
 import { Icon } from "./icons";
 import { editTimer } from "./editors";
@@ -135,6 +136,14 @@ async function record(model: AppModel, program: Item, series: boolean) {
   }
 }
 
+/** The title and the description, for the clipboard. */
+function copyItems(model: AppModel, item: Item): DropItem<Action>[] {
+  const items: DropItem<Action>[] = [];
+  if (item.Name) items.push({ value: () => void copyText(model, item.Name!), label: "Copy title", icon: "copy" });
+  if (item.Overview) items.push({ value: () => void copyText(model, item.Overview!), label: "Copy description", icon: "copy" });
+  return items;
+}
+
 /** The floating right-click menu. */
 export function ItemMenu() {
   const state = useUI();
@@ -175,10 +184,11 @@ export function ItemMenu() {
     el.style.top = `${Math.max(8, Math.min(m.y, window.innerHeight - h - 8))}px`;
   }, [m]);
   if (!m) return null;
-  const items: DropItem<Action>[] = m.actions ? m.actions.map((a) => ({ value: a.run, label: a.label, icon: a.icon, danger: a.danger })) : itemMenuItems(model, m.item, m.context, m.playlistId);
+  const items: DropItem<Action>[] = m.text ? [{ value: () => void copyText(model, m.text!), label: "Copy", icon: "copy" }]
+    : [...copyItems(model, m.item), "divider", ...(m.actions ? m.actions.map((a) => ({ value: a.run, label: a.label, icon: a.icon, danger: a.danger })) : itemMenuItems(model, m.item, m.context, m.playlistId))];
   return (
     <div ref={ref} className="menu context-menu" style={{ left: m.x, top: m.y }} role="menu">
-      <div className="menu-title">{m.item.Name}</div>
+      {!m.text && <div className="menu-title">{m.item.Name}</div>}
       {items.map((item, i) => {
         if (item === "divider") return <div key={i} className="menu-divider" />;
         if ("section" in item) return <div key={i} className="menu-section">{item.section}</div>;

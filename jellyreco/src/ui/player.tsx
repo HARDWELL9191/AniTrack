@@ -6,7 +6,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import { invoke } from "@tauri-apps/api/core";
 import { Select } from "./select";
 import { getTvBridge, NEEDS_PAIRING, type TvDevice } from "../core/airplay";
-import type { PlayerController, PlayerState, TrackOption } from "../core/player";
+import { type PlayerController, type PlayerState, titlePage, type TrackOption } from "../core/player";
 import { BITRATES, SPEEDS } from "../core/settings";
 import type { Item, MediaSegment } from "../core/types";
 import { specialsLast, ticksToSeconds } from "../core/types";
@@ -191,6 +191,15 @@ export function PlayerOverlay() {
     await p.close();
   };
 
+  /** The title or logo: stop, and open the page of the show (or of the movie). */
+  const openDetails = async () => {
+    const about = item && titlePage(item);
+    if (!about) return;
+    await close();
+    const top = ui.stacks[model.tab].at(-1); // started from that very page: it's already there
+    if (!(top?.kind === "item" && top.id === about.Id)) ui.push(model.tab, routeFor(about));
+  };
+
   // Keyboard: the whole player is usable without a mouse. "?" shows the list. (One listener for as long as
   // the player is open; it always runs the newest version of this.)
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -364,10 +373,16 @@ export function PlayerOverlay() {
       {/* Bottom: title, then one floating glass bar with the timeline and every control. */}
       <div className="player-dock">
         <div className="pd-title">
-          {logo ? <img className="pd-logo" src={logo} alt={item.SeriesName ?? ""} onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}
+          {logo && (
+            <button className="pd-open pd-open-logo" onClick={() => void openDetails()} title="Open the show" aria-label={`Open ${item.SeriesName ?? "the show"}`}>
+              <img className="pd-logo" src={logo} alt="" onError={(e) => { e.currentTarget.parentElement!.style.display = "none"; }} />
+            </button>
+          )}
           <div className="pd-title-text">
-            {isEpisode && <span className="pd-eyebrow">{item.SeriesName}</span>}
-            <strong>{isEpisode ? `${episodeCode(item)}  ${item.Name ?? ""}` : item.Name}</strong>
+            <button className="pd-open" disabled={!titlePage(item)} onClick={() => void openDetails()} title={!titlePage(item) ? undefined : isEpisode ? "Open the show" : "Open the details"}>
+              {isEpisode && <span className="pd-eyebrow">{item.SeriesName}</span>}
+              <strong>{isEpisode ? `${episodeCode(item)}  ${item.Name ?? ""}` : item.Name}</strong>
+            </button>
             {model.settings.showClock && st.duration > 0 && <span className="pd-ends">Ends at {ends.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>}
           </div>
         </div>

@@ -10,7 +10,7 @@ import { chooseTracks, handPicks } from "../core/tracks";
 import type { Item, ItemsResult, MediaStream } from "../core/types";
 import { isSpecialsSeason, specialsLast, startEpisode, ticksToSeconds } from "../core/types";
 import {
-  AgeBubble, backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, MatchBubble, Shelf, Spinner, useLoad, Waiting, menuSpot } from "./components";
+  AgeBubble, backdropUrl, cardImage, Chip, Cover, Dropdown, Empty, ErrorNote, isPlayable, ItemCard, ItemRow, logoUrl, Press, MatchBubble, Shelf, Spinner, useLoad, Waiting, menuSpot } from "./components";
 import { MatchBadge, ScoreBadge } from "./lists";
 import { audioBadge, clock, dateOnly, endsAt, episodeCode, itemSubtitle, languageName, playedPercent, runtime, streamLabel, videoBadges } from "./fmt";
 import { Icon } from "./icons";
@@ -347,11 +347,11 @@ function SeasonEpisodes({ seriesId, seasonId, currentId, compact }: { seriesId: 
             {e.UserData?.Played && <span className="episode-watched"><Icon name="check" size={12} strokeWidth={3} /></span>}
             {playedPercent(e) > 0 && playedPercent(e) < 100 && <div className="card-progress"><div style={{ width: `${playedPercent(e)}%` }} /></div>}
           </button>
-          <button className="episode-text" onClick={() => navigate({ kind: "item", id: e.Id, hint: e })}>
+          <Press className="episode-text" onClick={() => navigate({ kind: "item", id: e.Id, hint: e })}>
             <small>{episodeCode(e)}{e.RunTimeTicks ? ` · ${runtime(e.RunTimeTicks)}` : ""}{e.PremiereDate ? ` · ${dateOnly(e.PremiereDate)}` : ""}{e.LocationType === "Virtual" ? " · Missing" : ""}</small>
             <strong>{e.Name}</strong>
             {!compact && <p className="clamp-3">{e.Overview}</p>}
-          </button>
+          </Press>
           <button className="row-more" onClick={(ev) => ui.showMenu({ ...menuSpot(ev), item: e })} aria-label="More"><Icon name="more" size={18} /></button>
         </div>
       ))}

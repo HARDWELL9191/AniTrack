@@ -7,7 +7,7 @@
 
 import { type MouseEvent as RMouseEvent, type ReactNode, useEffect, useState } from "react";
 import { LIST_FIELDS } from "../core/api";
-import { ageLabel, type AnimeCategory, aniListLibrary, categoryId, categoryMatches, FEATURED, formatLabel, LIST_STATUSES, type ListEntry, type ListStatus, type Media, seasonLabel, type ShowRow, thumbURL } from "../core/anilist";
+import { ageLabel, type AnimeCategory, aniListLibrary, categoryId, categoryMatches, FEATURED, formatLabel, LIST_STATUSES, type ListEntry, type ListStatus, type Media, seasonLabel, type ShowRow, thumbURL, plainDescription } from "../core/anilist";
 import { ageBucket } from "../core/age";
 import { categoriesOf, type TitleType, titleType } from "../core/categories";
 import { type ExternalListName } from "../core/storage";
@@ -78,10 +78,10 @@ export function ListRow({ cover, icon, title, subtitle, badges, notOnServer, onO
   );
 }
 
-export const menuAt = (e: RMouseEvent, title: string, movie: boolean, actions: MenuAction[]) => {
+export const menuAt = (e: RMouseEvent, title: string, movie: boolean, actions: MenuAction[], about?: string | null) => {
   e.preventDefault();
   e.stopPropagation();
-  ui.showMenu({ ...menuSpot(e), item: { Id: `list:${title}`, Name: title, Type: movie ? "Movie" : "Series" }, actions });
+  ui.showMenu({ ...menuSpot(e), item: { Id: `list:${title}`, Name: title, Type: movie ? "Movie" : "Series", Overview: about ?? undefined }, actions });
 };
 
 /** A movie or show on your server, as a list row (its usual right-click menu, or `actions`). */
@@ -96,7 +96,7 @@ function ServerRow({ item, actions }: { item: Item; actions?: MenuAction[] }) {
   return (
     <ListRow cover={cardImage(model.api!, item, "poster", 58)} icon={series ? "tv" : "film"} title={item.Name ?? ""} subtitle={facts}
       onOpen={() => navigate(routeFor(item))}
-      onMenu={(e) => { if (actions) { menuAt(e, item.Name ?? "", !series, actions); return; } e.preventDefault(); e.stopPropagation(); ui.showMenu({ ...menuSpot(e), item }); }}
+      onMenu={(e) => { if (actions) { menuAt(e, item.Name ?? "", !series, actions, item.Overview); return; } e.preventDefault(); e.stopPropagation(); ui.showMenu({ ...menuSpot(e), item }); }}
       badges={<>
         <ScoreBadge score={item.CommunityRating ? Math.round(item.CommunityRating * 10) : null} />
         <MatchBadge value={model.reco.match(item)} />
@@ -276,7 +276,7 @@ export function AnimeListsPage({ back }: { back?: () => void }) {
   const ratedFor = (f: "all" | "rated" | "unrated") => listed.filter((r) => ratingFits(r, f) && keeps(server, r.here)).length;
   const animeRow = (m: Media, subtitle: string, actions: MenuAction[], key: string, onRate?: () => void) => (
     <ListRow key={key} cover={thumbURL(m)} icon="tv" title={title(m)} subtitle={subtitle} notOnServer={model.reco.ready && !owned(m)}
-      action={onRate && { label: "Rate", icon: "star", run: onRate }} onOpen={() => open(m)} onMenu={(e) => menuAt(e, title(m), m.format === "MOVIE", actions)}
+      action={onRate && { label: "Rate", icon: "star", run: onRate }} onOpen={() => open(m)} onMenu={(e) => menuAt(e, title(m), m.format === "MOVIE", actions, plainDescription(m))}
       badges={<><ScoreBadge score={m.averageScore} /><MatchBadge value={ani.match(m)} /><AniListAgeBubble id={m.id} /></>} />
   );
 
@@ -469,7 +469,7 @@ export function TitleListPage({ kind, back }: { kind: "movies" | "shows"; back?:
                   { label: "Already seen", icon: "eye", run: () => void titleAction(model, t, "seen") },
                   { label: "Not for me", icon: "thumbsDown", run: () => void titleAction(model, t, "notForMe") },
                   { label: "Remove from My List", icon: "bookmark", danger: true, run: () => remove(r) },
-                ])}
+                ], t.overview)}
                 badges={<><ScoreBadge score={scoreOf(r)} /><MatchBadge value={outsideMatch(model, t)} /><ExternalAgeBubble t={t} /></>} />
             );
           })}</div>
@@ -554,7 +554,7 @@ export function NotForMePage({ back }: { back?: () => void }) {
             <ListRow key={titleId(r.t)} cover={r.media ? thumbURL(r.media) : resized(r.t.posterURL, "w185")} icon={isMovie(r.t) ? "film" : "tv"} title={r.name}
               subtitle={r.media ? [formatLabel(r.media), seasonLabel(r.media)].filter(Boolean).join(" · ") : metaLine(r.t)} notOnServer={model.reco.ready && !r.item}
               onOpen={() => { if (r.item) navigate(routeFor(r.item)); else ui.openSheet({ kind: "tmdb", item: r.t }); }}
-              onMenu={(e) => menuAt(e, r.name, isMovie(r.t), turnedDownActions(model, r.t, "notforme"))}
+              onMenu={(e) => menuAt(e, r.name, isMovie(r.t), turnedDownActions(model, r.t, "notforme"), r.t.overview)}
               badges={<><ScoreBadge score={r.score} /><MatchBadge value={r.match} /><ExternalAgeBubble t={r.t} /></>} />
           ))}</div>
         )}

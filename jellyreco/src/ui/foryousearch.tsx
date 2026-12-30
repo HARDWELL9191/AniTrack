@@ -87,7 +87,7 @@ function Result({ hit: { t: found, media } }: { hit: Hit }) {
   return (
     <ListRow cover={media ? thumbURL(media) : resized(t.posterURL, "w185")} icon={isMovie(t) ? "film" : "tv"} title={media ? ani.titleOf(media) : t.title}
       subtitle={media ? [formatLabel(media), seasonLabel(media)].filter(Boolean).join(" · ") : metaLine(t)} action={action}
-      notOnServer={model.reco.ready && !owned} onOpen={open} onMenu={(e) => menuAt(e, t.title, isMovie(t), menu)}
+      notOnServer={model.reco.ready && !owned} onOpen={open} onMenu={(e) => menuAt(e, t.title, isMovie(t), menu, t.overview)}
       badges={<><ScoreBadge score={media ? media.averageScore : t.score ? Math.round(t.score * 10) : null} /><MatchBadge value={match} /><ExternalAgeBubble t={t} /></>} />
   );
 }

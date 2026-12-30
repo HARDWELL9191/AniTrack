@@ -1,6 +1,6 @@
 // Building blocks shared by every screen (AniReco's cards, shelves, menus and sheets).
 
-import { type CSSProperties, type InputHTMLAttributes, type ReactNode, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from "react";
+import { type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from "react";
 import type { Jellyfin } from "../core/api";
 import type { Item } from "../core/types";
 import { itemSubtitle, itemTitle, playedPercent } from "./fmt";
@@ -209,7 +209,7 @@ export function ItemCard({ item, width, shape, onClick, subtitle, showPlay = tru
         <span className="card-more" role="button" aria-label="More" onClick={onMenu}><Icon name="more" size={18} /></span>
       </button>
       {/* The name always opens the details page (the cover may play, e.g. in Continue watching). */}
-      {!hideTitle && <button className="card-title card-title-link" onClick={() => navigate(routeFor(item))} title={itemTitle(item)}>{itemTitle(item)}</button>}
+      {!hideTitle && <Press className="card-title card-title-link" onClick={() => navigate(routeFor(item))} title={itemTitle(item)}>{itemTitle(item)}</Press>}
       {!hideTitle && !hideYear && (subtitle ?? itemSubtitle(item)) && <div className="card-sub card-sub-link" onClick={() => navigate(routeFor(item))}>{subtitle ?? itemSubtitle(item)}</div>}
     </div>
   );
@@ -222,6 +222,14 @@ export function isPlayable(item: Item): boolean {
   return true;
 }
 
+/** A button whose text can be selected (browsers don't allow that inside a real <button>). */
+export function Press({ onClick, children, ...rest }: HTMLAttributes<HTMLDivElement> & { onClick: () => void }) {
+  return (
+    <div role="button" tabIndex={0} {...rest} onClick={onClick}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(); } }}>{children}</div>
+  );
+}
+
 /** List row: thumbnail, title, subtitle and trailing content. */
 export function ItemRow({ item, subtitle, trailing, onClick, index, context, playlistId }: { item: Item; subtitle?: ReactNode; trailing?: ReactNode; onClick?: () => void; index?: number; context?: "resume" | "playlist" | "queue" | "collection"; playlistId?: string }) {
   const model = useModel();
@@ -231,7 +239,7 @@ export function ItemRow({ item, subtitle, trailing, onClick, index, context, pla
   const w = s === "landscape" ? 128 : s === "square" ? 56 : 56;
   const h = s === "landscape" ? 72 : s === "square" ? 56 : 84;
   return (
-    <button className="row" onClick={onClick ?? (() => navigate(routeFor(item)))} onContextMenu={onMenu}>
+    <Press className="row" onClick={onClick ?? (() => navigate(routeFor(item)))} onContextMenu={onMenu}>
       {index !== undefined && <span className="row-index tabular">{index}</span>}
       <Cover url={cardImage(model.api!, item, s, w)} width={w} height={h} radius={8} icon={typeIcon[item.Type]} />
       <div className="row-text">
@@ -242,7 +250,7 @@ export function ItemRow({ item, subtitle, trailing, onClick, index, context, pla
       {item.UserData?.Played && <Icon name="checkCircle" size={18} className="row-played" />}
       {trailing}
       <span className="row-more" role="button" onClick={onMenu} aria-label="More"><Icon name="more" size={18} /></span>
-    </button>
+    </Press>
   );
 }
 

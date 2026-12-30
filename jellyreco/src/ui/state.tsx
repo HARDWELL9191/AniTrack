@@ -80,7 +80,9 @@ export type Sheet =
 
 /** A menu entry for something that isn't a server item (a For You pick). */
 export interface MenuAction { label: string; icon?: string; danger?: boolean; run: () => void }
-export interface MenuRequest { x: number; y: number; button?: HTMLElement; item: Item; context?: "resume" | "playlist" | "queue" | "collection"; playlistId?: string; actions?: MenuAction[] }
+export interface MenuRequest { x: number; y: number; button?: HTMLElement; item: Item; context?: "resume" | "playlist" | "queue" | "collection"; playlistId?: string; actions?: MenuAction[];
+  /** Only this text, to copy (see copy.ts). */
+  text?: string }
 
 class UIStore {
   version = 0;

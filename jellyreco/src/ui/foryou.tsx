@@ -15,7 +15,7 @@ import { AccountStorage, setNotForMe } from "../core/storage";
 import { type ExternalTitle, isAniList, isAnime, isMovie, metaLine, resized, titleId } from "../core/titles";
 import { Tmdb } from "../core/tmdb";
 import type { Item } from "../core/types";
-import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, SearchField, Shelf, useLoad, menuSpot } from "./components";
+import { Chip, Cover, Dropdown, type DropItem, Empty, Field, MatchBubble, PageHeader, Press, SearchField, Shelf, useLoad, menuSpot } from "./components";
 import { AniCategoriesModal, aniCategoryItems, ScoreBadge } from "./lists";
 import { ForYouSearch, searchScope, useDebounced } from "./foryousearch";
 import { ageBucket } from "../core/age";
@@ -476,7 +476,7 @@ export function TitleCard({ t, match, score, showYear = true, onClick, width = 1
   const menu = actions?.length ? (e: RMouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    ui.showMenu({ ...menuSpot(e), item: { Id: titleId(t), Name: t.title, Type: isMovie(t) ? "Movie" : "Series" }, actions });
+    ui.showMenu({ ...menuSpot(e), item: { Id: titleId(t), Name: t.title, Type: isMovie(t) ? "Movie" : "Series", Overview: t.overview }, actions });
   } : undefined;
   return (
     <div className="card" style={{ width, ["--ar" as string]: "2 / 3" }} onContextMenu={menu}>
@@ -490,7 +490,7 @@ export function TitleCard({ t, match, score, showYear = true, onClick, width = 1
         {menu && <span className="card-more" role="button" aria-label="More" onClick={menu}><Icon name="more" size={18} /></span>}
       </button>
       {/* The name opens its details (the cover may pick it instead, as in More picks). */}
-      <button className="card-title card-title-link" onClick={() => ui.openSheet({ kind: "tmdb", item: t })} title={t.title}>{t.title}</button>
+      <Press className="card-title card-title-link" onClick={() => ui.openSheet({ kind: "tmdb", item: t })} title={t.title}>{t.title}</Press>
       {showYear && t.year && <div className="card-sub card-sub-link" onClick={() => ui.openSheet({ kind: "tmdb", item: t })}>{t.year}</div>}
       {score ? <ScoreBadge score={score} /> : null}
     </div>
@@ -552,7 +552,7 @@ function AniMediaCard({ media, onClick, width = 140 }: { media: Media; onClick: 
         {match != null && <div className="card-match"><MatchBubble value={match} /></div>}
         {status && <div className="card-badge-tr glass-icon" title={status.label}><Icon name={status.icon} size={15} /></div>}
       </button>
-      <button className="card-title card-title-link" onClick={() => ui.openSheet({ kind: "tmdb", item: ani.title(media) })} title={ani.titleOf(media)}>{ani.titleOf(media)}</button>
+      <Press className="card-title card-title-link" onClick={() => ui.openSheet({ kind: "tmdb", item: ani.title(media) })} title={ani.titleOf(media)}>{ani.titleOf(media)}</Press>
       <div className="card-sub-link" onClick={() => ui.openSheet({ kind: "tmdb", item: ani.title(media) })}><ScoreBadge score={media.averageScore} /></div>
     </div>
   );
