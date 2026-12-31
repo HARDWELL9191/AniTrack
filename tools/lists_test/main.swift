@@ -15,11 +15,18 @@ final class Pretend: URLProtocol {
     nonisolated(unsafe) static var lists = ["Mine"]
     nonisolated(unsafe) static var down = false
     nonisolated(unsafe) static var nextId = 100
+    /// The real one's limit: 30 requests a minute, then a minute of "too many requests".
+    nonisolated(unsafe) static var limited = false
+    nonisolated(unsafe) static var sent: [Date] = []
+    nonisolated(unsafe) static var closedUntil = Date.distantPast
+    nonisolated(unsafe) static var refused = 0
+    /// This many saves lose their connection, after AniList saved them.
+    nonisolated(unsafe) static var drops = 0
 
     static func media(_ id: Int) -> [String: Any]? {
         func edge(_ type: String, _ to: Int) -> [String: Any] { ["relationType": type, "node": ["id": to, "type": "ANIME", "format": "TV", "episodes": 12, "title": ["romaji": name(to)]]] }
-        func name(_ i: Int) -> String { [1: "Quiet Harbor", 2: "Quiet Harbor Season 2", 3: "Quiet Harbor Season 3", 10: "Paper Lanterns", 11: "Glass Orchard", 20: "Night Ferry"][i % 1000] ?? "" }
-        guard [1, 2, 3, 10, 11, 20].contains(id % 1000) else { return nil }
+        func name(_ i: Int) -> String { [1: "Quiet Harbor", 2: "Quiet Harbor Season 2", 3: "Quiet Harbor Season 3", 10: "Paper Lanterns", 11: "Glass Orchard", 20: "Night Ferry"][i % 1000] ?? "\(["Amber", "Cobalt", "Crimson", "Ivory", "Jade", "Onyx", "Pearl", "Ruby", "Sable", "Teal", "Umber", "Violet"][i % 1000 - 30]) Story" }
+        guard [1, 2, 3, 10, 11, 20].contains(id % 1000) || (30...41).contains(id % 1000) else { return nil }
         var edges: [[String: Any]] = []
         if [2, 3].contains(id % 1000) { edges.append(edge("PREQUEL", id - 1)) }
         if [1, 2].contains(id % 1000) { edges.append(edge("SEQUEL", id + 1)) }
@@ -78,7 +85,25 @@ final class Pretend: URLProtocol {
         guard !Self.down, let asked = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)); return
         }
-        let out = try! JSONSerialization.data(withJSONObject: ["data": Self.answer(asked["query"] as? String ?? "", asked["variables"] as? [String: Any] ?? [:])])
+        let query = asked["query"] as? String ?? ""
+        if Self.limited {
+            let now = Date()
+            Self.sent.removeAll { now.timeIntervalSince($0) >= 60 }
+            if now < Self.closedUntil || Self.sent.count >= 30 {
+                if now >= Self.closedUntil { Self.closedUntil = now.addingTimeInterval(60) }
+                Self.refused += 1
+                let wait = String(Int(Self.closedUntil.timeIntervalSince(now).rounded(.up)))
+                client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 429, httpVersion: nil, headerFields: ["Retry-After": wait])!, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocolDidFinishLoading(self)
+                return
+            }
+            Self.sent.append(now)
+        }
+        let out = try! JSONSerialization.data(withJSONObject: ["data": Self.answer(query, asked["variables"] as? [String: Any] ?? [:])])
+        if query == Queries.saveEntry, Self.drops > 0 {
+            Self.drops -= 1
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return
+        }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: out)
         client?.urlProtocolDidFinishLoading(self)
@@ -115,6 +140,7 @@ let base = 99_000_000   // (ids AniList's own season list doesn't have)
     for key in UserDefaults.standard.dictionaryRepresentation().keys { UserDefaults.standard.removeObject(forKey: key) }
     DiskCache.clearPersonal()
     AniListClient.testServer = Pretend.self
+    AniListPace.minute = 1   // (dozens of requests here, one after another)
 
     Pretend.put(base + 1, "COMPLETED", score: 90); Pretend.put(base + 2, "PLANNING"); Pretend.put(base + 3, "PLANNING")
     let m = AppModel()
@@ -180,6 +206,40 @@ let base = 99_000_000   // (ids AniList's own season list doesn't have)
     await m.refreshList()
     await expect("10:COMPLETED 11:NOT", "it goes up once AniList answers")
     check(m.errorMessage == nil, "no error shown (\(m.errorMessage ?? "none"))")
+
+    // Adding shows quickly in For You while the app is busy with other things.
+    AniListPace.minute = 60
+    let picks = (30...41).map { Recommendation(media: media($0), score: 1, match: 80, because: [], sharedHighlights: []) }
+    DiskCache.save(RecommendationResult(picks: picks, generatedAt: Date(), fingerprint: 0, usedOnDeviceAI: false, round: 1, exhausted: true), name: "feed3-any-7")
+    await m.generateRecommendations()
+    check(m.picks(for: nil).count == 12, "twelve picks (\(m.picks(for: nil).count))")
+    Pretend.locked { Pretend.limited = true }
+    let client = AniListClient()
+    let busy = (0..<40).map { _ in
+        AniListPace.$background.withValue(true) { Task { _ = try? await client.run(Queries.mediaByIds, variables: ["ids": [base + 11]], as: PageData.self) } }
+    }
+    try? await Task.sleep(for: .seconds(1))
+    var slowest = 0.0, allSaved = true, atOnce = true
+    for i in 30...37 {
+        let start = Date()
+        let saving = Task { await m.handlePick(base + i) { await m.planToWatch(media(i)) } }
+        await Task.yield(); await Task.yield()
+        if m.picks(for: nil).contains(where: { $0.id == base + i }) { atOnce = false }
+        if !(await saving.value) { allSaved = false }
+        slowest = max(slowest, Date().timeIntervalSince(start))
+        try? await Task.sleep(for: .milliseconds(500))
+    }
+    check(atOnce, "a pick you add makes room for the next one at once")
+    check(allSaved && slowest < 2, "eight added quickly: each saved right away (slowest \(String(format: "%.2f", slowest)) s)")
+    check(Pretend.locked { Pretend.refused } == 0, "AniList never had to say \"too many requests\"")
+    for task in busy { task.cancel() }
+    Pretend.locked { Pretend.limited = false; Pretend.drops = 1 }
+    check(await m.planToWatch(media(38)) && Pretend.locked { Pretend.rows.filter { $0.mediaId == base + 38 }.count } == 1, "a dropped connection: tried again, on the list once")
+    check(m.errorMessage == nil, "no error shown (\(m.errorMessage ?? "none"))")
+    Pretend.locked { Pretend.drops = 9 }
+    let kept = await m.handlePick(base + 39) { await m.planToWatch(media(39)) }
+    check(!kept && m.picks(for: nil).first?.id == base + 39, "it can't be saved: the pick is back in its place")
+    check(m.errorMessage?.contains("Ivory") == false && m.errorMessage?.contains("Umber") == false && m.errorMessage?.contains("Violet") == false && m.errorMessage?.contains("Story") == true, "and says which show (\(m.errorMessage ?? "none"))")
     m.logOut()
 }
 

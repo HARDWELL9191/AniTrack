@@ -543,7 +543,7 @@ final class AppModel {
             updateOtherSeasons(of: media, .watched)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "Couldn't mark \(media.displayTitle(settings.titleLanguage)) as watched on your AniList: \(error.localizedDescription)"
             return false
         }
     }
@@ -727,7 +727,21 @@ final class AppModel {
     }
 
     func picks(for category: AnimeCategory?) -> [Recommendation] {
-        feed(for: category)?.picks ?? []
+        let all = feed(for: category)?.picks ?? []
+        return savingPicks.isEmpty ? all : all.filter { !savingPicks.contains($0.id) }
+    }
+
+    /// Picks you planned or watched, while AniList saves that.
+    private var savingPicks: Set<Int> = []
+
+    /// Takes a pick off the page at once, so you never wait for AniList. If it isn't saved, the pick is back in its place.
+    @discardableResult
+    func handlePick(_ id: Int, _ save: @MainActor () async -> Bool) async -> Bool {
+        guard !savingPicks.contains(id) else { return false }
+        withAnimation(.snappy) { _ = savingPicks.insert(id) }
+        let saved = await save()
+        if saved { savingPicks.remove(id) } else { withAnimation(.snappy) { _ = savingPicks.remove(id) } }
+        return saved
     }
 
     func isLoadingFeed(_ category: AnimeCategory?) -> Bool {
@@ -871,8 +885,9 @@ final class AppModel {
         while emptyRounds < 3 {
             round += 1
             do {
-                let (more, ai, fans) = try await Recommender.run(entries: tasteEntries, client: client, options: options,
-                                                             round: round, exclude: shown)
+                let (more, ai, fans) = try await AniListPace.$background.withValue(true) {
+                    try await Recommender.run(entries: tasteEntries, client: client, options: options, round: round, exclude: shown)
+                }
                 guard viewer?.id == account, !Task.isCancelled else { return }   // logged out meanwhile
                 matcher.addFanSignal(fans)
                 DiskCache.saveInBackground(matcher.fanSnapshot, name: cacheName("fans2"))
@@ -933,7 +948,7 @@ final class AppModel {
             updateOtherSeasons(of: media, .planned)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "Couldn't add \(media.displayTitle(settings.titleLanguage)) to your AniList: \(error.localizedDescription)"
             return false
         }
     }
@@ -975,7 +990,7 @@ final class AppModel {
         let previous = showSyncTask
         let account = viewer?.id
         // One after another, so two quick changes never race each other.
-        showSyncTask = Task {
+        showSyncTask = AniListPace.$background.withValue(true) { Task {
             await previous?.value
             guard viewer?.id == account else { return }
             let seasons = await otherSeasons(of: media)
@@ -1054,7 +1069,7 @@ final class AppModel {
             if failed {
                 errorMessage = "Couldn't update every season of \(media.displayTitle(settings.titleLanguage)) on AniList. Try again in a moment."
             }
-        }
+        } }
     }
 
     /// Removes the show from your list: this entry, then its other seasons.
@@ -1290,7 +1305,7 @@ final class AppModel {
     private func syncNotForMe() {
         guard case .loggedIn = mode, !pendingNotForMe.isEmpty, notForMeSync == nil else { return }
         let account = viewer?.id
-        notForMeSync = Task {
+        notForMeSync = AniListPace.$background.withValue(true) { Task {
             // (Cancelled: another account is in use, and this isn't its task any more.)
             defer { if !Task.isCancelled { notForMeSync = nil } }
             guard await ensureNotForMeListExists() else { return }
@@ -1335,7 +1350,7 @@ final class AppModel {
                 }
             }
             saveNotForMeState()
-        }
+        } }
     }
 
     /// Adds "Not for me" to your custom lists, keeping every list you already have.

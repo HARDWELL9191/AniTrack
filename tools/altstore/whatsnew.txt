@@ -1,3 +1,2 @@
-• This version installs as a new app next to the old one. Sign in again in the new one, then delete the old one.
-• The Already watched button is now called Watched.
-• New in Profile: credits for where the anime data comes from.
+• For You: "Plan to watch" and "Watched" no longer get stuck when you go through shows quickly. The next pick appears right away.
+• Shows are now added to AniList even if the connection drops for a moment.

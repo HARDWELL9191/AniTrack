@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum APIError: LocalizedError {
     case graphQL(String)
@@ -21,6 +22,48 @@ private struct GQLError: Decodable { let message: String }
 private struct GQLResponse<T: Decodable>: Decodable {
     let data: T?
     let errors: [GQLError]?
+}
+
+/// AniList takes 30 requests a minute at the moment, then nothing at all for a minute
+/// (docs.anilist.co/guide/rate-limiting; its headers still say 90). What the app does by itself stays under 20, so
+/// there's always room for what you tap.
+enum AniListPace {
+    /// Work behind your back (a show's other seasons, more picks): it waits for its turn.
+    @TaskLocal static var background = false
+    static let backgroundLimit = 20
+    /// Only a test changes it.
+    nonisolated(unsafe) static var minute: TimeInterval = 60
+
+    private struct State { var sent: [Date] = []; var busyUntil = Date.distantPast }
+    private static let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// Seconds until AniList takes this request; nil: go (and it's counted).
+    private static func waiting(_ background: Bool) -> TimeInterval? {
+        let minute = self.minute
+        return state.withLock { s in
+            let now = Date()
+            s.sent.removeAll { $0 > now || now.timeIntervalSince($0) >= minute }
+            var wait = min(s.busyUntil.timeIntervalSince(now), 65)
+            if background, s.sent.count >= backgroundLimit {
+                wait = max(wait, s.sent[s.sent.count - backgroundLimit].addingTimeInterval(minute).timeIntervalSince(now))
+            }
+            if wait > 0 { return wait }
+            s.sent.append(now)
+            return nil
+        }
+    }
+
+    static func turn(waitOnRateLimit: Bool) async throws {
+        while let wait = waiting(background) {
+            guard waitOnRateLimit else { throw APIError.rateLimited }
+            try await Task.sleep(nanoseconds: UInt64((wait + 0.05) * 1_000_000_000))
+        }
+    }
+
+    static func busy(for seconds: TimeInterval) {
+        let until = Date().addingTimeInterval(min(max(seconds, 0), 65))
+        state.withLock { $0.busyUntil = max($0.busyUntil, until) }
+    }
 }
 
 /// Minimal GraphQL client for https://graphql.anilist.co
@@ -46,8 +89,14 @@ final class AniListClient {
                            as type: T.Type,
                            waitOnRateLimit: Bool = true) async throws -> T {
         var attempt = 0
+        let token = self.token   // whose request this is, also when it has to wait and the account changes meanwhile
+        // Saving an entry sets it to what it should be, so sending it again changes nothing. Other changes are
+        // never sent twice.
+        let repeatable = !query.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("mutation")
+            || query == Queries.saveEntry || query == Queries.saveNotForMe
         while true {
             attempt += 1
+            try await AniListPace.turn(waitOnRateLimit: waitOnRateLimit)
             var request = URLRequest(url: Self.endpoint)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -64,10 +113,9 @@ final class AniListClient {
             do {
                 result = try await session.data(for: request)
             } catch let error as URLError
-                        where [URLError.Code.timedOut, .networkConnectionLost].contains(error.code) && attempt < 2
-                            && !query.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("mutation") {
-                // One quiet retry for a dropped connection (switching Wi-Fi/cellular, a tunnel).
-                // Reads only: a change that may already have been saved is never sent twice.
+                        where [URLError.Code.timedOut, .networkConnectionLost].contains(error.code) && attempt < 2 && repeatable {
+                // One quiet retry for a dropped connection (switching Wi-Fi/cellular, a tunnel, or one AniList
+                // closed while the app wasn't using it).
                 try await Task.sleep(nanoseconds: 1_000_000_000)
                 continue
             }
@@ -75,12 +123,12 @@ final class AniListClient {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
 
             if status == 429 {
-                guard waitOnRateLimit, attempt < 4 else { throw APIError.rateLimited }
                 let retryAfter = (response as? HTTPURLResponse)?
                     .value(forHTTPHeaderField: "Retry-After")
                     .flatMap(Double.init) ?? 5
-                try await Task.sleep(nanoseconds: UInt64(min(retryAfter, 65) * 1_000_000_000))
-                continue
+                AniListPace.busy(for: retryAfter)
+                guard waitOnRateLimit, attempt < 4 else { throw APIError.rateLimited }
+                continue   // (waits for its turn)
             }
 
             let decoded: GQLResponse<T>

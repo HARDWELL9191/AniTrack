@@ -99,11 +99,11 @@ struct ForYouView: View {
                          withAnimation(.snappy) { model.dismissPick(shownPick.id, media: shownPick.media) }
                          preloadIfNeeded(at: safeIndex)
                      },
-                     onWatched: {
+                     onHandled: {
                          handled += 1
-                         // markCompleted already took it out of the feed; the next pick slides in.
                          preloadIfNeeded(at: safeIndex)
-                     })
+                     },
+                     onBack: { handled = max(0, handled - 1) })
                 .id(shownPick.id)
                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                         removal: .move(edge: .leading).combined(with: .opacity)))
@@ -177,10 +177,11 @@ struct PickCard: View {
     let moreComing: Bool
     let onNext: () -> Void
     let onDismiss: () -> Void
-    let onWatched: () -> Void
+    /// Planned or watched: the next pick is there at once…
+    let onHandled: () -> Void
+    /// …and this one comes back if AniList couldn't save it.
+    let onBack: () -> Void
 
-    @State private var isAdding = false
-    @State private var added = false
     @State private var explanation: String?
     @State private var isExplaining = false
     @State private var explainError: String?
@@ -237,14 +238,12 @@ struct PickCard: View {
                     HStack(spacing: 10) {
                         if model.canEdit && model.entry(for: rec.id) == nil {
                             Button {
-                                Task { await addToPlanning() }
+                                handle { await model.planToWatch(rec.media) }
                             } label: {
-                                Label(added ? "Added" : "Plan to watch",
-                                      systemImage: added ? "checkmark" : "bookmark.fill")
+                                Label("Plan to watch", systemImage: "bookmark.fill")
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.glassProminent)
-                            .disabled(isAdding || added)
                         }
                         NavigationLink(value: MediaLink(id: rec.media.id)) {
                             Label("Details", systemImage: "info.circle").frame(maxWidth: .infinity)
@@ -261,10 +260,7 @@ struct PickCard: View {
                         .buttonStyle(.glass)
                         if model.canEdit {
                             Button {
-                                Task {
-                                    // Only counts as handled if AniList saved it (else it stays put).
-                                    if await model.markCompleted(rec.media) { onWatched() }
-                                }
+                                handle { await model.markCompleted(rec.media) }
                             } label: {
                                 Label("Watched", systemImage: "eye.fill")
                                     .lineLimit(1)
@@ -363,15 +359,9 @@ struct PickCard: View {
         }
     }
 
-    private func addToPlanning() async {
-        isAdding = true
-        defer { isAdding = false }
-        // The whole show goes to Planning (its other seasons follow in the background).
-        let planned = await model.planToWatch(rec.media)
-        guard planned else { return }   // the error is shown already
-        added = true
-        // Planned = handled: move on to the next pick (the feed drops it, the next card slides in).
-        withAnimation(.snappy) { model.removeFromFeeds(rec.id) }
-        onWatched()
+    /// Plan to watch / Watched: you never wait for AniList (it can make the app wait a minute when it's busy).
+    private func handle(_ save: @escaping @MainActor () async -> Bool) {
+        onHandled()
+        Task { if !(await model.handlePick(rec.id, save)) { onBack() } }
     }
 }

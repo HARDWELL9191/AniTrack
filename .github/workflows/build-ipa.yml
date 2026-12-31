@@ -15,7 +15,7 @@ permissions:
 
 env:
   # What people see: raise it for every release (AltStore compares it).
-  ANIRECO_VERSION: "1.1.2"
+  ANIRECO_VERSION: "1.1.3"
 
 jobs:
   build:
