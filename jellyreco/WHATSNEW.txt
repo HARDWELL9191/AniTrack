@@ -1,6 +1,3 @@
-1.1.12
-• New: AirPlay. Play a video on your Apple TV with the new TV button in the player. The first time, the TV shows a code to type in.
-• Click the logo or title in the player to open the show's page.
-• Copy text: titles and descriptions can be selected everywhere, also on Home and in lists, and right-click has Copy.
-• Jumping in some movies no longer freezes the picture for a few seconds.
-• A show's page: the season picker looks right with many seasons, and the picture no longer sticks to the sidebar.
+1.1.13
+• For You: "Plan to watch" and "Watched" no longer get stuck when you go through shows quickly. The next pick appears right away.
+• Shows are now added to AniList even if the connection drops for a moment.

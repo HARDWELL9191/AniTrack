@@ -231,14 +231,45 @@ export class AniListError extends Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// AniList takes 30 requests a minute at the moment, then nothing at all for a minute
+// (docs.anilist.co/guide/rate-limiting; its headers still say 90). What the app does by itself stays under
+// 20, so there's always room for what you tap.
+const MINUTE = 60_000, BACKGROUND_LIMIT = 20;
+let sentAt: number[] = [];
+let busyUntil = 0;
+
 export class AniListClient {
   token: string | null = null;
+  private quiet = false;
+
+  /** The same client for work behind your back (a show's other seasons, more picks): it waits for its turn. */
+  get background(): AniListClient {
+    const c: AniListClient = Object.create(this);
+    c.quiet = true;
+    return c;
+  }
+
+  /** Until AniList takes another request. */
+  private async turn(waitOnRateLimit: boolean) {
+    for (;;) {
+      const now = Date.now();
+      sentAt = sentAt.filter((t) => t <= now && now - t < MINUTE);
+      let wait = Math.min(busyUntil - now, 65_000);
+      if (this.quiet && sentAt.length >= BACKGROUND_LIMIT) wait = Math.max(wait, sentAt[sentAt.length - BACKGROUND_LIMIT] + MINUTE - now);
+      if (wait <= 0) break;
+      if (!waitOnRateLimit) throw new AniListError("AniList rate limit reached. Try again in a minute.", 429);
+      await sleep(wait + 50);
+    }
+    sentAt.push(Date.now());
+  }
 
   /** `waitOnRateLimit: false`: give up at once when AniList is busy (optional lookups). */
   async run<T>(query: string, variables: Record<string, unknown> = {}, waitOnRateLimit = true): Promise<T> {
-    const mutation = query.trim().startsWith("mutation");
+    // Saving an entry sets it to what it should be, so sending it again changes nothing. Other changes are never sent twice.
+    const repeatable = !query.trim().startsWith("mutation") || query === Queries.saveEntry || query === Queries.saveNotForMe;
     const token = this.token; // whose request this is, also when it has to wait and the account changes meanwhile
     for (let attempt = 1; ; attempt++) {
+      await this.turn(waitOnRateLimit);
       let res: Response;
       try {
         res = await fetchImpl("https://graphql.anilist.co", {
@@ -247,15 +278,14 @@ export class AniListClient {
           body: JSON.stringify({ query, variables }),
         });
       } catch (e) {
-        // One quiet retry for a dropped connection (reads only: a change is never sent twice).
-        if (attempt < 2 && !mutation) { await sleep(1000); continue; }
+        // One quiet retry for a dropped connection.
+        if (attempt < 2 && repeatable) { await sleep(1000); continue; }
         throw new AniListError(`Couldn't reach AniList: ${(e as Error).message}`);
       }
       if (res.status === 429) {
+        busyUntil = Math.max(busyUntil, Date.now() + Math.min(Number(res.headers.get("Retry-After")) || 5, 65) * 1000);
         if (!waitOnRateLimit || attempt >= 4) throw new AniListError("AniList rate limit reached. Try again in a minute.", 429);
-        const retry = Number(res.headers.get("Retry-After")) || 5;
-        await sleep(Math.min(retry, 65) * 1000);
-        continue;
+        continue; // (waits for its turn)
       }
       let body: { data?: T | null; errors?: { message: string }[] } | null = null;
       try { body = await res.json(); } catch { /* not JSON */ }

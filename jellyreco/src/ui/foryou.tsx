@@ -280,7 +280,7 @@ export function ForYouPage({ refreshKey }: { refreshKey: number }) {
     content = (
       <>
         <AniPickCard key={rec.media.id} rec={rec} position={safe + 1 + handled} total={recs.length + handled} moreComing={!(feed?.exhausted ?? true)}
-          onNext={next} onHandled={() => { setHandled((h) => h + 1); nearEnd(safe); }} />
+          onNext={next} onHandled={() => { setHandled((h) => h + 1); nearEnd(safe); }} onBack={() => setHandled((h) => Math.max(0, h - 1))} />
         {recs.length > 1 && (
           <Shelf title="More picks">
             {recs.map((r, i) => <AniMediaCard key={r.media.id} media={r.media} onClick={() => { setIndex(i); nearEnd(i); }} />)}
@@ -561,13 +561,11 @@ function AniMediaCard({ media, onClick, width = 140 }: { media: Media; onClick: 
 /** AniReco's pick card, word for word: "Pick N", match %, facts, score, "Because you liked", chips,
  *  synopsis, "Why would I like this?", then Plan to watch / Details, Not for me / Watched,
  *  More like this / Another pick. */
-function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { rec: Recommendation; position: number; total: number; moreComing: boolean; onNext: () => void; onHandled: () => void }) {
+function AniPickCard({ rec, position, total, moreComing, onNext, onHandled, onBack }: { rec: Recommendation; position: number; total: number; moreComing: boolean; onNext: () => void; onHandled: () => void; onBack: () => void }) {
   const model = useModel();
   const ani = model.anilist;
   const m = rec.media;
   const t = ani.title(m);
-  const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState(false);
   const details = () => ui.openSheet({ kind: "tmdb", item: t });
   const meta = [formatLabel(m), m.episodes ? `${m.episodes} eps` : null, seasonLabel(m)].filter(Boolean).join(" · ");
   const back = m.bannerImage;
@@ -578,13 +576,14 @@ function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { 
     ...(back ? { backgroundImage: `linear-gradient(90deg, var(--pick-fade) 35%, transparent), url("${back}")`, backgroundSize: "cover", backgroundPosition: "center" } : {}),
   };
   const plan = async () => {
-    setAdding(true);
-    try { if (await ani.planToWatch(m)) { setAdded(true); model.toast("Added to your AniList Planning list", "success"); onHandled(); } }
-    finally { setAdding(false); }
+    // The next pick is there at once; this one comes back if AniList couldn't save it.
+    onHandled();
+    if (await ani.handlePick(m.id, () => ani.planToWatch(m))) model.toast("Added to your AniList Planning list", "success"); else onBack();
   };
   const watched = async () => {
-    // Only counts as handled if AniList saved it (else it stays put).
-    if (await ani.markCompleted(m)) { onHandled(); if (ani.ratePrompt) ui.openSheet({ kind: "anilistRate", media: ani.ratePrompt }); }
+    onHandled();
+    if (!(await ani.handlePick(m.id, () => ani.markCompleted(m)))) onBack();
+    else if (ani.ratePrompt) ui.openSheet({ kind: "anilistRate", media: ani.ratePrompt });
   };
   const canPlan = ani.loggedIn && !ani.entry(m.id);
   return (
@@ -608,10 +607,10 @@ function AniPickCard({ rec, position, total, moreComing, onNext, onHandled }: { 
         </div>
         <button className="glass-button" onClick={() => ui.openSheet({ kind: "why", item: { Id: titleId(t), Name: t.title, Type: "Series" }, because: rec.because, highlights: rec.highlights })}><Icon name="sparkles" size={16} /> Why would I like this?</button>
         <div className="pick-actions two">
-          {canPlan || added
-            ? <button className="glass-button prominent" disabled={adding || added} onClick={() => void plan()}><Icon name={added ? "check" : "bookmark"} size={16} /> {added ? "Added" : "Plan to watch"}</button>
+          {canPlan
+            ? <button className="glass-button prominent" onClick={() => void plan()}><Icon name="bookmark" size={16} /> Plan to watch</button>
             : null}
-          <button className={`glass-button ${canPlan || added ? "" : "span-2"}`} onClick={details}><Icon name="info" size={16} /> Details</button>
+          <button className={`glass-button ${canPlan ? "" : "span-2"}`} onClick={details}><Icon name="info" size={16} /> Details</button>
           <button className="glass-button danger" onClick={() => { onHandled(); ani.turnDown(m); model.toast("Won't be suggested again (saved on AniList)", "success"); }}><Icon name="thumbsDown" size={16} /> Not for me</button>
           {ani.loggedIn && <button className="glass-button" onClick={() => void watched()}><Icon name="eye" size={16} /> Watched</button>}
           <button className="glass-button" onClick={details}><Icon name="layers" size={16} /> More like this</button>

@@ -343,7 +343,18 @@ export class AniListService {
 
   picks(library: AniListLibrary, category: AnimeCategory | null): Recommendation[] {
     const owned = this.ownedIndex();
-    return (this.feeds.get(feedKey(library, category))?.picks ?? []).filter((p) => this.stillWanted(p.media, library, owned));
+    return (this.feeds.get(feedKey(library, category))?.picks ?? []).filter((p) => !this.saving.has(p.media.id) && this.stillWanted(p.media, library, owned));
+  }
+
+  /** Picks you planned or watched, while AniList saves that. */
+  private saving = new Set<number>();
+
+  /** Takes a pick off the page at once, so you never wait for AniList. If it isn't saved, the pick is back in its place. */
+  async handlePick(id: number, save: () => Promise<boolean>): Promise<boolean> {
+    if (this.saving.has(id)) return false;
+    this.saving.add(id);
+    this.changed();
+    try { return await save(); } finally { this.saving.delete(id); this.changed(); }
   }
 
   /** The picks shaped like For You's TMDB picks (same cards and sheets). */
@@ -445,7 +456,7 @@ export class AniListService {
       while (empty < 3) {
         round++;
         try {
-          const r = await recommend(this.tasteEntries, this.client, options, round, shown);
+          const r = await recommend(this.tasteEntries, this.client.background, options, round, shown);
           if (this.viewer?.id !== account) return;
           const fresh = r.picks.filter((p) => !shown.has(p.media.id));
           if (!fresh.length) { empty++; continue; }
@@ -527,7 +538,7 @@ export class AniListService {
 
   // MARK: Writing to your AniList
 
-  private async writeEntry(media: Media, status: ListStatus, progress?: number | null, scoreRaw?: number | null): Promise<EntryLite> {
+  private async writeEntry(media: Media, status: ListStatus, progress?: number | null, scoreRaw?: number | null, client = this.client): Promise<EntryLite> {
     const vars: Record<string, unknown> = { mediaId: media.id, status };
     if (progress != null) vars.progress = Math.max(0, progress);
     if (scoreRaw != null) vars.scoreRaw = Math.min(100, Math.max(0, scoreRaw));
@@ -537,7 +548,7 @@ export class AniListService {
     const notForMe = this.notForMeEntries.get(media.id), planned = status === "PLANNING";
     if (notForMe !== undefined && !this.entry(media.id)) { vars.private = false; vars.hiddenFromStatusLists = false; }
     if (notForMe !== undefined && planned) vars.customLists = (await this.stateOf(notForMe)).lists;
-    const saved = (await this.client.run<{ SaveMediaListEntry: EntryLite }>(Queries.saveEntry, vars)).SaveMediaListEntry;
+    const saved = (await client.run<{ SaveMediaListEntry: EntryLite }>(Queries.saveEntry, vars)).SaveMediaListEntry;
     if (planned && this.dismissed.has(media.id)) {
       this.notForMeEntries.delete(media.id); this.pendingNotForMe.delete(media.id); this.dismissed.delete(media.id);
       this.saveNotForMe();
@@ -571,7 +582,7 @@ export class AniListService {
       this.removeFromFeeds(media.id);
       this.updateOtherSeasons(media, { kind: "planned" });
       return true;
-    } catch (e) { this.host.toast(`Couldn't add it to your AniList: ${(e as Error).message}`, "error"); return false; }
+    } catch (e) { this.host.toast(`Couldn't add ${this.titleOf(media)} to your AniList: ${(e as Error).message}`, "error"); return false; }
   }
 
   /** "Already seen": Completed on AniList (your score stays), then "How did you like it?". */
@@ -584,7 +595,7 @@ export class AniListService {
       this.updateOtherSeasons(media, { kind: "watched" });
       this.changed();
       return true;
-    } catch (e) { this.host.toast(`Couldn't update your AniList: ${(e as Error).message}`, "error"); return false; }
+    } catch (e) { this.host.toast(`Couldn't mark ${this.titleOf(media)} as watched on your AniList: ${(e as Error).message}`, "error"); return false; }
   }
 
   // MARK: Your server's anime: taste, and what you finished
@@ -781,10 +792,10 @@ export class AniListService {
   /** AniList keeps one entry per season; the app treats a show as one (as AniReco does). */
   private updateOtherSeasons(media: Media, change: { kind: "planned" | "watched" } | { kind: "removed"; whole: boolean } | { kind: "scored"; score: number }) {
     if (!this.loggedIn || !isSeasonMedia(media)) return;
-    const account = this.viewer?.id;
+    const account = this.viewer?.id, client = this.client.background;
     this.showSync = this.showSync.then(async () => {
       if (this.viewer?.id !== account) return;
-      const [chain] = await Promise.all([seasonChain(media, this.client), this.checkSeries()]);
+      const [chain] = await Promise.all([seasonChain(media, client), this.checkSeries()]);
       // The same seasons the lists show as one row (a sequel is another show).
       const show = new Set(groupSeasons(chain).find((g) => g.some((m) => m.id === media.id))?.map((m) => m.id));
       const seasons = chain.filter((s) => s.id !== media.id && isSeasonMedia(s) && show.has(s.id));
@@ -800,7 +811,7 @@ export class AniListService {
       for (const s of seasons) {
         if (this.viewer?.id !== account) break;
         const current = this.entry(s.id);
-        const write = async (status: ListStatus, progress?: number | null, score?: number | null) => { written.push([await this.writeEntry(s, status, progress, score), s, status]); };
+        const write = async (status: ListStatus, progress?: number | null, score?: number | null) => { written.push([await this.writeEntry(s, status, progress, score, client), s, status]); };
         try {
           let wrote = true;
           if (change.kind === "planned") { if (!current) await write("PLANNING"); else wrote = false; }
@@ -811,7 +822,7 @@ export class AniListService {
             else await write("COMPLETED", s.episodes ?? current?.progress ?? null);
           } else if (change.kind === "removed") {
             const gone = removedEntries.get(s.id);
-            if (gone) { await this.client.run(Queries.deleteEntry, { id: gone.id }); removed.add(gone.id); } else wrote = false;
+            if (gone) { await client.run(Queries.deleteEntry, { id: gone.id }); removed.add(gone.id); } else wrote = false;
           } else if (change.kind === "scored" && current && !(current.score ?? 0) && change.score > 0) await write(current.status, null, change.score);
           else wrote = false;
           if (wrote) await sleep(WRITE_SPACING);
@@ -922,7 +933,7 @@ export class AniListService {
   private async syncNotForMe() {
     if (!this.loggedIn || !this.pendingNotForMe.size || this.notForMeSyncing) return;
     this.notForMeSyncing = true;
-    const account = this.viewer?.id;
+    const account = this.viewer?.id, client = this.client.background;
     try {
       if (!(await this.ensureNotForMeList())) return;
       // One at a time until none is left (also what you turn down meanwhile).
@@ -935,8 +946,8 @@ export class AniListService {
           // On your list (watched…): it keeps its place, its score and its other custom lists.
           const mine = this.entry(mediaId);
           const saved = (await (mine
-            ? this.client.run<{ SaveMediaListEntry: { id: number; mediaId: number } }>(Queries.saveEntry, { mediaId, customLists: [...(await this.stateOf(mine.id)).lists, NOT_FOR_ME] })
-            : this.client.run<{ SaveMediaListEntry: { id: number; mediaId: number } }>(Queries.saveNotForMe, { mediaId, lists: [NOT_FOR_ME] }))).SaveMediaListEntry;
+            ? client.run<{ SaveMediaListEntry: { id: number; mediaId: number } }>(Queries.saveEntry, { mediaId, customLists: [...(await this.stateOf(mine.id)).lists, NOT_FOR_ME] })
+            : client.run<{ SaveMediaListEntry: { id: number; mediaId: number } }>(Queries.saveNotForMe, { mediaId, lists: [NOT_FOR_ME] }))).SaveMediaListEntry;
           if (this.viewer?.id !== account) return;
           this.pendingNotForMe.delete(mediaId);
           this.notForMeEntries.set(saved.mediaId, saved.id);

@@ -11,6 +11,9 @@ const kept = new Map<string, string>();
 // The app waits about two seconds between two writes; here it needn't.
 const wait = setTimeout;
 (globalThis as any).setTimeout = (f: () => void, ms?: number) => wait(f, Math.min(ms ?? 0, 15));
+// (The clock keeps up with that, or it would all be one busy minute to the app, which spaces its requests out.)
+const begun = Date.now(), clock = Date.now.bind(Date);
+Date.now = () => begun + (clock() - begun) * 4000;
 const pause = (ms: number) => new Promise((r) => wait(r, ms));
 
 let failed = 0;
