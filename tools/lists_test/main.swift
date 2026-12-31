@@ -207,12 +207,19 @@ let base = 99_000_000   // (ids AniList's own season list doesn't have)
     await expect("10:COMPLETED 11:NOT", "it goes up once AniList answers")
     check(m.errorMessage == nil, "no error shown (\(m.errorMessage ?? "none"))")
 
-    // Adding shows quickly in For You while the app is busy with other things.
-    AniListPace.minute = 60
+    await quickly()
+}
+
+/// Adding shows quickly in For You while the app is busy with other things.
+@MainActor func quickly() async {
     let picks = (30...41).map { Recommendation(media: media($0), score: 1, match: 80, because: [], sharedHighlights: []) }
     DiskCache.save(RecommendationResult(picks: picks, generatedAt: Date(), fingerprint: 0, usedOnDeviceAI: false, round: 1, exhausted: true), name: "feed3-any-7")
+    let m = AppModel()   // (opened again, with these picks saved)
+    m.settings.useOnDeviceAI = false
+    await m.useToken("token")
     await m.generateRecommendations()
     check(m.picks(for: nil).count == 12, "twelve picks (\(m.picks(for: nil).count))")
+    AniListPace.minute = 60
     Pretend.locked { Pretend.limited = true }
     let client = AniListClient()
     let busy = (0..<40).map { _ in
