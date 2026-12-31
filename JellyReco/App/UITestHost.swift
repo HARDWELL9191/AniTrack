@@ -926,7 +926,7 @@ private struct ListsScreensHost: View {
                     if let pick {
                         ScrollView {
                             AniListPickCard(rec: pick, position: 3, total: 40, moreComing: true, noun: "anime",
-                                            onNext: {}, onDismiss: {}, onWatched: {}, onDetails: {})
+                                            onNext: {}, onDismiss: {}, onHandled: {}, onBack: {}, onDetails: {})
                                 .padding(.horizontal)
                             AniListMediaCard(media: pick.media).padding()
                         }

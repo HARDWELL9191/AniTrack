@@ -451,8 +451,21 @@ final class AniListService {
         "\(library.rawValue)|\(category?.id ?? "any")"
     }
 
+    /// Picks you planned or watched, while AniList saves that.
+    private var savingPicks: Set<Int> = []
+
+    /// Takes a pick off the page at once, so you never wait for AniList. If it isn't saved, the pick is back in its place.
+    @discardableResult
+    func handlePick(_ id: Int, _ save: @MainActor () async -> Bool) async -> Bool {
+        guard !savingPicks.contains(id) else { return false }
+        withAnimation(.snappy) { _ = savingPicks.insert(id) }
+        let saved = await save()
+        if saved { savingPicks.remove(id) } else { withAnimation(.snappy) { _ = savingPicks.remove(id) } }
+        return saved
+    }
+
     func picks(_ library: AniListLibrary, _ category: AnimeCategory?) -> [Recommendation] {
-        let all = feeds[Self.feedKey(library, category)]?.picks ?? []
+        let all = (feeds[Self.feedKey(library, category)]?.picks ?? []).filter { !savingPicks.contains($0.id) }
         let owned = ownedIndex()
         return all.filter { stillWanted($0.media, library, owned: owned) }
     }
@@ -638,8 +651,9 @@ final class AniListService {
         while emptyRounds < 3 {
             round += 1
             do {
-                let (more, ai, _) = try await Recommender.run(entries: tasteEntries, client: client, options: options,
-                                                             round: round, exclude: shown)
+                let (more, ai, _) = try await AniListPace.$background.withValue(true) {
+                    try await Recommender.run(entries: tasteEntries, client: client, options: options, round: round, exclude: shown)
+                }
                 guard viewer?.id == account, !Task.isCancelled else { return }
                 let fresh = more.filter { !shown.contains($0.id) }
                 if fresh.isEmpty { emptyRounds += 1; continue }
@@ -782,7 +796,7 @@ final class AniListService {
             updateOtherSeasons(of: media, .planned)
             return true
         } catch {
-            model?.errorMessage = "Couldn't add it to your AniList: \(error.localizedDescription)"
+            model?.errorMessage = "Couldn't add \(media.displayTitle(language)) to your AniList: \(error.localizedDescription)"
             return false
         }
     }
@@ -799,7 +813,7 @@ final class AniListService {
             updateOtherSeasons(of: media, .watched)
             return true
         } catch {
-            model?.errorMessage = "Couldn't update your AniList: \(error.localizedDescription)"
+            model?.errorMessage = "Couldn't mark \(media.displayTitle(language)) as watched on your AniList: \(error.localizedDescription)"
             return false
         }
     }
@@ -1033,7 +1047,7 @@ final class AniListService {
         guard isLoggedIn else { return }
         let previous = showSyncTask
         let account = viewer?.id
-        showSyncTask = Task {
+        showSyncTask = AniListPace.$background.withValue(true) { Task {
             await previous?.value
             guard viewer?.id == account else { return }
             let seasons = await otherSeasons(of: media)
@@ -1098,7 +1112,7 @@ final class AniListService {
             if failed {
                 model?.errorMessage = "Couldn't update every season of \(media.displayTitle(language)) on AniList. Try again in a moment."
             }
-        }
+        } }
     }
 
     // MARK: "Not for me", synced through AniList (as in AniReco)
@@ -1228,7 +1242,7 @@ final class AniListService {
     private func syncNotForMe() {
         guard isLoggedIn, !pendingNotForMe.isEmpty, notForMeSync == nil else { return }
         let account = viewer?.id
-        notForMeSync = Task {
+        notForMeSync = AniListPace.$background.withValue(true) { Task {
             // (Cancelled: another account is in use, and this isn't its task any more.)
             defer { if !Task.isCancelled { notForMeSync = nil } }
             guard await ensureNotForMeListExists() else { return }
@@ -1273,7 +1287,7 @@ final class AniListService {
                 }
             }
             saveNotForMeState()
-        }
+        } }
     }
 
     /// Adds "Not for me" to your AniList custom lists, keeping every list you already have.

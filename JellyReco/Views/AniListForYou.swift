@@ -142,11 +142,12 @@ struct AniListPickCard: View {
     let noun: String
     let onNext: () -> Void
     let onDismiss: () -> Void
-    let onWatched: () -> Void
+    /// Planned or watched: the next pick is there at once…
+    let onHandled: () -> Void
+    /// …and this one comes back if AniList couldn't save it.
+    let onBack: () -> Void
     let onDetails: () -> Void
 
-    @State private var isAdding = false
-    @State private var added = false
     @State private var explanation: String?
     @State private var isExplaining = false
     @State private var explainError: String?
@@ -203,12 +204,11 @@ struct AniListPickCard: View {
                 ButtonGrid {
                     if canPlan {
                         Button {
-                            Task { await addToPlanning() }
+                            handle { await anilist.planToWatch(rec.media) }
                         } label: {
-                            GridButtonLabel(added ? "Added" : "Plan to watch", added ? "checkmark" : "bookmark.fill")
+                            GridButtonLabel("Plan to watch", "bookmark.fill")
                         }
                         .buttonStyle(.glassProminent)
-                        .disabled(isAdding || added)
                     }
                     Button(action: onDetails) { GridButtonLabel("Details", "info.circle") }
                         .buttonStyle(.glass)
@@ -221,10 +221,7 @@ struct AniListPickCard: View {
                     .fullButtonRow(!anilist.isLoggedIn)
                     if anilist.isLoggedIn {
                         Button {
-                            Task {
-                                // Only counts as handled if AniList saved it (else it stays put).
-                                if await anilist.markCompleted(rec.media) { onWatched() }
-                            }
+                            handle { await anilist.markCompleted(rec.media) }
                         } label: { GridButtonLabel("Watched", "eye.fill") }
                         .buttonStyle(.glass)
                     }
@@ -302,14 +299,9 @@ struct AniListPickCard: View {
         }
     }
 
-    private func addToPlanning() async {
-        isAdding = true
-        defer { isAdding = false }
-        // The whole show goes to Planning (its other seasons follow in the background).
-        guard await anilist.planToWatch(rec.media) else { return }
-        added = true
-        // Planned = handled: the next pick slides in.
-        withAnimation(.snappy) { anilist.removeFromFeeds(rec.id) }
-        onWatched()
+    /// Plan to watch / Watched: you never wait for AniList (it can make the app wait a minute when it's busy).
+    private func handle(_ save: @escaping @MainActor () async -> Bool) {
+        onHandled()
+        Task { if !(await anilist.handlePick(rec.id, save)) { onBack() } }
     }
 }

@@ -348,10 +348,11 @@ struct ForYouView: View {
                             withAnimation(.snappy) { anilist.turnDown(shown.media) }
                             preloadAniList(at: safe)
                         },
-                        onWatched: {
+                        onHandled: {
                             handled += 1
                             preloadAniList(at: safe)
                         },
+                        onBack: { handled = max(0, handled - 1) },
                         onDetails: { detail = anilist.title(for: shown.media) })
             .id(shown.id)
             .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
