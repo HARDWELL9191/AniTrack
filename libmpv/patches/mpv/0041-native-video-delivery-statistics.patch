@@ -33,10 +33,10 @@ index 3a3b0f7e1ea4c40eba412e468198f6b2d9210ae2..264e42780469f56529d2904522480d6e
      int64_t sample_build_count;
      int64_t last_sample_build_ns;
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 05748eec38e612e820d05ed7ed7989f3354e35f4..7b809c3963282355551568ea3be9e429dcd0d582 100644
+index 912dae61225029e9c8b9c0cf4a27383d1321e3ae..e88e665e49623af15499aeaf945c0f0af18e1f1c 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
-@@ -3550,6 +3550,10 @@ static bool enqueue_video_sample(struct vo *vo, CMSampleBufferRef buf)
+@@ -3541,6 +3541,10 @@ static bool enqueue_video_sample(struct vo *vo, CMSampleBufferRef buf)
  
      sample_buffer_renderer_enqueue(p->displayLayer, buf);
      p->last_video_enqueue_ns = mp_time_ns();
@@ -47,7 +47,7 @@ index 05748eec38e612e820d05ed7ed7989f3354e35f4..7b809c3963282355551568ea3be9e429
      return true;
  }
  
-@@ -3645,6 +3649,9 @@ static void flip_page(struct vo *vo)
+@@ -3636,6 +3640,9 @@ static void flip_page(struct vo *vo)
                  osd_enqueued = enqueue_osd_sample(vo, osd_buf);
                  p->perf.enqueue_ns += mp_time_ns() - t;
                  if (osd_enqueued) {

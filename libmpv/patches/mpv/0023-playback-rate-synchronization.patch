@@ -46,7 +46,7 @@ index da46f34ea6dcbb9ca799384a76d42f3d392bc5d9..3a3b0f7e1ea4c40eba412e468198f6b2
      double vsync_interval;
      // "ideal" display time within the vsync
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 1afb2d3b8e465f6df952550a319c8709c655b78c..05748eec38e612e820d05ed7ed7989f3354e35f4 100644
+index 1bbb127a65cd1df511f6e33d6527a127b19ce64c..912dae61225029e9c8b9c0cf4a27383d1321e3ae 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -113,122 +113,6 @@ struct avfoundation_opts {
@@ -212,7 +212,7 @@ index 1afb2d3b8e465f6df952550a319c8709c655b78c..05748eec38e612e820d05ed7ed7989f3
          } else if (update_rate) {
              CMTimebaseSetRate(p->timebase, servo);
              p->timebase_applied_rate = servo;
-@@ -3716,9 +3597,14 @@ static void flip_page(struct vo *vo)
+@@ -3707,9 +3588,14 @@ static void flip_page(struct vo *vo)
      report_presentation_diagnostics(vo);
  
      if (p->next_image) {
@@ -230,7 +230,7 @@ index 1afb2d3b8e465f6df952550a319c8709c655b78c..05748eec38e612e820d05ed7ed7989f3
              sample_buffer_renderer_flush(p->displayLayer, false);
              sample_buffer_renderer_flush(p->osdLayer, false);
              p->osd_needs_enqueue = should_use_inline_osd_layer(p);
-@@ -3847,20 +3733,18 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+@@ -3838,20 +3724,18 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
      p->next_media_pts_ns = p->next_media_pts_valid
          ? media_pts_to_ns(pts)
          : current_media_time_ns(p);

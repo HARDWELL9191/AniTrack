@@ -43,7 +43,7 @@ index e6c40e62fac68ed35660ac3603645e4071765e2b..abe9e731daef659453ee30833edda97b
  
  struct ao_hotplug;
 diff --git a/audio/out/ao_avfoundation.m b/audio/out/ao_avfoundation.m
-index 8aa6cb17b1732d204ecbf3e79e3c180a62f632dc..aaca4db35051c607b0c67ff24b9adbb7d74990a9 100644
+index 3eef7cddbcc063b7cd01c04231da603a5926f474..dca35c07467fdf725f4a920ff2d6c870aa42ce27 100644
 --- a/audio/out/ao_avfoundation.m
 +++ b/audio/out/ao_avfoundation.m
 @@ -161,6 +161,7 @@ struct priv {
@@ -82,7 +82,7 @@ index 8aa6cb17b1732d204ecbf3e79e3c180a62f632dc..aaca4db35051c607b0c67ff24b9adbb7
              p->pcm_observed_position = played;
              p->pcm_last_progress = mp_time_ns();
              p->pcm_waiting_for_start = false;
-@@ -1016,7 +1028,7 @@ static void pcm_check_renderer(struct ao *ao)
+@@ -1018,7 +1030,7 @@ static void pcm_check_renderer(struct ao *ao)
          ao_request_pcm_recovery(ao);
      } else {
          if (p->end_time_av >= 0)
@@ -91,7 +91,7 @@ index 8aa6cb17b1732d204ecbf3e79e3c180a62f632dc..aaca4db35051c607b0c67ff24b9adbb7
          pcm_request_media_data(ao);
      }
  }
-@@ -1127,7 +1139,8 @@ static void feed(struct ao *ao)
+@@ -1134,7 +1146,8 @@ static void feed(struct ao *ao)
      int64_t cur_time_av = MPMAX(CMTimeGetNanoseconds(current), p->pcm_observed_position);
      int request_sample_count = pcm_request_samples(ao, cur_time_av);
      if (!request_sample_count) {
@@ -101,7 +101,7 @@ index 8aa6cb17b1732d204ecbf3e79e3c180a62f632dc..aaca4db35051c607b0c67ff24b9adbb7
          pcm_pause_feeding(ao, p->pcm_retry_ns);
          return;
      }
-@@ -1145,6 +1158,23 @@ static void feed(struct ao *ao)
+@@ -1152,6 +1165,23 @@ static void feed(struct ao *ao)
  
      int64_t cur_time_mp = mp_time_ns();
      int64_t end_time_av = MPMAX(0, MPMAX(p->end_time_av, cur_time_av));
@@ -125,7 +125,7 @@ index 8aa6cb17b1732d204ecbf3e79e3c180a62f632dc..aaca4db35051c607b0c67ff24b9adbb7
      int64_t time_delta = CMTimeGetNanoseconds(CMTimeMake(request_sample_count, samplerate));
      bool eof;
      int real_sample_count = ao_read_data(ao, data, request_sample_count, end_time_av - cur_time_av + cur_time_mp + time_delta, &eof, false, true);
-@@ -1161,7 +1191,7 @@ static void feed(struct ao *ao)
+@@ -1168,7 +1198,7 @@ static void feed(struct ao *ao)
          }
          pcm_pause_feeding(ao, p->pcm_source_eof ? p->pcm_retry_ns : MPMIN(PCM_RETRY_NS, p->pcm_retry_ns));
          if (!real_sample_count) {
@@ -134,7 +134,7 @@ index 8aa6cb17b1732d204ecbf3e79e3c180a62f632dc..aaca4db35051c607b0c67ff24b9adbb7
              goto finish;
          }
      }
-@@ -1212,11 +1242,13 @@ static void feed(struct ao *ao)
+@@ -1219,11 +1249,13 @@ static void feed(struct ao *ao)
          [p->synchronizer setRate:1 time:sample_timing_into[0].presentationTimeStamp];
  
      time_delta = CMTimeGetNanoseconds(CMTimeMake(real_sample_count, samplerate));
@@ -151,7 +151,7 @@ index 8aa6cb17b1732d204ecbf3e79e3c180a62f632dc..aaca4db35051c607b0c67ff24b9adbb7
      if (p->pcm_lookahead_ns)
          p->pcm_credit_ns = MPMAX(0, p->pcm_credit_ns - time_delta);
  
-@@ -1224,6 +1256,8 @@ static void feed(struct ao *ao)
+@@ -1231,6 +1263,8 @@ static void feed(struct ao *ao)
  
  error:
      pcm_set_feeding(ao, false);
@@ -160,7 +160,7 @@ index 8aa6cb17b1732d204ecbf3e79e3c180a62f632dc..aaca4db35051c607b0c67ff24b9adbb7
      ao_request_pcm_recovery(ao);
  finish:
      if (data[0]) CFAllocatorDeallocate(NULL, data[0]);
-@@ -1247,6 +1281,10 @@ static void pcm_start(struct ao *ao)
+@@ -1254,6 +1288,10 @@ static void pcm_start(struct ao *ao)
              p->pcm_observed_position = MPMAX(0, current);
              p->pcm_resume_anchor = false;
              p->pcm_credit_ns = p->pcm_lookahead_ns;

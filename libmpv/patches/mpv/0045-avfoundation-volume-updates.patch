@@ -1,5 +1,5 @@
 diff --git a/audio/out/ao_avfoundation.m b/audio/out/ao_avfoundation.m
-index aaca4db35051c607b0c67ff24b9adbb7d74990a9..936229905c3d71f407d2aaab080b3dff12e283d3 100644
+index dca35c07467fdf725f4a920ff2d6c870aa42ce27..a7f14b633eeed2bcfee1ff4e54d5125b5e6973a8 100644
 --- a/audio/out/ao_avfoundation.m
 +++ b/audio/out/ao_avfoundation.m
 @@ -89,6 +89,9 @@ struct priv {
@@ -35,7 +35,7 @@ index aaca4db35051c607b0c67ff24b9adbb7d74990a9..936229905c3d71f407d2aaab080b3dff
  }
  
  // A fixed offset between the two Apple clocks is not evidence of motion.
-@@ -1817,6 +1832,7 @@ static int init(struct ao *ao)
+@@ -1824,6 +1839,7 @@ static int init(struct ao *ao)
              goto error;
          }
          p->avp_volume = 1;

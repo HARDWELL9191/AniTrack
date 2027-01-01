@@ -1,5 +1,5 @@
 diff --git a/audio/out/ao_avfoundation.m b/audio/out/ao_avfoundation.m
-index 81533cfc0e4f8c3ceddd1c934bdee4c70e2f2f4f..8aa6cb17b1732d204ecbf3e79e3c180a62f632dc 100644
+index a88d0094fca1097c9d2ad5d8a9aa1c664f56fc97..3eef7cddbcc063b7cd01c04231da603a5926f474 100644
 --- a/audio/out/ao_avfoundation.m
 +++ b/audio/out/ao_avfoundation.m
 @@ -117,6 +117,9 @@ struct priv {
@@ -219,7 +219,7 @@ index 81533cfc0e4f8c3ceddd1c934bdee4c70e2f2f4f..8aa6cb17b1732d204ecbf3e79e3c180a
      p->avp_last_position = 0;
      p->avp_last_progress = mp_time_ns();
  }
-@@ -1176,22 +1235,22 @@ static void pcm_start(struct ao *ao)
+@@ -1183,22 +1242,22 @@ static void pcm_start(struct ao *ao)
  {
      struct priv *p = ao->priv;
      void (^block)(void) = ^{
@@ -257,7 +257,7 @@ index 81533cfc0e4f8c3ceddd1c934bdee4c70e2f2f4f..8aa6cb17b1732d204ecbf3e79e3c180a
          pcm_set_feeding(ao, true);
      };
      if (dispatch_get_specific(&avfoundation_queue_key) == p)
-@@ -1361,6 +1420,8 @@ static bool set_pause(struct ao *ao, bool paused)
+@@ -1368,6 +1427,8 @@ static bool set_pause(struct ao *ao, bool paused)
              avp_apply_volume(ao);
              p->avp_playing = !paused;
              if (paused) {

@@ -1,5 +1,5 @@
 diff --git a/sub/sd_lavc.c b/sub/sd_lavc.c
-index 8d006e553..b614cb4ed 100644
+index 8d006e553a215bf8bd85e88055b486981833e8fd..b614cb4ed823361d1a178fd306099da45f82d302 100644
 --- a/sub/sd_lavc.c
 +++ b/sub/sd_lavc.c
 @@ -51,6 +51,7 @@ struct sub {

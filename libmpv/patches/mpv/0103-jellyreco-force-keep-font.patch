@@ -31,10 +31,10 @@ index 7c776af70e82d07298eafca4de1ac08a966db40c..2b308ce040ab8fd1cb8d6b5eb80eab7e
      bool sub_scale_signs;
      float sub_gauss;
 diff --git a/sub/sd_ass.c b/sub/sd_ass.c
-index 66e4ee56d1d046d6fc128a1cb80018fb9dc811b2..01ad5596e0cb0f8f2e16d12e62c7da2be0731c67 100644
+index 492d3ee9d1f2b5e5873c36625a70cce87c11f0a9..37daf06ecfe675786a16bb3c3afd909aae5048bc 100644
 --- a/sub/sd_ass.c
 +++ b/sub/sd_ass.c
-@@ -706,10 +706,12 @@ static void configure_ass(struct sd *sd, struct mp_osd_res *dim,
+@@ -718,10 +718,12 @@ static void configure_ass(struct sd *sd, struct mp_osd_res *dim,
      ass_set_shaper(priv, opts->sub_shaper);
      int set_force_flags = 0;
      if (total_override) {

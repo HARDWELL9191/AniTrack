@@ -1,11 +1,11 @@
 diff --git a/audio/out/ao_avfoundation.m b/audio/out/ao_avfoundation.m
-index 936229905c3d71f407d2aaab080b3dff12e283d3..02dbec0add7290b73d96e7bc86da2fb3cf5cb42c 100644
+index a7f14b633eeed2bcfee1ff4e54d5125b5e6973a8..9cad4b8ba36e780777a2fa9d22f8baf7d6850b7d 100644
 --- a/audio/out/ao_avfoundation.m
 +++ b/audio/out/ao_avfoundation.m
-@@ -1036,6 +1036,16 @@ static void pcm_check_renderer(struct ao *ao)
-     bool awaiting_renderer = remaining > 0 || (p->pcm_requesting && !p->pcm_source_eof);
-     ao_set_pcm_waiting(ao, p->pcm_waiting_for_start || (awaiting_renderer && parked >= PCM_WAIT_NS));
-     if (failed || parked >= p->pcm_lookahead_ns + PCM_STALL_NS) {
+@@ -1038,6 +1038,16 @@ static void pcm_check_renderer(struct ao *ao)
+     // The AirPlay history ceiling alone must not delay stall recovery.
+     int64_t preroll = p->opt_max_lookahead > 0 ? p->pcm_lookahead_ns : 0;
+     if (failed || parked >= preroll + PCM_STALL_NS) {
 +        // JellyReco: tried once a second for as long as it takes (see
 +        // reload_audio_output()): a call can hold the audio session for a while.
 +        static _Atomic int64_t last_recovery_ns;

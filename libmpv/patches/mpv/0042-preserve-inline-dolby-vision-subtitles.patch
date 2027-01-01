@@ -1,5 +1,5 @@
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index 7b809c3963282355551568ea3be9e429dcd0d582..bfe09e9dc157f089fee0a9b169eeb8e5cef4db98 100644
+index e88e665e49623af15499aeaf945c0f0af18e1f1c..cf84db9503a3e6bfbe3b6bdb19e1b51d3e42f476 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -300,6 +300,19 @@ static const struct m_sub_options avfoundation_conf;

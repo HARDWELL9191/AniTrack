@@ -12,7 +12,7 @@ index ad4c6317b5e8cefad9a71d428320d0a10a40bcc7..e6c40e62fac68ed35660ac3603645e40
  void ao_start(struct ao *ao);
  void ao_set_paused(struct ao *ao, bool paused, bool eof);
 diff --git a/audio/out/ao_avfoundation.m b/audio/out/ao_avfoundation.m
-index 12b490f40e6f0dc25850b4b2a539fdbb1f84d3c0..81533cfc0e4f8c3ceddd1c934bdee4c70e2f2f4f 100644
+index 3c6ee951fc749b0db7897d7703c6fd8459e5d075..a88d0094fca1097c9d2ad5d8a9aa1c664f56fc97 100644
 --- a/audio/out/ao_avfoundation.m
 +++ b/audio/out/ao_avfoundation.m
 @@ -46,6 +46,10 @@
@@ -26,7 +26,7 @@ index 12b490f40e6f0dc25850b4b2a539fdbb1f84d3c0..81533cfc0e4f8c3ceddd1c934bdee4c7
  - (void)handleRestartNotification:(NSNotification*)notification;
  - (void)invalidate;
  @end
-@@ -1474,9 +1478,37 @@ static int control(struct ao *ao, enum aocontrol cmd, void *arg)
+@@ -1481,9 +1485,37 @@ static int control(struct ao *ao, enum aocontrol cmd, void *arg)
      self = [super init];
      if (self) {
          ao = _ao;
@@ -64,7 +64,7 @@ index 12b490f40e6f0dc25850b4b2a539fdbb1f84d3c0..81533cfc0e4f8c3ceddd1c934bdee4c7
  - (void)handleRestartNotification:(NSNotification*)notification {
      @synchronized(self) {
          if (!ao)
-@@ -1721,7 +1753,9 @@ static int init(struct ao *ao)
+@@ -1728,7 +1760,9 @@ static int init(struct ao *ao)
          p->es_buf = talloc_size(ao, p->es_size);
          // Lead bound paces stream.
          ao->device_buffer = ao->samplerate * 2;
@@ -75,7 +75,7 @@ index 12b490f40e6f0dc25850b4b2a539fdbb1f84d3c0..81533cfc0e4f8c3ceddd1c934bdee4c7
          return CONTROL_OK;
      }
  
-@@ -1843,6 +1877,7 @@ static void uninit(struct ao *ao)
+@@ -1850,6 +1884,7 @@ static void uninit(struct ao *ao)
      if (p->observer) {
          [p->observer invalidate];
          [[NSNotificationCenter defaultCenter] removeObserver:p->observer];
@@ -83,7 +83,7 @@ index 12b490f40e6f0dc25850b4b2a539fdbb1f84d3c0..81533cfc0e4f8c3ceddd1c934bdee4c7
      }
      stop(ao);
  
-@@ -1863,8 +1898,6 @@ static void uninit(struct ao *ao)
+@@ -1870,8 +1905,6 @@ static void uninit(struct ao *ao)
          [p->synchronizer release];
          dispatch_release(p->queue);
          CFRelease(p->format_description);

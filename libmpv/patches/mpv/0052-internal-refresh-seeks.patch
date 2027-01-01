@@ -1,0 +1,66 @@
+diff --git a/player/command.c b/player/command.c
+index cc29cc6fa97b1a899603f69948d7bd52e305b9b9..582a14deaa5d45c84425db84bd861ed698de551d 100644
+--- a/player/command.c
++++ b/player/command.c
+@@ -1646,7 +1646,8 @@ static int mp_property_seeking(void *ctx, struct m_property *prop,
+     MPContext *mpctx = ctx;
+     if (!mpctx->playback_initialized)
+         return M_PROPERTY_UNAVAILABLE;
+-    return m_property_bool_ro(action, arg, !mpctx->restart_complete);
++    bool refresh = mpctx->current_seek.flags & MPSEEK_FLAG_REFRESH;
++    return m_property_bool_ro(action, arg, !mpctx->restart_complete && !refresh);
+ }
+ 
+ static int mp_property_playback_abort(void *ctx, struct m_property *prop,
+diff --git a/player/core.h b/player/core.h
+index 150fa505d910efd4dbb91dd94c8e5afc13312552..1ab956134e0d1eb18b90eb4e23f20a83c0949a8a 100644
+--- a/player/core.h
++++ b/player/core.h
+@@ -84,6 +84,7 @@ enum seek_precision {
+ enum seek_flags {
+     MPSEEK_FLAG_DELAY = 1 << 0, // give player chance to coalesce multiple seeks
+     MPSEEK_FLAG_NOFLUSH = 1 << 1, // keeping remaining data for seamless loops
++    MPSEEK_FLAG_REFRESH = 1 << 2, // rebuild output at the current position
+ };
+ 
+ struct seek_params {
+diff --git a/player/misc.c b/player/misc.c
+index 0f0a0a8aa8a49b1fe259808b41ff32c4402a3db4..91c8b75a6caae91bec72e88e037c7f19c6e81882 100644
+--- a/player/misc.c
++++ b/player/misc.c
+@@ -171,7 +171,9 @@ void issue_refresh_seek(struct MPContext *mpctx, enum seek_precision min_prec)
+         mp_wakeup_core(mpctx);
+         return;
+     }
+-    queue_seek(mpctx, MPSEEK_ABSOLUTE, get_current_time(mpctx), min_prec, 0);
++    // Only a new refill is internal. A queued or repeated seek keeps its origin.
++    queue_seek(mpctx, MPSEEK_ABSOLUTE, get_current_time(mpctx), min_prec,
++               MPSEEK_FLAG_REFRESH);
+ }
+ 
+ void update_content_type(struct MPContext *mpctx, struct track *track)
+diff --git a/player/playloop.c b/player/playloop.c
+index d595248738821857dc3b36fcd066ade7fc1df54b..32451c7c66e2f17d0490b181514baced5f7dd079 100644
+--- a/player/playloop.c
++++ b/player/playloop.c
+@@ -444,7 +444,10 @@ static void mp_seek(MPContext *mpctx, struct seek_params seek)
+     mpctx->start_timestamp = mp_time_sec();
+     mp_wakeup_core(mpctx);
+ 
+-    mp_notify(mpctx, MPV_EVENT_SEEK, NULL);
++    // Refreshes still invalidate core-idle and eof-reached, and complete
++    // with a normal playback restart, without announcing a timeline change.
++    mp_notify(mpctx, (seek.flags & MPSEEK_FLAG_REFRESH) ? MP_EVENT_CORE_IDLE
++                                                        : MPV_EVENT_SEEK, NULL);
+     mp_notify(mpctx, MPV_EVENT_TICK, NULL);
+ 
+     update_ab_loop_clip(mpctx);
+@@ -468,6 +471,8 @@ void queue_seek(struct MPContext *mpctx, enum seek_type type, double amount,
+ 
+     switch (type) {
+     case MPSEEK_RELATIVE:
++        // A relative command can merge into an already queued absolute refill.
++        seek->flags &= ~MPSEEK_FLAG_REFRESH;
+         seek->flags |= flags;
+         if (seek->type == MPSEEK_FACTOR)
+             return;  // Well... not common enough to bother doing better

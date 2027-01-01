@@ -155,3 +155,28 @@ index 77a740734f30755f4d06246707699afc3d7d2f80..d5b36b79b1bcb3f9de842f2ed49739ab
  
      void *logctx;
  } VTContext;
+diff --git a/libavformat/hlsenc.c b/libavformat/hlsenc.c
+index e35af34d2307547ec8a88e27e72c6574a0d5ea09..d9a20c04cfb7d4946ade3455b4d75436e8ab10b8 100644
+--- a/libavformat/hlsenc.c
++++ b/libavformat/hlsenc.c
+@@ -2359,6 +2359,7 @@ static int hls_write_header(AVFormatContext *s)
+             }
+             avpriv_set_pts_info(outer_st, inner_st->pts_wrap_bits, inner_st->time_base.num, inner_st->time_base.den);
+             if (outer_st->codecpar->codec_id == AV_CODEC_ID_HEVC &&
++                outer_st->codecpar->codec_tag != MKTAG('d','v','h','1') &&
+                 outer_st->codecpar->codec_tag != MKTAG('h','v','c','1')) {
+                 av_log(s, AV_LOG_WARNING, "Stream HEVC is not hvc1, you should use tag:v hvc1 to set it.\n");
+             }
+diff --git a/libavformat/movenc.c b/libavformat/movenc.c
+index 759ef9472adad914f122689002e4c68cac1012e2..be04695b3e3878a1da2fa31f7b3b0bfefa997034 100644
+--- a/libavformat/movenc.c
++++ b/libavformat/movenc.c
+@@ -1732,7 +1732,7 @@ static int mov_write_hvcc_tag(AVFormatContext *s, AVIOContext *pb, MOVTrack *tra
+ 
+     avio_wb32(pb, 0);
+     ffio_wfourcc(pb, "hvcC");
+-    if (track->tag == MKTAG('h','v','c','1'))
++    if (track->tag == MKTAG('h','v','c','1') || track->tag == MKTAG('d','v','h','1'))
+         ff_isom_write_hvcc(pb, track->extradata[track->last_stsd_index],
+                            track->extradata_size[track->last_stsd_index], 1, s);
+     else

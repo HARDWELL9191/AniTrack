@@ -1,5 +1,5 @@
 diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
-index bfe09e9dc157f089fee0a9b169eeb8e5cef4db98..f622b662a3ba7b50338de06c4db13a91d0ae373f 100644
+index cf84db9503a3e6bfbe3b6bdb19e1b51d3e42f476..dcaccff16e3e2504bd21cebed6136e625339715d 100644
 --- a/video/out/vo_avfoundation.m
 +++ b/video/out/vo_avfoundation.m
 @@ -62,8 +62,8 @@ enum avf_osd_draw_path {
@@ -113,7 +113,7 @@ index bfe09e9dc157f089fee0a9b169eeb8e5cef4db98..f622b662a3ba7b50338de06c4db13a91
      p->next_media_pts_ns = 0;
      p->next_media_pts_valid = false;
      p->next_timebase_rate = 0.0;
-@@ -3733,6 +3811,7 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+@@ -3724,6 +3802,7 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
  
      if (!frame->current || (frame->repeat && !frame->redraw)) {
          p->next_pts = MP_NOPTS_VALUE;
@@ -121,7 +121,7 @@ index bfe09e9dc157f089fee0a9b169eeb8e5cef4db98..f622b662a3ba7b50338de06c4db13a91
          p->next_present_host_ns = mp_time_ns();
          p->next_media_pts_valid = false;
          p->next_timebase_rate_valid = false;
-@@ -3747,8 +3826,46 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+@@ -3738,8 +3817,46 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
      if (pts == MP_NOPTS_VALUE)
          pts = frame->current->pts;
  
@@ -169,7 +169,7 @@ index bfe09e9dc157f089fee0a9b169eeb8e5cef4db98..f622b662a3ba7b50338de06c4db13a91
      p->next_media_pts_valid = media_pts_is_valid(pts);
      p->next_media_pts_ns = p->next_media_pts_valid
          ? media_pts_to_ns(pts)
-@@ -3828,6 +3945,10 @@ static int reconfig(struct vo *vo, struct mp_image_params *params)
+@@ -3819,6 +3936,10 @@ static int reconfig(struct vo *vo, struct mp_image_params *params)
  static void uninit(struct vo *vo)
  {
      struct priv *p = vo->priv;
