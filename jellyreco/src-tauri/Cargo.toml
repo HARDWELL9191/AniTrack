@@ -73,7 +73,7 @@ wayland-protocols = { version = "0.32", features = ["client", "unstable", "stagi
 # loading the system's certificates for every request (search for "JellyReco:" in it). To update: copy the
 # new version over it and put those changes back.
 [patch.crates-io]
-# wry 0.58.2 with one line changed (web_context.rs): the page gets its answers before the window is drawn, not after.
+# wry 0.58.3 with one line changed (web_context.rs): the page gets its answers before the window is drawn, not after.
 wry = { path = "vendor/wry" }
 tauri-plugin-http = { path = "vendor/tauri-plugin-http" }
 # These two, unchanged except for zbus 6 instead of 5 (search for "JellyReco:" in them; zbus 5's parts are no longer maintained, RUSTSEC-2026-0370 to
