@@ -1,0 +1,41 @@
+{
+  "name": "AniReco",
+  "subtitle": "An AniList client for iPhone with AI picks from your own list.",
+  "description": "Official source for AniReco. Add it in AltStore to install AniReco and get every new build as an update.",
+  "iconURL": "https://raw.githubusercontent.com/HARDWELL9191/AniTrack/altstore-anireco/icon.png",
+  "website": "https://github.com/HARDWELL9191/AniTrack/tree/main",
+  "tintColor": "#3D99FF",
+  "nsfw": false,
+  "featuredApps": [
+    "com.jelly.anireco"
+  ],
+  "apps": [
+    {
+      "name": "AniReco",
+      "bundleIdentifier": "com.jelly.anireco",
+      "developerName": "HARDWELL9191",
+      "subtitle": "AniList client with AI recommendations.",
+      "localizedDescription": "Your AniList lists and AI anime picks on iPhone.\n\n• For You: picks based on what you watched and how you rated it\n• Your lists, with one row per show, filters and sorting\n• Changes are saved straight to your AniList account\n\nRequires an AniList account for your lists. iOS 26 or later.",
+      "iconURL": "https://raw.githubusercontent.com/HARDWELL9191/AniTrack/altstore-anireco/icon.png",
+      "tintColor": "#3D99FF",
+      "category": "entertainment",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "1.1.3",
+          "buildVersion": "102",
+          "date": "2027-01-01T00:46:35Z",
+          "localizedDescription": "• For You: \"Plan to watch\" and \"Watched\" no longer get stuck when you go through shows quickly. The next pick appears right away.\n• Shows are now added to AniList even if the connection drops for a moment.",
+          "downloadURL": "https://github.com/HARDWELL9191/AniTrack/releases/download/anireco-latest/AniReco.ipa",
+          "size": 2874653,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
