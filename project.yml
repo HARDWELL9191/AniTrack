@@ -14,7 +14,7 @@ settings:
 
 packages:
   MPVUI:
-    # MPVUI 0.14.0 with JellyReco's own build of its native library (see Vendor/MPVUI/Package.swift).
+    # MPVUI 0.15.0 with JellyReco's own build of its native library (see Vendor/MPVUI/Package.swift).
     path: Vendor/MPVUI
 
 targets:

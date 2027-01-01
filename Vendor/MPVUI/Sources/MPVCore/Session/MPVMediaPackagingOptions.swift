@@ -24,9 +24,13 @@ package struct MPVMediaPackagingOptions: Equatable, Sendable {
     ]
 
     package var mpv: [String: String]
+    package var equalizer = MPVAudioEqualizer()
+    // Neither upsampling nor AAC encoding can restore frequencies beyond the source's Nyquist limit.
+    package var equalizerSampleRate = 48000
     package var input: [String: String] = [:]
     package var videoIndex: Int32 = -1
     package var audioIndex: Int32 = -1
+    package var allowsAutomaticHLSVideo = false
     package var hasSelectedExternalTracks = false
     package var renderingReasons: Set<RenderingReason> = []
 
@@ -47,11 +51,13 @@ package struct MPVMediaPackagingOptions: Equatable, Sendable {
             renderingReasons.insert(.subtitles)
         }
 
-        if (Double(mpv["audio-delay"] ?? "0") ?? 0) != 0 {
+        if audioIndex != -2, (Double(mpv["audio-delay"] ?? "0") ?? 0) != 0 {
             renderingReasons.insert(.audioDelay)
         }
 
-        if ["cookies", "cookies-file", "demuxer-lavf-o"].contains(where: { mpv[$0] != nil })
+        // mpv skips its cookie file when cookies are explicitly disabled.
+        let usesCookies = mpv["cookies"] != "no" && (mpv["cookies"] != nil || mpv["cookies-file"] != nil)
+        if usesCookies || mpv["demuxer-lavf-o"] != nil
             || (mpv["http-header-fields"] != nil && httpHeaders == nil)
         {
             renderingReasons.insert(.inputOptions)

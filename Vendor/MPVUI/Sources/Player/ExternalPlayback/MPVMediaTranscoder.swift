@@ -19,6 +19,8 @@ final class MPVMediaTranscoder: @unchecked Sendable {
         let playlist: URL
         let startTime: Duration
         let options: [String: String]
+        var equalizer = MPVAudioEqualizer()
+        var equalizerSampleRate = 48000
         var toneMapHDR = false
         var initiallyPaused = false
     }
@@ -70,7 +72,6 @@ final class MPVMediaTranscoder: @unchecked Sendable {
         let owned = [
             "config": "no",
             "load-scripts": "no",
-            "osc": "no",
             "osd-level": "0",
             "input-default-bindings": "no",
             "input-vo-keyboard": "no",
@@ -92,7 +93,15 @@ final class MPVMediaTranscoder: @unchecked Sendable {
             "start": MPVSession.format(request.startTime),
             "vf": "lavfi=[\(filter),fps=30]",
         ]
+        if options["aid"] != "no", options["aid"] != "-2",
+           let chain = request.equalizer.filterChain(sampleRate: request.equalizerSampleRate)
+        {
+            let label = "mpvui_eq_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
+            let filter = "@\(label):lavfi=[\(chain)]:o=[threads=1]"
+            options["af"] = [options["af"], filter].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ",")
+        }
         options.merge(owned) { _, owned in owned }
+        options.merge(MPVBuiltInScripts.withoutInterface) { _, script in script }
 
         return options
     }
@@ -120,8 +129,10 @@ final class MPVMediaTranscoder: @unchecked Sendable {
                 for (name, value) in Self.options(for: request).sorted(by: { $0.key < $1.key }) {
                     let result = mpv_set_option_string(client, name, value)
 
-                    // Builds without scripting support do not expose load-scripts or osc.
-                    if result == MPV_ERROR_OPTION_NOT_FOUND.rawValue, ["load-scripts", "osc"].contains(name) {
+                    // Builds without scripting support do not expose script options.
+                    if result == MPV_ERROR_OPTION_NOT_FOUND.rawValue,
+                       name == "load-scripts" || MPVBuiltInScripts.withoutInterface[name] != nil
+                    {
                         continue
                     }
 

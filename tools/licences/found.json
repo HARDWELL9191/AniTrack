@@ -6,7 +6,7 @@
   "mpv": "https://github.com/mpv-player/mpv/tree/b0841e8c4d156b8403dc1876c4cbd9011eb583f3",
   "FFmpeg": "https://github.com/FFmpeg/FFmpeg/tree/97bfcd7fe358ea076d7a52b2dcd623df140bcfb6",
   "Changes made to mpv and FFmpeg, and how the library is built": "https://github.com/HARDWELL9191/AniTrack/tree/libmpv-build/libmpv",
-  "MPVUI 0.14.0 (its recipe)": "https://github.com/LePips/MPVUI/tree/0.14.0",
+  "MPVUI 0.15.0 (its recipe)": "https://github.com/LePips/MPVUI/tree/0.15.0",
   "libplacebo 7.387.0": "https://github.com/haasn/libplacebo/tree/v7.387.0",
   "libbluray 1.5.2 (with libudfread)": "https://code.videolan.org/videolan/libbluray/-/tree/1.5.2",
   "FriBidi 1.0.18": "https://github.com/fribidi/fribidi/tree/v1.0.18",

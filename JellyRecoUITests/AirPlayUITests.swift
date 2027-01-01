@@ -22,4 +22,23 @@ final class AirPlayUITests: XCTestCase {
             XCTAssertTrue(label.contains(part), "\(part) expected. \(label)")
         }
     }
+
+    /// The next episode follows to the TV by itself; with a speaker, or a TV that refuses, the picture goes on here.
+    func testNextEpisodeSpeakerAndRefusal() throws {
+        guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
+        let folder = base.replacingOccurrences(of: "/render", with: "/render_airplay")
+        let app = XCUIApplication()
+        app.launchEnvironment["JELLYRECO_UITEST"] = "airplay"
+        app.launchEnvironment["JELLYRECO_NEXT"] = "1"
+        app.launchEnvironment["JELLYRECO_SAMPLE"] = folder + "/film.mkv"
+        app.launchEnvironment["JELLYRECO_STREAM"] = folder + "/master.m3u8"
+        app.launch()
+        let state = app.staticTexts["airplay-state"]
+        wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 400)
+        let label = state.label
+        print("RESULT airplay next: \(label)")
+        for part in ["chosen=ok", "next=ok", "asked=2", "left=ok", "speaker=ok", "speakernext=ok", "refused=ok", "again=ok"] {
+            XCTAssertTrue(label.contains(part), "\(part) expected. \(label)")
+        }
+    }
 }

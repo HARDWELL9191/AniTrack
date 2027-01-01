@@ -743,6 +743,15 @@ final class PlaybackController {
         if let route = Self.airPlayRoute, soundOnlyRoutes.contains(route.uid) { throw CancellationError() }
         guard let source, source.liveStreamId == nil, streams.contains(where: \.isVideo) else { throw CancellationError() }
         let generation = loadGeneration
+        // A new episode is handed over as soon as it's open: its tracks are chosen first (or the TV gets other ones).
+        if !didApplyTracks {
+            for _ in 0..<100 where !didApplyTracks {
+                try await Task.sleep(nanoseconds: 50_000_000)
+                guard loadGeneration == generation, !stopped else { throw CancellationError() }
+            }
+            try await Task.sleep(nanoseconds: 300_000_000)      // (the player reports the choice a moment later)
+            guard loadGeneration == generation, !stopped else { throw CancellationError() }
+        }
         let audioTrack = airPlayAudio.flatMap { id in player.audioTracks.first { $0.id == id } } ?? player.audioTracks.first(where: \.isSelected)
         let audio = audioTrack.flatMap { stream(for: $0)?.index } ?? startTracks.audio
         let subtitleTrack: MPVMediaTrack?
@@ -750,7 +759,8 @@ final class PlaybackController {
         else { subtitleTrack = player.selectedSubtitle() }
         airPlayAudio = nil
         airPlaySubtitle = nil
-        var subtitle = subtitleTrack.flatMap { stream(for: $0)?.index } ?? -1
+        // (A chosen subtitle whose file is still on its way counts too.)
+        var subtitle = subtitleTrack.flatMap { stream(for: $0)?.index } ?? pendingSubtitleSelection ?? -1
         // Text of the same kind and language instead of pictures: those have to be drawn into the video, which costs
         // the original picture (and the server a lot of work).
         if let text = textInstead(of: subtitle) { subtitle = text }

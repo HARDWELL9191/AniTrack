@@ -4,6 +4,7 @@ import MPVCore
 import Observation
 
 /// Playback control and observable state for one mpv session.
+/// For overlapping transitions between songs, use ``MPVAudioQueue``.
 ///
 /// Keep the player alive across view updates and attach an ``MPVVideoPlayer``
 /// for rendering. Configure and load media on the main actor:
@@ -72,6 +73,8 @@ public final class MPVPlayer {
     /// The most recent feature request evaluated against the configured renderer.
     public private(set) var videoFeatureRequestResult: MPVVideoFeatureRequestResult?
 
+    /// Requested curve, including live edits made while playback is stopped.
+    public private(set) var audioEqualizer: MPVAudioEqualizer
     /// Playback volume in mpv's `0...100` range.
     public private(set) var volume: Double
     /// Whether audio output is muted.
@@ -89,6 +92,9 @@ public final class MPVPlayer {
 
     /// Whether plain text subtitles are intercepted for app presentation.
     public private(set) var isTextSubtitleInterceptionEnabled = false
+    var externalEqualizerStatus: MPVAudioEqualizer.Status?
+    private var localEqualizerStatus: MPVAudioEqualizer.Status
+
     private var hasPlaybackFrame = false
     @ObservationIgnored
     private var tracksByType: [MPVTrackType: [MPVMediaTrack]] = [:]
@@ -130,6 +136,11 @@ public final class MPVPlayer {
     private let textSubtitleSnapshots = TextSubtitleSnapshotBroadcaster()
     @ObservationIgnored
     private let playbackEvents = MPVPlaybackEventBroadcaster()
+
+    /// Effective processing or the limitation of the current playback route.
+    public var audioEqualizerStatus: MPVAudioEqualizer.Status {
+        externalEqualizerStatus ?? localEqualizerStatus
+    }
 
     /// Whether the platform currently reports a display mode switch.
     /// This remains true if playback resumes before the platform reports the end.
@@ -218,6 +229,8 @@ public final class MPVPlayer {
         self.configuration = configuration
         videoShaders = configuration.videoOutput == .metal ? configuration.renderingQuality.shaderSources : []
         dolbyVisionStatus = MPVDolbyVisionStatus(requestedPolicy: configuration.dolbyVisionPolicy)
+        audioEqualizer = configuration.audio.equalizer
+        localEqualizerStatus = configuration.audio.equalizer.initialStatus
         volume = configuration.volume
         playbackRate = configuration.playbackRate
         playbackEvents.reset(makePlaybackSnapshot())
@@ -261,6 +274,8 @@ public final class MPVPlayer {
         snapshot.interceptsTextSubtitles = isTextSubtitleInterceptionEnabled
         snapshot.subtitles = textSubtitleSnapshots.latest
         snapshot.error = lastError
+        snapshot.audioEqualizer = audioEqualizer
+        snapshot.audioEqualizerStatus = audioEqualizerStatus
         snapshot.videoShaders = videoShaders
         return playbackEvents.subscribe(replaying: snapshot)
     }
@@ -387,13 +402,14 @@ public final class MPVPlayer {
 
     /// Plays a media source. The start time defaults to the prepared position, then the player configuration.
     public func load(_ source: MPVMediaSource, playAutomatically: Bool? = nil, startTime: Duration? = nil) {
-        storedExternalPlayback?.invalidate(restore: false)
+        let autoplay = playAutomatically ?? configuration.automaticallyPlays
+        let waitForRoute = storedExternalPlayback?.willLoadMedia(autoplay: autoplay) == true
         cancelAutoplayDisplayPreparation()
 
         let source = prefetchCandidates.resolve(source, startTime: startTime?.clampPositiveOrZero ?? configuration.startTime)
         let normalizedStartTime = startTime?.clampPositiveOrZero ?? source.startTime
 
-        isPaused = !(playAutomatically ?? configuration.automaticallyPlays)
+        isPaused = !autoplay
 
         let effectiveStartTime = normalizedStartTime ?? configuration.startTime ?? .zero
 
@@ -404,6 +420,7 @@ public final class MPVPlayer {
         }
 
         state = .loading
+        localEqualizerStatus = audioEqualizer.initialStatus
         lastError = nil
         position = effectiveStartTime
         duration = .zero
@@ -427,7 +444,7 @@ public final class MPVPlayer {
         #endif
         engine?.load(
             source,
-            playAutomatically: playAutomatically,
+            playAutomatically: waitForRoute ? false : playAutomatically,
             startTime: normalizedStartTime,
             generation: playbackGeneration,
             waitForDisplayMatching: waitForDisplayMatching
@@ -462,31 +479,25 @@ public final class MPVPlayer {
 
     /// Starts or resumes playback.
     public func play() {
-        if isUsingExternalPlayback {
-            storedExternalPlayback?.setPlaying(true)
+        if handleExternalPlaybackRequest(true) {
             return
         }
-
         engine?.play()
     }
 
     /// Pauses playback.
     public func pause() {
-        if isUsingExternalPlayback {
-            storedExternalPlayback?.setPlaying(false)
+        if handleExternalPlaybackRequest(false) {
             return
         }
-
         engine?.pause()
     }
 
     /// Toggles between playing and paused.
     public func togglePlayback() {
-        if isUsingExternalPlayback {
-            storedExternalPlayback?.setPlaying(isPaused)
+        if handleExternalPlaybackRequest(isPaused) {
             return
         }
-
         engine?.togglePlayback()
     }
 
@@ -500,6 +511,7 @@ public final class MPVPlayer {
 
         isPlaybackReady = false
         state = .stopped
+        localEqualizerStatus = audioEqualizer.initialStatus
         isPaused = true
         position = .zero
         currentChapterIndex = nil
@@ -593,6 +605,19 @@ public final class MPVPlayer {
         engine?.frameStep(backward: true)
     }
 
+    /// Replaces the equalizer without changing the media or track selection.
+    /// Active HLS playback prepares a new window after edits settle because buffered AAC is immutable.
+    public func setAudioEqualizer(_ value: MPVAudioEqualizer) {
+        guard audioEqualizer != value else { return }
+
+        audioEqualizer = value
+        if !value.requiresProcessing || localEqualizerStatus != .active {
+            localEqualizerStatus = value.initialStatus
+        }
+        engine?.setAudioEqualizer(value)
+        storedExternalPlayback?.updateEqualizer()
+    }
+
     /// Sets playback volume in mpv's `0...100` range.
     /// Values outside the range are clamped. NaN leaves the current volume unchanged.
     public func setVolume(_ newVolume: Double) {
@@ -601,6 +626,7 @@ public final class MPVPlayer {
         let normalized = MPVSessionConfiguration.normalizedVolume(newVolume)
         volume = normalized
         storedExternalPlayback?.updateAudio()
+        publishExternalAudio()
         engine?.setVolume(normalized)
     }
 
@@ -608,6 +634,7 @@ public final class MPVPlayer {
     public func setMuted(_ muted: Bool) {
         isMuted = muted
         storedExternalPlayback?.updateAudio()
+        publishExternalAudio()
         engine?.setMuted(muted)
     }
 
@@ -623,7 +650,8 @@ public final class MPVPlayer {
 
         let normalized = MPVSessionConfiguration.normalizedPlaybackRate(rate)
         playbackRate = normalized
-        storedExternalPlayback?.updateAudio()
+        storedExternalPlayback?.updatePlaybackRate()
+        publishExternalAudio()
         engine?.setPlaybackRate(normalized)
     }
 
@@ -771,6 +799,8 @@ public final class MPVPlayer {
     }
 
     /// Enables or disables plain text interception. ASS and bitmap subtitles still use mpv.
+    /// The app controls presentation of intercepted text inline and in Picture in Picture,
+    /// even when it provides no video overlay.
     /// Enable before loading to avoid briefly displaying native text.
     /// Disabling clears the current subtitle presentation without finishing its streams.
     public func setTextSubtitleInterceptionEnabled(_ enabled: Bool) {
@@ -837,7 +867,7 @@ public final class MPVPlayer {
     /// overlays. The player reevaluates requests made before metadata arrives
     /// once it identifies the item. Requests apply only to the current item.
     ///
-    /// - Note: Native Dolby Vision does not support baked subtitles, overlays, or geometry changes.
+    /// - Note: Native Dolby Vision keeps original frames intact. Picture in Picture manages composition separately.
     /// Unavailable features never switch the renderer or reload the item.
     @discardableResult
     public func requestVideoFeatures(_ features: Set<MPVVideoFeature>) -> MPVVideoFeatureRequestResult {
@@ -851,12 +881,12 @@ public final class MPVPlayer {
 
     /// Seeks to the next chapter when one exists.
     public func seekToNextChapter() {
-        executeCommand("add", arguments: ["chapter", "1"])
+        seekToAdjacentChapter(1)
     }
 
     /// Seeks to the previous chapter when one exists.
     public func seekToPreviousChapter() {
-        executeCommand("add", arguments: ["chapter", "-1"])
+        seekToAdjacentChapter(-1)
     }
 
     /// Sets an mpv property not covered by the typed API.
@@ -911,6 +941,23 @@ public final class MPVPlayer {
         engine?.clearLastError()
     }
 
+    // mpv's clock stays paused during handoff. Use the original timeline,
+    // including when the current HLS window starts partway through a chapter.
+    func externalChapterIndex(at position: Duration) -> Int? {
+        let chapters = mediaInformation.chapters
+        var lower = 0
+        var upper = chapters.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if chapters[middle].startTime <= position {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower > 0 ? chapters[lower - 1].id : nil
+    }
+
     func externalPlayback(using makeSystemPlayer: () -> AVPlayer) -> MPVExternalPlaybackController {
         if let storedExternalPlayback {
             return storedExternalPlayback
@@ -920,6 +967,46 @@ public final class MPVPlayer {
         storedExternalPlayback = controller
 
         return controller
+    }
+
+    private func handleExternalPlaybackRequest(_ playing: Bool) -> Bool {
+        guard let playback = storedExternalPlayback else { return false }
+
+        if playback.controlsPlayback {
+            playback.setPlaying(playing)
+            return true
+        }
+        let replay = state.isTerminal && playback.pendingRoutePlayback == nil
+        guard playback.deferPlaybackToRoute(playing) else { return false }
+
+        isPaused = playback.pendingRoutePlayback != true
+        if replay, !isPaused {
+            engine?.replayPausedForHandoff()
+        }
+        return true
+    }
+
+    private func seekToAdjacentChapter(_ step: Int) {
+        guard isUsingExternalPlayback else {
+            executeCommand("add", arguments: ["chapter", String(step)])
+            return
+        }
+
+        let chapters = mediaInformation.chapters
+        let time = position
+        let target: MPVChapter?
+        if step > 0 {
+            target = chapters.first { $0.startTime > time }
+        } else {
+            guard let current = chapters.last(where: { $0.startTime <= time }) else { return }
+
+            target = chapters.last { $0.startTime < current.startTime }
+        }
+        guard let target else { return }
+
+        // Rounding to the nearest receiver tick can land just before a chapter.
+        let scale = Double(MPVReceiverSeeks.timescale)
+        seek(to: .seconds((target.startTime.seconds * scale).rounded(.up) / scale))
     }
 
     private func tracks(of type: MPVTrackType) -> [MPVMediaTrack] {
@@ -990,6 +1077,16 @@ public final class MPVPlayer {
 // MARK: - Rendering bridge
 
 extension MPVPlayer {
+
+    enum RenderTargetUpdate {
+
+        /// Attaches a surface, or replaces the one already attached.
+        case attach
+        /// Completes an update started by `beginRenderColorUpdate`.
+        case finishesColorUpdate
+        /// Follows display brightness on an attached surface.
+        case brightness
+    }
 
     private static var pictureInPictureRequiresNativeOutput: Bool {
         #if os(iOS) && !targetEnvironment(macCatalyst)
@@ -1098,17 +1195,41 @@ extension MPVPlayer {
     }
 
     func updateExternalPlayback(position: Duration, duration: Duration, seekable: Bool, paused: Bool, state: MPVPlaybackState) {
-        guard isUsingExternalPlayback else {
+        guard isUsingExternalPlayback else { return }
+
+        let ready = storedExternalPlayback?.isPrepared == true && state != .ended && state.error == nil
+        let chapter = externalChapterIndex(at: position)
+        let reportedDuration = duration > .zero ? duration : nil
+        // The receiver clock ticks even while paused. Reuse the current snapshot for
+        // position-only changes, keeping lifecycle, chapter and audio events ordered.
+        var snapshot = playbackEvents.snapshot
+        if snapshot.state == state, snapshot.isPaused == paused, snapshot.isPlaybackReady == ready,
+           snapshot.duration == duration, snapshot.isSeekable == seekable, snapshot.currentChapterIndex == chapter,
+           snapshot.mediaInformation.duration == reportedDuration, snapshot.buffer == .empty
+        {
+            guard snapshot.position != position else { return }
+
+            self.position = position
+            snapshot.position = position
+            playbackEvents.update(
+                snapshot,
+                after: .timing(position: position, duration: duration, isSeekable: seekable),
+                features: videoFeatureCapabilities
+            )
             return
         }
 
         self.position = position
         self.duration = duration
+        if mediaInformation.duration != reportedDuration {
+            mediaInformation.duration = reportedDuration
+        }
         isSeekable = seekable
         isPaused = paused
         self.state = state
+        currentChapterIndex = chapter
         bufferStatus = .empty
-        isPlaybackReady = storedExternalPlayback?.isPrepared == true && state != .ended && state.error == nil
+        isPlaybackReady = ready
         playbackEvents.update(makePlaybackSnapshot(), features: videoFeatureCapabilities)
     }
 
@@ -1165,8 +1286,11 @@ extension MPVPlayer {
         }
     }
 
-    func setNativePictureInPictureComposition(_ enabled: Bool) async -> Bool {
-        await engine?.setNativePictureInPictureComposition(enabled) ?? false
+    /// JellyReco: draws as picture in picture does, without its window (for the tests: the iPhone simulator has none).
+    public func drawsAsPictureInPicture(_ enabled: Bool) { setNativePictureInPictureComposition(enabled) }
+
+    func setNativePictureInPictureComposition(_ enabled: Bool) {
+        engine?.setNativePictureInPictureComposition(enabled)
     }
 
     func seekForPictureInPicture(to time: Duration) async -> Bool {
@@ -1258,7 +1382,7 @@ extension MPVPlayer {
     }
 
     /// Fences frame presentation while the owner changes its layer color
-    /// contract. Finish synchronously through `attachRenderTarget` below.
+    /// contract. Always finish through `attachRenderTarget` below.
     func beginRenderColorUpdate(token: UUID, layerAddress: Int64) -> Bool {
         guard activeRenderSurfaceToken == token else { return false }
 
@@ -1278,7 +1402,7 @@ extension MPVPlayer {
         configuredDynamicRange: MPVPresentationStatus.DynamicRange? = nil,
         policyFallbackReason: MPVPresentationStatus.FallbackReason? = nil,
         colorConfiguration: MPVRenderColorConfiguration? = nil,
-        synchronousColorUpdate: Bool = false
+        update: RenderTargetUpdate = .attach
     ) {
         guard activeRenderSurfaceToken == token else { return }
 
@@ -1296,10 +1420,10 @@ extension MPVPlayer {
             colorConfiguration: colorConfiguration?.sessionConfiguration
         )
 
-        if synchronousColorUpdate {
-            engine?.finishColorUpdate(target: target)
-        } else {
-            engine?.attach(to: target)
+        switch update {
+        case .attach: engine?.attach(to: target)
+        case .finishesColorUpdate: engine?.finishColorUpdate(target: target)
+        case .brightness: engine?.updateBrightness(target: target)
         }
     }
 
@@ -1381,6 +1505,16 @@ extension MPVPlayer {
         engine?.detachSynchronously(fromLayerAddress: layerAddress)
     }
 
+    private func publishExternalAudio() {
+        // Local engine emissions are suppressed during handoff. Preserve each
+        // operation even when multiple controls change between receiver samples.
+        guard isUsingExternalPlayback else { return }
+
+        var snapshot = playbackEvents.snapshot
+        snapshot.apply(.audio(volume: volume, isMuted: isMuted, playbackRate: playbackRate))
+        playbackEvents.update(snapshot, features: videoFeatureCapabilities)
+    }
+
     private func refreshVideoFeatureRequests(checkSubtitles: Bool, videoChanged: Bool = false) {
         if checkSubtitles, !requestedVideoFeatures.contains(.inlineSubtitles), mediaInformation.tracks.contains(where: {
             $0.type == .subtitle && $0.isSelected && subtitleUsesNativeComposition(codec: $0.codec)
@@ -1454,6 +1588,13 @@ extension MPVPlayer {
             return
         }
 
+        if case let .audioEqualizer(curve, status) = update {
+            if audioEqualizer == curve {
+                localEqualizerStatus = status
+            }
+            return
+        }
+
         // A shader selection belongs to the player and can arrive after the current item or route changes.
         if case let .videoShaders(shaders) = update {
             videoShaders = shaders
@@ -1467,6 +1608,11 @@ extension MPVPlayer {
             var snapshot = playbackEvents.snapshot
             snapshot.apply(update)
             apply(update, snapshot: snapshot)
+        } else if let playing = storedExternalPlayback?.pendingRoutePlayback {
+            // The local decoder is paused for discovery regardless of the user's transport intent.
+            var snapshot = emission.snapshot
+            snapshot.isPaused = !playing
+            apply(update, snapshot: snapshot)
         } else {
             apply(update, snapshot: emission.snapshot)
         }
@@ -1477,13 +1623,16 @@ extension MPVPlayer {
         isPlaybackReady = snapshot.isPlaybackReady
 
         switch update {
-        case let .paused(paused):
-            refreshPictureInPicture = isPaused != paused
-            isPaused = paused
+        case .paused:
+            refreshPictureInPicture = isPaused != snapshot.isPaused
+            isPaused = snapshot.isPaused
 
         case let .state(newState):
             refreshPictureInPicture = state != newState
             state = newState
+            if snapshot.audioEqualizer == audioEqualizer {
+                localEqualizerStatus = snapshot.audioEqualizerStatus
+            }
             hasPlaybackFrame = snapshot.hasPlaybackFrame
             currentChapterIndex = snapshot.currentChapterIndex
 
@@ -1520,7 +1669,7 @@ extension MPVPlayer {
         case .prepareDisplayForAutoplay:
             prepareDisplayForAutoplay()
 
-        case .playbackReady, .seekCompleted, .externalTrackLoaded, .videoShaders, .log:
+        case .playbackReady, .seekCompleted, .externalTrackLoaded, .audioEqualizer, .videoShaders, .log:
             break
 
         case let .buffer(status):
@@ -1575,6 +1724,8 @@ extension MPVPlayer {
 
         playbackEvents.update(snapshot, after: update, features: videoFeatureCapabilities)
         switch update {
+        case .playbackReady(true), .media:
+            storedExternalPlayback?.prepareSelectedRouteIfReady()
         case let .seekCompleted(result):
             playbackEvents.publish(.seekCompleted(result))
         case let .externalTrackLoaded(result):
@@ -1603,6 +1754,8 @@ extension MPVPlayer {
         snapshot.mediaInformation = mediaInformation
         snapshot.buffer = bufferStatus
         snapshot.diagnostics = playbackDiagnostics
+        snapshot.audioEqualizer = audioEqualizer
+        snapshot.audioEqualizerStatus = audioEqualizerStatus
         snapshot.videoShaders = videoShaders
         snapshot.isDiagnosticsEnabled = isDiagnosticsEnabled
         snapshot.color = renderColorStatus

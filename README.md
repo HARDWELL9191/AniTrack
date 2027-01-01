@@ -4,7 +4,7 @@ A Jellyfin player for iPhone (iOS 26+, built against the iOS 27 SDK) with the sa
 
 ## What's in it
 
-- **Player (mpv via MPVUI 0.14.0):** direct play of MKV, MP4/MOV, AVI, WMV, TS/M2TS, WebM, OGG…; H.264, HEVC 10-bit, AV1 (dav1d), VP8/9, MPEG-2/4, VC-1, ProRes; DTS, TrueHD, AC3/E-AC3 (Atmos passthrough), FLAC, Opus, ALAC, WMA; ASS/SSA with embedded fonts, PGS, VobSub, DVB, SRT, WebVTT.
+- **Player (mpv via MPVUI 0.15.0):** direct play of MKV, MP4/MOV, AVI, WMV, TS/M2TS, WebM, OGG…; H.264, HEVC 10-bit, AV1 (dav1d), VP8/9, MPEG-2/4, VC-1, ProRes; DTS, TrueHD, AC3/E-AC3 (Atmos passthrough), FLAC, Opus, ALAC, WMA; ASS/SSA with embedded fonts, PGS, VobSub, DVB, SRT, WebVTT.
   - Picture in Picture, AirPlay, Dolby Vision / HDR10 on the native output; a libplacebo Metal renderer for anything the native layer can't show (switches by itself).
   - Server conversion only as a last resort (switch in Settings → Video player).
   - Audio/subtitle switching, **two subtitles at once**, audio and subtitle sync, subtitle style, playback speed (0.25–4×), hold for 2×, chapters with thumbnails, trickplay previews while scrubbing, skip intro/recap/credits (your server's media segments, and the open databases for anything the server has no times for: TheIntroDB / IntroDB as in Infuse, and for anime AniSkip for what those two lack), next-episode countdown, "Still watching?", fill/fit, rotation lock, control lock, lock-screen controls, playback info.

@@ -459,6 +459,7 @@ private struct AirPlayHost: View {
         p.load(url, playAutomatically: true, startTime: .seconds(20))
         for _ in 0..<200 where p.state != .playing { try? await Task.sleep(for: .milliseconds(100)) }
         try? await Task.sleep(for: .seconds(2))
+        if env["JELLYRECO_NEXT"] == "1" { await next(c, url, stream); return }
         let before = c.currentSeconds
         do { try await p.externalPlayback.start(with: MPVExternalPlaybackSource(url: stream, showsSubtitles: true)) }
         catch { status = "FAIL \(error)"; return }
@@ -476,6 +477,59 @@ private struct AirPlayHost: View {
         let went = there - before
         status = "READY on=\(on) playing=\(playing) follows=\(went > 1 && went < 9) sub=\(subtitle) jump=\(jumped >= 40 && jumped < 46) "
             + "back=\(!c.isOnAirPlay && p.state == .playing && back > jumped && back - jumped < 7) | \(before) \(there) \(jumped) \(back)"
+    }
+}
+
+private extension AirPlayHost {
+    /// A receiver is chosen, then the next episodes: one follows to the TV by itself, a speaker and a TV that refuses get
+    /// the sound while the picture goes on here (it must never stay stopped), and everything can be paused.
+    func next(_ c: PlaybackController, _ film: URL, _ stream: URL) async {
+        let p = c.player, tv = p.externalPlayback
+        enum Kind { case tv, speaker, broken }
+        @MainActor final class Receiver { var kind = Kind.tv, asked = 0 }
+        let receiver = Receiver()
+        tv.sourceProvider = {
+            receiver.asked += 1
+            switch receiver.kind {
+            case .tv: return MPVExternalPlaybackSource(url: stream, showsSubtitles: true)
+            case .speaker: throw CancellationError()
+            case .broken: return MPVExternalPlaybackSource(url: URL(string: "http://127.0.0.1:1/none.m3u8")!, showsSubtitles: false)
+            }
+        }
+        /// Runs on (3 s at least) where it should, and pauses and goes on there.
+        func runs(onTV: Bool) async -> String {
+            for _ in 0..<250 where c.isOnAirPlay != onTV || p.state != .playing || tv.isPreparing { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .seconds(1))
+            let a = c.currentSeconds
+            try? await Task.sleep(for: .seconds(4))
+            let b = c.currentSeconds, moves = b - a > 2 && b - a < 7
+            p.pause(); try? await Task.sleep(for: .seconds(2))
+            let still = c.currentSeconds
+            try? await Task.sleep(for: .seconds(2))
+            let pauses = p.isPaused && abs(c.currentSeconds - still) < 0.6
+            p.play(); try? await Task.sleep(for: .seconds(4))
+            let goesOn = c.currentSeconds - still > 1.5
+            return c.isOnAirPlay == onTV && moves && pauses && goesOn ? "ok" : "bad(tv\(c.isOnAirPlay),moves\(moves),pauses\(pauses),on\(goesOn),\(p.state))"
+        }
+        tv.pretendReceiver(true)
+        var said = "chosen=" + (await runs(onTV: true))
+        p.load(film, playAutomatically: true, startTime: .seconds(5))
+        said += " next=" + (await runs(onTV: true)) + " asked=\(receiver.asked)"
+        tv.pretendReceiver(false)
+        said += " left=" + (await runs(onTV: false))
+        receiver.kind = .speaker
+        tv.pretendReceiver(true)
+        said += " speaker=" + (await runs(onTV: false))
+        p.load(film, playAutomatically: true, startTime: .seconds(5))
+        said += " speakernext=" + (await runs(onTV: false))
+        receiver.kind = .broken
+        p.load(film, playAutomatically: true, startTime: .seconds(5))
+        for _ in 0..<300 where tv.lastError == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        said += " refused=" + (tv.lastError == nil ? "bad(no error)" : await runs(onTV: false))
+        receiver.kind = .tv
+        p.load(film, playAutomatically: true, startTime: .seconds(5))
+        said += " again=" + (await runs(onTV: true))
+        status = "READY " + said
     }
 }
 
@@ -569,6 +623,21 @@ private struct ZoomHost: View {
             if Self.subtitle() == nil { missing += " \(name)@\(p.position.components.seconds)s:\(Self.states())" }
             seen.append("\(name)=\(Self.subtitle().map(Self.text) ?? "none")/\(Self.picture().map(Self.text) ?? "none")")
         }
+        if env["JELLYRECO_PIP"] == "draw" {
+            // Picture in picture: the lines are in the picture itself, and back on their own layer afterwards.
+            Self.limit = 105      // (white on an HDR picture is stored darker)
+            await note("full"); let full = Self.drawnBy
+            p.drawsAsPictureInPicture(true)
+            try? await Task.sleep(for: .seconds(2))
+            await note("small"); let small = Self.drawnBy
+            p.seek(to: .seconds(30)); await note("jumped")
+            p.pause(); await note("paused"); p.play()
+            p.drawsAsPictureInPicture(false)
+            try? await Task.sleep(for: .seconds(2))
+            await note("fullagain")
+            status = "READY full:\(full) small:\(small) after:\(Self.drawnBy) " + seen.joined(separator: " ") + " dv=\(p.dolbyVisionStatus) | missing:" + missing
+            return
+        }
         await note("fit"); let screen = Self.text(Self.window?.bounds ?? .zero)
         c.setFill(true); await note("fill")
         c.setFill(false); await note("back")
@@ -611,6 +680,7 @@ private struct ZoomHost: View {
     }
 
     @MainActor private static var drawnBy = "nobody"
+    @MainActor private static var limit: UInt8 = 150
     private static func text(_ r: CGRect) -> String { [r.minX, r.minY, r.maxX, r.maxY].map { String(Int($0.rounded())) }.joined(separator: ",") }
     private static var window: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first
@@ -650,7 +720,7 @@ private struct ZoomHost: View {
             guard row >= w * step, planar || row < w * 8 else { continue }
             func bright(_ x: Int, _ y: Int) -> Bool {
                 let px = base.advanced(by: y * row + x * step).assumingMemoryBound(to: UInt8.self)
-                return planar ? px[step - 1] > 150 : max(px[0], px[1], px[2]) > 150
+                return planar ? px[step - 1] > limit : max(px[0], px[1], px[2]) > 150
             }
             // A rough look first: reading every pixel each time took so long that the film was over.
             var x0 = w, x1 = -1, y0 = h, y1 = -1

@@ -5,11 +5,12 @@ import SwiftUI
 
 /// An AirPlay destination picker for custom playback controls.
 ///
-/// Prepares the current media after an AirPlay destination is selected.
+/// Prepares the current and subsequent media while an AirPlay destination is selected.
 /// Opening or dismissing the picker while playing locally does not prepare media.
 /// Keep ``MPVVideoPlayer`` in the view hierarchy and use ``MPVPlayer`` for playback controls.
 /// Selecting the local device returns playback to mpv. Preparation errors appear in
-/// ``MPVExternalPlaybackController/lastError``.
+/// ``MPVExternalPlaybackController/lastError``. When a receiver rejects encrypted HLS,
+/// present ``MPVExternalPlaybackController/unencryptedStreamingRequest`` for explicit approval.
 @MainActor
 public struct MPVRoutePicker {
 
@@ -52,10 +53,7 @@ extension RoutePicker.Coordinator: @preconcurrency AVRoutePickerViewDelegate {
     }
 
     func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
-        player.externalPlayback.updateAirPlayRoute(
-            isSelected: AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay },
-            retry: true
-        )
+        player.externalPlayback.refreshAirPlayRoute(retry: true)
     }
 }
 
@@ -108,12 +106,16 @@ extension MPVExternalPlaybackSurface: UIViewRepresentable {
 
     func makeUIView(context: Context) -> VideoView {
         let view = VideoView()
+        view.isOpaque = false
         view.playerLayer.player = player.externalPlayback.systemPlayer
         return view
     }
 
     func updateUIView(_ view: VideoView, context: Context) {
-        view.playerLayer.player = player.externalPlayback.systemPlayer
+        let systemPlayer = player.externalPlayback.systemPlayer
+        if view.playerLayer.player !== systemPlayer {
+            view.playerLayer.player = systemPlayer
+        }
     }
 }
 #endif

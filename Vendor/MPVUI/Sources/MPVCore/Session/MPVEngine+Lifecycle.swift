@@ -98,6 +98,8 @@ package extension MPVSession {
             }
 
             try setInitialOption("input-default-bindings", value: "no")
+            // mpv expands its window title template on every playback pass, but no window shows it.
+            try setInitialOption("title", value: "mpv")
             try setInitialOption("subs-match-os-language", value: "yes")
             try setInitialOption("subs-fallback", value: "yes")
 
@@ -107,6 +109,12 @@ package extension MPVSession {
                 if status != MPV_ERROR_OPTION_NOT_FOUND.rawValue {
                     try check(status, context: "Enable audio level metering")
                 }
+            }
+
+            // A replacement handle inherits an active PiP presentation.
+            // Failure to set this optional route must never fail playback.
+            if nativePiPCompositionEnabled {
+                _ = mpv_set_option_string(newHandle, "avfoundation-pip-active", "yes")
             }
 
             if isTextSubtitleInterceptionEnabled {
@@ -155,6 +163,9 @@ package extension MPVSession {
             )
 
             try setInitialOption("loop-file", value: configuration.isLoopingEnabled ? "inf" : "no")
+            try setInitialOption("gapless-audio", value: configuration.audio.gaplessPlayback.rawValue)
+            try setInitialOption("prefetch-playlist", value: configuration.audio.prefetchesNextPlaylistEntry ? "yes" : "no")
+            try setInitialOption("replaygain", value: configuration.audio.replayGain.rawValue)
             try setInitialOption("volume", value: Self.format(configuration.volume))
             try setInitialOption("speed", value: Self.format(configuration.playbackRate))
 
@@ -278,6 +289,7 @@ package extension MPVSession {
 
             lifecycleDiagnostics.handlesDestroyed &+= 1
         }
+        equalizer = EqualizerState()
         renderingResolution = nil
         seeks.retireNative()
         seekUptime = nil

@@ -35,6 +35,10 @@ if curl -fsSL --retry 3 -o dovi.tgz "https://github.com/quietvoid/dovi_tool/rele
   ffmpeg -nostdin -loglevel error -y $A6 -c:a eac3 dv.eac3
   mkvmerge -q --default-duration 0:24p -o hevc_dolbyvision81_eac3.mkv dv.hevc dv.eac3 && echo "made hevc_dolbyvision81_eac3.mkv"
 fi
+# A black HDR10 and a black Dolby Vision film, for the subtitles in picture in picture (ZoomUITests).
+mkdir -p ../dark
+ffmpeg -nostdin -loglevel error -y -f lavfi -i color=c=black:size=1280x720:rate=10:duration=120 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:repeat-headers=1:keyint=20:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400:aud=1" -f hevc ../dark/hdr.hevc
+if [ -x dovi_tool ]; then sed 's/"length":144/"length":1200/' dovi.json > dark.json && ./dovi_tool generate -j dark.json -o dark.bin && ./dovi_tool inject-rpu -i ../dark/hdr.hevc --rpu-in dark.bin -o ../dark/dv.hevc; rm -f dark.json dark.bin; fi
 rm -f dovi.tgz dovi_tool dovi.json rpu.bin hdr.hevc dv.hevc dv.eac3
 # What the app's own player goes through in the simulator (EveryFormatUITests).
 ls *.mkv *.mp4 *.avi *.wmv *.ts *.webm *.mov *.m2ts > list.txt
@@ -66,6 +70,11 @@ printf '[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\n\n[V4
 Z="-f lavfi -i color=c=black:size=1280x720:rate=10:duration=600"
 ffmpeg -nostdin -loglevel error -y $Z -i long.ass -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy zoom_ass_169.mkv
 ffmpeg -nostdin -loglevel error -y $Z -canvas_size 1280x720 -i long.sup -map 0 -map 1 -c:v libx264 -preset ultrafast -s:s 1280x720 -c:s dvdsub zoom_dvd_169.mkv
+for k in hdr dv; do
+  [ -f ../dark/$k.hevc ] || { echo "SKIPPED zoom_*_$k.mkv"; continue; }
+  mkvmerge -q --default-duration 0:10p -o zoom_text_$k.mkv ../dark/$k.hevc long.srt && mkvmerge -q --default-duration 0:10p -o zoom_pgs_$k.mkv ../dark/$k.hevc long.sup && echo "made zoom_text_$k.mkv zoom_pgs_$k.mkv"
+done
+rm -f -r ../dark
 mkdir -p ../render_zoom && mv zoom_*.mkv ../render_zoom/; rm -f long.sup long.srt long.ass
 # HEVC with frames marked "not needed" that others do need, as in some Dolby Vision films (JumpUITests).
 make marked_src.mkv -f lavfi -i "testsrc2=size=640x272:rate=24:duration=60" -f lavfi -i "sine=440:duration=60" -map 0 -map 1 -pix_fmt yuv420p10le -c:v libx265 -preset ultrafast -x265-params "log-level=none:keyint=240:min-keyint=24:scenecut=0:open-gop=0" -c:a aac

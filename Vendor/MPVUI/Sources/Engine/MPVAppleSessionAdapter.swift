@@ -10,9 +10,23 @@ import OpenGLES
 import IOKit
 #endif
 
+public extension MPVAudioQueue {
+
+    /// Creates a local audio queue. Pass a positive duration to overlap adjacent tracks.
+    ///
+    /// ```swift
+    /// let queue = MPVAudioQueue(crossfadeDuration: .seconds(4))
+    /// queue.load([firstURL, secondURL])
+    /// queue.enqueue(thirdURL)
+    /// ```
+    convenience init(configuration: MPVPlayerConfiguration = .init(), crossfadeDuration: Duration = .zero) {
+        self.init(settings: configuration.sessionConfiguration, platform: MPVSession.applePlatform, crossfadeDuration: crossfadeDuration)
+    }
+}
+
 extension MPVSession {
 
-    convenience init(configuration: MPVPlayerConfiguration, sink: @escaping @MainActor @Sendable (MPVEngineEmission) -> Void) {
+    fileprivate static var applePlatform: MPVPlatformServices {
         var platform = MPVPlatformServices()
         platform.initialOptions = Self.appleInitialOptions
 
@@ -26,7 +40,11 @@ extension MPVSession {
         platform.endSourceAccess = { $0.stopAccessingSecurityScopedResource() }
         platform.codecSupportsHardware = { MPVAppleHardwareProbe.supports($0) }
 
-        self.init(settings: configuration.sessionConfiguration, platform: platform, sink: sink)
+        return platform
+    }
+
+    convenience init(configuration: MPVPlayerConfiguration, sink: @escaping @MainActor @Sendable (MPVEngineEmission) -> Void) {
+        self.init(settings: configuration.sessionConfiguration, platform: Self.applePlatform, sink: sink)
     }
 
     private static func appleInitialOptions(configuration: MPVSessionConfiguration, target: MPVRenderTarget?, output: MPVVideoOutput) -> [(
@@ -35,6 +53,10 @@ extension MPVSession {
     )] {
         var options: [(String, String)] = [("ao", "avfoundation,"), ("tls-verify", "yes")]
         options += configuration.audio.mpvOptions.map { ($0.key, $0.value) }
+
+        #if os(macOS)
+        options += MPVBuiltInScripts.withoutInterface.map { ($0.key, $0.value) }
+        #endif
 
         options += MPVRenderingOptions.hardwareDecodingOptions(configuration.hardwareDecoding, backend: configuration.videoOutput).map { (
             $0.key,
@@ -68,6 +90,10 @@ extension MPVSession {
             ]
         } else {
             options += [("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("target-colorspace-hint", "no")]
+
+            if let directory = MPVShaderCache.directory {
+                options.append(("gpu-shader-cache-dir", directory.path))
+            }
 
             if let target {
                 options.append(("external-surface-size", "\(target.drawableWidth)x\(target.drawableHeight)"))

@@ -127,7 +127,7 @@ package extension MPVSession {
 
                 return descriptors[ExternalKey(type: type, path: path)]
             }
-            let externalURL = path.flatMap { value in
+            let externalURL = external?.url ?? path.flatMap { value in
                 value.hasPrefix("/") ? URL(fileURLWithPath: value) : URL(string: value)
             }
 
@@ -433,8 +433,9 @@ package extension MPVSession {
             reusing: latestSnapshot.mediaInformation.tracks
         )
 
-        // Keep discovered tracks while a pending load waits for a surface.
-        if isLoading, tracks.isEmpty {
+        // Keep an active selection when a route change temporarily hides the tracks.
+        // An unselected list must not carry stale metadata into the next item.
+        if tracks.isEmpty, isLoading || (isFileLoaded && latestSnapshot.mediaInformation.tracks.contains(where: \.isSelected)) {
             return
         }
 

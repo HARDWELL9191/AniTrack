@@ -66,4 +66,32 @@ final class ZoomUITests: XCTestCase {
         XCTAssertLessThanOrEqual((gaps.map(\.1).max() ?? 99) - (gaps.map(\.1).min() ?? 0), 4, "the formats don't sit at the same height")
         XCTAssertGreaterThan(gaps.map(\.1).min() ?? 0, 6, "too close to the edge")
     }
+
+    /// Picture in picture shows every kind of subtitle too, Dolby Vision films included: whole, in the lower part of the picture.
+    func testPictureInPictureHasTheSubtitles() throws {
+        guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
+        let folder = base.replacingOccurrences(of: "/render", with: "/render_zoom")
+        for file in ["zoom_text_169.mkv", "zoom_pgs_169.mkv", "zoom_ass_169.mkv", "zoom_text_219.mkv", "zoom_text_hdr.mkv", "zoom_pgs_hdr.mkv", "zoom_text_dv.mkv", "zoom_pgs_dv.mkv"] {
+            let app = XCUIApplication()
+            app.launchEnvironment["JELLYRECO_UITEST"] = "zoom"
+            app.launchEnvironment["JELLYRECO_SAMPLE"] = "\(folder)/\(file)"
+            app.launchEnvironment["JELLYRECO_PIP"] = "draw"
+            app.launch()
+            let state = app.staticTexts["zoom-state"]
+            wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 180)
+            let label = state.label
+            print("RESULT pip \(file): \(label)")
+            app.terminate()
+            for part in ["full:layer", "small:picture", "after:layer"] { XCTAssertTrue(label.contains(part), "\(file): \(part) expected. \(label)") }
+            for step in ["full", "small", "jumped", "paused", "fullagain"] {
+                let both = label.split(separator: " ").first { $0.hasPrefix(step + "=") }?.dropFirst(step.count + 1).split(separator: "/") ?? []
+                guard both.count == 2, let sub = box(both[0]), let video = box(both[1]) else { XCTFail("\(file): no subtitle in \(step). \(label)"); continue }
+                let high = video.y1 - video.y0
+                XCTAssertGreaterThan(sub.y0, video.y0 + high / 2, "\(file), \(step): not in the lower half")
+                XCTAssertGreaterThan(video.y1 - sub.y1, high * 0.008, "\(file), \(step): at the very edge or cut off")
+                XCTAssertGreaterThan(sub.y1 - sub.y0, high * 0.025, "\(file), \(step): too small")
+                XCTAssertGreaterThan(sub.x1 - sub.x0, (video.x1 - video.x0) * 0.1, "\(file), \(step): not the whole line")
+            }
+        }
+    }
 }

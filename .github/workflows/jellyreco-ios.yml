@@ -21,8 +21,8 @@ permissions:
 
 env:
   # What people see, and the build number (AltStore offers a higher version; raise both for a release).
-  JR_VERSION: "1.1.13"
-  JR_BUILD: "101"
+  JR_VERSION: "1.1.14"
+  JR_BUILD: "102"
 
 jobs:
   # Tests that passed on exactly this code aren't run again (a Mac is rarely free).
@@ -72,10 +72,10 @@ jobs:
           swiftc JellyReco/Player/TrackChoice.swift tools/trackcheck/main.swift -o trackcheck
           ./trackcheck tools/track_cases.json
 
-      - name: Test the player's subtitle decisions (place, picture in picture, turning one on)
+      - name: Test the player's subtitle decisions (place, turning one on)
         run: |
           S=Vendor/MPVUI/Sources/MPVCore/Session
-          swiftc -package-name jr JellyReco/Player/SubtitlePlacement.swift $S/MPVNativePiPSubtitles.swift $S/MPVSubtitleCatchUp.swift tools/playertest/main.swift -o playertest
+          swiftc -package-name jr JellyReco/Player/SubtitlePlacement.swift $S/MPVSubtitleCatchUp.swift tools/playertest/main.swift -o playertest
           ./playertest
 
       - name: Test the season list (one row per show, live AniList data)
@@ -362,8 +362,8 @@ jobs:
       - name: Download MPVUI's libmpv (same decoders as the app)
         run: |
           set -euo pipefail
-          curl -fsSL -o libmpv.zip https://github.com/LePips/MPVUI/releases/download/0.14.0/Libmpv.xcframework.zip
-          echo "ed500a2b588195336bfa3be939b80e5207c661b1c16de35b1aa05adae1225dea  libmpv.zip" | shasum -a 256 -c -
+          curl -fsSL -o libmpv.zip https://github.com/LePips/MPVUI/releases/download/0.15.0/Libmpv.xcframework.zip
+          echo "9c3a6eeff3f3b24765c97e6bdea8d092befedd0bbac1b4860f3fc4a25dcafbce  libmpv.zip" | shasum -a 256 -c -
           unzip -q libmpv.zip -d libmpv
           find libmpv -maxdepth 3 -name "macos*" -o -maxdepth 3 -name "*.framework" | head
 
