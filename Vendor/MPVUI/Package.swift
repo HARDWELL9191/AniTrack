@@ -79,8 +79,8 @@ let package = Package(
         // LIBMPV_BINARY_BEGIN (SwiftPM only accepts the zip if its sha256 matches the checksum)
         .binaryTarget(
             name: "Libmpv",
-            url: "https://raw.githubusercontent.com/HARDWELL9191/AniTrack/libmpv-binaries/libmpv-jr-31/Libmpv.xcframework.zip",
-            checksum: "5421735a6586f9fec1c4854705cfc6abc81a6686758409bf57a5b1b5022e31a8"
+            url: "https://raw.githubusercontent.com/HARDWELL9191/AniTrack/libmpv-binaries/libmpv-jr-32/Libmpv.xcframework.zip",
+            checksum: "10967e07f0d04f7f70aaa27fc6c51da71f139fa26fc8854633247cc1b5ae6a78"
         ),
         // LIBMPV_BINARY_END
     ],
