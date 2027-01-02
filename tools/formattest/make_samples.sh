@@ -74,6 +74,20 @@ for k in hdr dv; do
   [ -f ../dark/$k.hevc ] || { echo "SKIPPED zoom_*_$k.mkv"; continue; }
   mkvmerge -q --default-duration 0:10p -o zoom_text_$k.mkv ../dark/$k.hevc long.srt && mkvmerge -q --default-duration 0:10p -o zoom_pgs_$k.mkv ../dark/$k.hevc long.sup && echo "made zoom_text_$k.mkv zoom_pgs_$k.mkv"
 done
+# A line for 1.2 s, nothing for 0.8 s, again and again, styled, plain and picture subtitles: they never move (ZoomUITests).
+python3 "$here/make_pgs.py" again.sup 235 118 2
+python3 - <<'P'
+head = open("long.ass").read().split("Dialogue:")[0]
+t = lambda s: f"{int(s) // 3600}:{int(s) // 60 % 60:02}:{s % 60:05.2f}"
+lines = [(0.5 + 2 * n, 1.7 + 2 * n) for n in range(58)]
+open("again.ass", "w").write(head + "".join(f"Dialogue: 0,{t(a)},{t(b)},Default,,0,0,0,,Stays where it is\n" for a, b in lines))
+open("again.srt", "w").write("\n".join(f"{n + 1}\n0{t(a).replace('.', ',')}0 --> 0{t(b).replace('.', ',')}0\nStays where it is\n" for n, (a, b) in enumerate(lines)))
+P
+Z="-f lavfi -i color=c=black:size=1280x720:rate=24:duration=120"
+for k in ass:copy srt:srt sup:copy; do
+  ffmpeg -nostdin -loglevel error -y $Z -i again.${k%%:*} -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s ${k#*:} zoom_again_${k%%:*}.mkv && echo "made zoom_again_${k%%:*}.mkv"
+done
+rm -f again.sup again.ass again.srt
 rm -f -r ../dark
 mkdir -p ../render_zoom && mv zoom_*.mkv ../render_zoom/; rm -f long.sup long.srt long.ass
 # HEVC with frames marked "not needed" that others do need, as in some Dolby Vision films (JumpUITests).

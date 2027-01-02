@@ -12,6 +12,24 @@ final class ZoomUITests: XCTestCase {
         return n.count == 4 ? Box(x0: n[0], y0: n[1], x1: n[2], y1: n[3]) : nil
     }
 
+    /// Lines coming and going, styled, plain and pictures: the layer they're on never changes its size, so they never jump.
+    func testSubtitlesNeverJumpBetweenLines() throws {
+        guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
+        let folder = base.replacingOccurrences(of: "/render", with: "/render_zoom")
+        for kind in ["ass", "srt", "sup"] {
+            let app = XCUIApplication()
+            app.launchEnvironment["JELLYRECO_UITEST"] = "zoom"
+            app.launchEnvironment["JELLYRECO_SAMPLE"] = "\(folder)/zoom_again_\(kind).mkv"
+            app.launchEnvironment["JELLYRECO_AGAIN"] = "1"
+            app.launch()
+            let state = app.staticTexts["zoom-state"]
+            wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 120)
+            print("RESULT again \(kind): \(state.label)")
+            XCTAssertTrue(state.label.hasPrefix("READY lines=many sizes=1 places=1 "), "\(kind): \(state.label)")
+            app.terminate()
+        }
+    }
+
     func testSubtitlesStayInPlaceInFill() throws {
         guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
         let folder = base.replacingOccurrences(of: "/render", with: "/render_zoom")

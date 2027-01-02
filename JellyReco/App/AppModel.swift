@@ -1054,13 +1054,24 @@ final class AppModel {
         return Self.rewatching(eps) ?? main.first { !$0.isPlayed } ?? eps.first { !$0.isPlayed } ?? main.first ?? eps.first
     }
 
-    /// The next episodes (up to 50), fetched from this episode on instead of the whole series.
+    /// The next episodes (up to 50), fetched from this episode on instead of the whole series. None after the last
+    /// regular one (EpisodeOrder).
     func episodesAfter(_ episode: BaseItem) async -> [BaseItem] {
         guard let client, let sid = episode.seriesId else { return [] }
+        async let seasons = client.seasons(seriesId: sid)
         var list = (try? await client.episodes(seriesId: sid, startItemId: episode.id, limit: 80)) ?? []
-        if list.first?.id != episode.id { list = (try? await client.episodes(seriesId: sid)) ?? [] }
-        guard let index = list.firstIndex(where: { $0.id == episode.id }) else { return [] }
-        return Array(list[(index + 1)...].filter { $0.locationType != "Virtual" }.prefix(50))
+        // Files Jellyfin can't number ("NCOP") are specials by their season only.
+        let specials = Set(((try? await seasons) ?? []).filter(\.isSpecialsSeason).map(\.id))
+        func following() -> [BaseItem]? {
+            guard let index = list.firstIndex(where: { $0.id == episode.id }) else { return nil }
+            return EpisodeOrder.following(list[(index + 1)...].filter { $0.locationType != "Virtual" }, from: list[index],
+                                          isSpecial: { $0.isSpecialEpisode || $0.seasonId.map(specials.contains) == true })
+        }
+        // (Only specials in those 80: regular ones may still come after them.)
+        if list.first?.id != episode.id || (list.count >= 80 && following()?.isEmpty != false) {
+            list = (try? await client.episodes(seriesId: sid)) ?? list
+        }
+        return Array((following() ?? []).prefix(50))
     }
 
     // MARK: Helpers

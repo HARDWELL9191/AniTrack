@@ -2,7 +2,8 @@
 """Writes a real Blu-ray PGS (.sup) subtitle stream: one white caption bar shown from
 0.5 s to 5 s, bottom centre of a 1280x720 picture. Used to test picture subtitles.
 make_pgs.py <file> [white] [end]: how bright the white is stored (235 = full; HDR discs use about 127 to 143);
-until when the caption is shown (seconds)."""
+until when the caption is shown (seconds).
+make_pgs.py <file> <white> <end> <every>: it's shown for 1.2 s at a time, every so many seconds, until the end."""
 import struct, sys
 
 WHITE = int(sys.argv[2]) if len(sys.argv) > 2 else 235
@@ -55,12 +56,18 @@ def ods():
     return struct.pack(">HBB", 0, 0, 0xC0) + length.to_bytes(3, "big") + struct.pack(">HH", BW, BH) + data
 
 out = open(sys.argv[1], "wb")
-out.write(seg(0.5, 0x16, pcs(0, 0x80, [(0, X, Y)])))
-out.write(seg(0.5, 0x17, wds()))
-out.write(seg(0.5, 0x14, pds()))
-out.write(seg(0.5, 0x15, ods()))
-out.write(seg(0.5, 0x80, b""))
-out.write(seg(END, 0x16, pcs(1, 0x00, [])))
-out.write(seg(END, 0x17, wds()))
-out.write(seg(END, 0x80, b""))
+EVERY = float(sys.argv[4]) if len(sys.argv) > 4 else 0
+times, t = [(0.5, END)], 0.5
+if EVERY:
+    times = []
+    while t + 1.2 < END: times.append((t, t + 1.2)); t += EVERY
+for n, (start, end) in enumerate(times):
+    out.write(seg(start, 0x16, pcs(2 * n, 0x80, [(0, X, Y)])))
+    out.write(seg(start, 0x17, wds()))
+    out.write(seg(start, 0x14, pds()))
+    out.write(seg(start, 0x15, ods()))
+    out.write(seg(start, 0x80, b""))
+    out.write(seg(end, 0x16, pcs(2 * n + 1, 0x00, [])))
+    out.write(seg(end, 0x17, wds()))
+    out.write(seg(end, 0x80, b""))
 out.close()

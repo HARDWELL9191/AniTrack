@@ -30,4 +30,15 @@ check("caught up", done(5, 100.1, 100, 1), true)
 check("end of the file", done(5, 93, 100, 1, end: true), true)
 check("never hidden for good", done(nil, nil, nil, 30), true)
 
+// What plays after an episode ("s…" = a special).
+func after(_ current: String, _ rest: String...) -> String {
+    EpisodeOrder.following(rest, from: current, isSpecial: { $0.hasPrefix("s") }).joined(separator: " ")
+}
+check("the next ones", after("e1", "e2", "e3"), "e2 e3")
+check("the last episode", after("e3"), "")
+check("specials after the last episode", after("e3", "s1", "s2"), "")
+check("... and before it", after("e1", "e2", "e3", "s1", "s2"), "e2 e3")
+check("a special between episodes", after("e1", "s1", "e2", "s2"), "s1 e2")
+check("from a special", after("s1", "s2", "s3"), "s2 s3")
+
 exit(failed == 0 ? 0 : 1)

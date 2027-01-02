@@ -22,8 +22,8 @@ permissions:
 
 env:
   # What people see, and the build number (AltStore offers a higher version; raise both for a release).
-  JR_VERSION: "1.1.14"
-  JR_BUILD: "102"
+  JR_VERSION: "1.1.16"
+  JR_BUILD: "103"
 
 jobs:
   # Tests that passed on exactly this code aren't run again (a Mac is rarely free).
@@ -76,7 +76,7 @@ jobs:
       - name: Test the player's subtitle decisions (place, turning one on)
         run: |
           S=Vendor/MPVUI/Sources/MPVCore/Session
-          swiftc -package-name jr JellyReco/Player/SubtitlePlacement.swift $S/MPVSubtitleCatchUp.swift tools/playertest/main.swift -o playertest
+          swiftc -package-name jr JellyReco/Player/SubtitlePlacement.swift JellyReco/Player/EpisodeOrder.swift $S/MPVSubtitleCatchUp.swift tools/playertest/main.swift -o playertest
           ./playertest
 
       - name: Test the season list (one row per show, live AniList data)

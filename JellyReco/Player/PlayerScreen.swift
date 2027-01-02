@@ -51,6 +51,9 @@ struct PlayerScreen: View {
             guard let on else { return }
             UIApplication.shared.isIdleTimerDisabled = on
         }
+        .onChange(of: controller?.hasFinished) { _, finished in
+            if finished == true { close() }
+        }
         .onChange(of: scenePhase) { _, phase in
             guard let c = controller else { return }
             if phase == .background && !model.settings.backgroundAudio && !c.player.pictureInPicture.isActive
@@ -259,6 +262,11 @@ private struct PlayerContent: View {
                 .onGeometryChange(for: ScreenLayout.self) { ScreenLayout(landscape: $0.size.width > $0.size.height, safe: $0.safeAreaInsets) } action: { layout = $0 }
         }
         .onAppear { scheduleHide(); controller.controlsVisible = uiVisible }
+        // Back in the app: the controls are there. On a dark scene it looked as if the app had crashed.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            showControls = true
+            if player.isPaused { hideTask?.cancel() } else { scheduleHide() }
+        }
         // Battery: the controller ticks quickly only while something is on screen (or due).
         .onChange(of: uiVisible) { _, visible in controller.controlsVisible = visible }
         .onChange(of: controller.activeSegment?.id, initial: true) { _, id in armSkipButton(id) }

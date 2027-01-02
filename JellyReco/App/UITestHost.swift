@@ -67,6 +67,8 @@ struct UITestHost: View {
                 OwnCertificateHost(settings: model.settings)
             } else if mode == "videoend" {
                 VideoEndHost(settings: model.settings)
+            } else if mode == "lastepisode" || mode == "comeback" {
+                LastEpisodeHost(model: model)
             } else if mode == "formats" {
                 FormatsHost(settings: model.settings)
             } else if ready, mode == "tracks" {
@@ -257,6 +259,60 @@ private struct VideoEndHost: View {
         p.play()
         for _ in 0..<300 where p.state != .ended { try? await Task.sleep(for: .milliseconds(100)) }
         status = "READY playing=\(playing) paused=\(paused) ended=\(on()) state=\(p.state) mpvPaused=\(p.isPaused)"
+    }
+}
+
+/// The real player screen through a show's last two episodes, with a special after them (tools/tracks_server.py).
+private struct LastEpisodeHost: View {
+    @Bindable var model: AppModel
+    @State private var player: PlaybackController?
+    @State private var status = "starting"
+
+    var body: some View {
+        ZStack {
+            if let player { MPVVideoPlayer(player: player.player).ignoresSafeArea() }
+            Text(status).font(.footnote).padding().accessibilityIdentifier("last-state")
+        }
+            .fullScreenCover(item: $model.playback) { PlayerScreen(request: $0) }
+            .task { await run() }
+    }
+
+    private func run() async {
+        guard let s = ProcessInfo.processInfo.environment["JELLYRECO_SERVER"], let url = URL(string: s),
+              let item = try? JSONCoding.decoder.decode(BaseItem.self, from: Data(#"{"Id":"x1","Name":"x1","Type":"Episode","SeriesId":"ends","ParentIndexNumber":1,"IndexNumber":1}"#.utf8)),
+              let user = try? JSONCoding.decoder.decode(UserDto.self, from: Data(#"{"Id":"u","Name":"test"}"#.utf8)) else { status = "FAIL no server"; return }
+        let client = JellyfinClient(baseURL: url, token: "t", userId: UUID().uuidString)
+        if ProcessInfo.processInfo.environment["JELLYRECO_UITEST"] == "comeback" {
+            model.injectClientForTesting(client, user: user)
+            model.play(item, from: 0)
+            return
+        }
+        // At the end, 10 seconds back: it plays on by itself.
+        let c = PlaybackController(request: PlaybackRequest(item: item, startSeconds: 26, queue: []), model: model, client: client)
+        player = c
+        await c.start()
+        for _ in 0..<600 where c.player.state != .ended { try? await Task.sleep(for: .milliseconds(50)) }
+        let ended = c.player.state == .ended
+        c.jump(-10)
+        for _ in 0..<100 where c.player.state != .playing { try? await Task.sleep(for: .milliseconds(100)) }
+        let from = c.currentSeconds
+        for _ in 0..<80 where c.currentSeconds < from + 1 { try? await Task.sleep(for: .milliseconds(100)) }
+        let back = "\(ended)/\(c.player.state)/\(from < 25 && c.currentSeconds >= from + 1)"
+        await c.stop()
+        player = nil
+        model.injectClientForTesting(client, user: user)
+        model.play(item, from: 20)
+        for _ in 0..<300 where model.playback == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let first = model.playback else { status = "FAIL didn't open"; return }
+        let queue = first.queue.map(\.id).joined(separator: ",")
+        // 10 seconds of the first one, 30 of the last, and a slow simulator.
+        let begun = Date()
+        while model.playback != nil, Date().timeIntervalSince(begun) < 150 { try? await Task.sleep(for: .milliseconds(200)) }
+        let closed = model.playback == nil
+        let data = (try? await URLSession.shared.data(from: url.appendingPathComponent("started")))?.0 ?? Data()
+        let told = ((try? JSONSerialization.jsonObject(with: data)) as? [[Any]] ?? []).compactMap { $0.first.map { "\($0)" } }.filter { $0.hasPrefix("x") }
+        model.playback = nil
+        status = "READY back=\(back) queue=\(queue) closed=\(closed) played=\(told.joined(separator: ","))"
     }
 }
 
@@ -652,6 +708,21 @@ private struct ZoomHost: View {
             seen.append("where=\(small2) switches=12 missed=\(missed.count)")
             missing += missed.joined(separator: " ")
             status = "READY full:\(full) small:\(small) after:\(Self.drawnBy) " + seen.joined(separator: " ") + " shown=\(drew) | missing:" + missing
+            return
+        }
+        if env["JELLYRECO_AGAIN"] == "1" {
+            // Lines coming and going: whatever the subtitle layer shows, also between them, has one size and place. (A tiny
+            // empty picture between lines made the layer change its scale each time, and a line jumped now and then.)
+            var sizes: Set<String> = [], places: Set<String> = [], shown = 0, gone = 0, was = false
+            let began = ContinuousClock.now
+            while ContinuousClock.now - began < .seconds(24) {
+                if let pb = Self.layers().last?.sampleBufferRenderer.displayedPixelBuffer() { sizes.insert("\(CVPixelBufferGetWidth(pb))x\(CVPixelBufferGetHeight(pb))") }
+                let now = Self.subtitle(onlyOn: 1)
+                if let now { places.insert(Self.text(now)) }
+                if (now != nil) != was { was.toggle(); if was { shown += 1 } else { gone += 1 } }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            status = "READY lines=\(min(shown, gone) >= 3 ? "many" : "\(shown)/\(gone)") sizes=\(sizes.count) places=\(places.count) | \(sizes.sorted().joined(separator: " ")) at \(places.sorted().joined(separator: " "))"
             return
         }
         await note("fit"); let screen = Self.text(Self.window?.bounds ?? .zero)

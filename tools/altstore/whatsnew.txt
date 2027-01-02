@@ -1,3 +1,5 @@
-1.1.14
-• New version of the video player.
-• AirPlay: the next episode now goes to the TV with the sound track and subtitles you picked.
+1.1.16
+• Subtitles no longer jump out of place for a split second.
+• After the last episode of a show the player closes. Specials after it don't count.
+• Skipping back at the end of a video plays on by itself.
+• The player's controls show when you come back to the app.

@@ -2,13 +2,16 @@
 (TrackChoiceUITests). It answers what a real one would for an account with Japanese sound, "Play default audio
 track" off and English subtitles set to Always, and keeps what the app reports.
 tracks_server.py <folder with e1.mkv…> <port>"""
-import http.server, json, os, socketserver, sys
+import http.server, json, os, socketserver, sys, urllib.parse
 
 folder, port = os.path.abspath(sys.argv[1]), int(sys.argv[2])
 # Sound tracks in file order (* = marked default), then one English subtitle; what the server picks.
 EPISODES = {"e1": (["eng*", "jpn"], 2), "e2": (["jpn", "fre", "eng*"], 1), "e3": (["fre*", "eng"], 1), "e4": (["ger*", "fre"], 1)}
 CONFIG = {"AudioLanguagePreference": "jpn", "PlayDefaultAudioTrack": False, "SubtitleLanguagePreference": "eng", "SubtitleMode": "Always",
           "RememberAudioSelections": True, "RememberSubtitleSelections": True}
+# A show's last two episodes, then a special (VideoEndUITests): all play e1's file.
+ENDS = {"x1": (1, 1), "x2": (1, 2), "x9": (0, 1)}
+for id in ENDS: EPISODES[id] = EPISODES["e1"]
 started = []
 
 
@@ -20,6 +23,10 @@ def source(id):
     streams.append({"Type": "Subtitle", "Index": sub, "Codec": "subrip", "Language": "eng", "IsDefault": False, "IsForced": False, "IsExternal": False, "IsTextSubtitleStream": True})
     return {"Id": id, "Protocol": "File", "Container": "mkv", "SupportsDirectPlay": True, "RunTimeTicks": 300000000, "MediaStreams": streams,
             "DefaultAudioStreamIndex": audio, "DefaultSubtitleStreamIndex": sub}
+
+
+def episode(id):
+    return {"Id": id, "Name": id, "Type": "Episode", "SeriesId": "ends", "ParentIndexNumber": ENDS[id][0], "IndexNumber": ENDS[id][1], "RunTimeTicks": 300000000}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -34,10 +41,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         parts = self.path.split("?")[0].strip("/").split("/")
         if parts[0] == "started": return self.answer(started)
         if parts == ["Users", "Me"]: return self.answer({"Id": "u", "Name": "test", "Configuration": CONFIG})
+        if parts[:2] == ["Shows", "ends"] and parts[2] == "Episodes":
+            ids = list(ENDS)
+            asked = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            for name, value in asked.items():
+                if name.lower() == "startitemid" and value[0] in ids: ids = ids[ids.index(value[0]):]
+            return self.answer({"Items": [episode(i) for i in ids], "TotalRecordCount": len(ids), "StartIndex": 0})
+        if parts[0] == "Items" and len(parts) == 2 and parts[1] in ENDS:
+            return self.answer({**episode(parts[1]), "MediaType": "Video", "Chapters": [], "MediaSources": [source(parts[1])]})
         if parts[0] == "Items" and len(parts) == 2 and parts[1] in EPISODES:
             return self.answer({"Id": parts[1], "Name": parts[1], "Type": "Episode", "MediaType": "Video", "SeriesId": "show", "Chapters": [], "MediaSources": [source(parts[1])]})
         if parts[0] == "Videos" and parts[1] in EPISODES:
-            data = open(f"{folder}/{parts[1]}.mkv", "rb").read()
+            data = open(f"{folder}/{'e1' if parts[1] in ENDS else parts[1]}.mkv", "rb").read()
             asked = self.headers.get("Range")
             first = int(asked.split("=")[1].split("-")[0]) if asked else 0
             last = (asked.split("-")[1] if asked else "") or len(data) - 1

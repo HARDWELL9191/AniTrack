@@ -263,6 +263,7 @@ final class PlaybackController {
         creditsCountdownFrom = nil
         askStillWatching = false
         upNext = queue.first
+        lookingForMore = false
         hasPlayed = false
         // The previous episode's intro / credits times and lock-screen picture don't carry over.
         segments = []
@@ -1361,15 +1362,22 @@ final class PlaybackController {
     func seek(to s: Double) {
         // Paused since the app was left: the old decoder is gone, and a jump already needs one.
         if videoNeedsRefresh, !isOnAirPlay { renewVideoDecoder() }
-        player.seek(to: .seconds(max(0, s)))
+        fromTheEnd { player.seek(to: .seconds(max(0, s))) }
         reportProgressInBackground()
         wakeTicker()
     }
 
     func jump(_ delta: Double) {
         if videoNeedsRefresh, !isOnAirPlay { renewVideoDecoder() }
-        player.seek(by: .seconds(delta))
+        fromTheEnd { player.seek(by: .seconds(delta)) }
         wakeTicker()
+    }
+
+    /// Jumping back from the end plays on: mpv pauses by itself there, and stayed paused.
+    private func fromTheEnd(_ jump: () -> Void) {
+        let ended = player.state == .ended && !askStillWatching
+        jump()
+        if ended { player.play() }
     }
 
     func setSpeed(_ rate: Double) { player.setPlaybackRate(rate) }
@@ -1838,10 +1846,17 @@ final class PlaybackController {
 
     // MARK: Next episode
 
+    /// The end, with nothing that plays after it (a movie, the last episode, autoplay off): the player closes, as on
+    /// the PC.
+    private(set) var hasFinished = false
+    /// Still asking the server for the episodes after this one.
+    @ObservationIgnored private var lookingForMore = false
+
     /// The end of the file: whatever pop-up there was has been, and the next episode starts now, without another
     /// one. (Cancel only took the card away, like on the PC.)
     private func handleEnded() async {
-        guard upNext != nil, settings.autoPlayNext, !askStillWatching else { return }
+        if askStillWatching || lookingForMore { return }
+        guard upNext != nil, settings.autoPlayNext else { hasFinished = true; return }
         if upNextCountdown == nil, settings.stillWatchingAfter > 0, autoplayStreak >= settings.stillWatchingAfter {
             askStillWatching = true
             pause()
@@ -1907,7 +1922,9 @@ final class PlaybackController {
     /// queue has run out (it reaches 50 episodes ahead, which long series outlast with autoplay).
     private func findNeighbours(of episode: BaseItem, generation: Int) {
         guard let sid = episode.seriesId else { return }
+        lookingForMore = queue.isEmpty
         Task { [weak self, client] in
+            defer { if let self, self.loadGeneration == generation { self.lookingForMore = false } }
             var around = (try? await client.episodes(seriesId: sid, adjacentTo: episode.id)) ?? []
             var i = around.firstIndex(where: { $0.id == episode.id })
             // The neighbour is a missing (virtual) episode: look further back in the whole list.
