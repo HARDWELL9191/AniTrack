@@ -606,6 +606,8 @@ private struct ZoomHost: View {
         let p = c.player
         // As in the player: ready for picture in picture, subtitles are drawn into the picture.
         p.pictureInPicture.allowsAutomaticStartFromInline = env["JELLYRECO_PIP"] == "1"
+        if env["JELLYRECO_SOFTWARE"] == "1" { p.setProperty("hwdec", to: "no") }
+        if env["JELLYRECO_PIP"] == "draw" { p.setDiagnosticsEnabled(true) }
         p.load(url, playAutomatically: true, startTime: nil)
         for _ in 0..<150 where p.subtitleTracks.isEmpty || p.duration <= .zero { try? await Task.sleep(for: .milliseconds(100)) }
         guard let sub = p.subtitleTracks.first else { status = "FAIL no subtitle track (\(p.state))"; return }
@@ -630,12 +632,13 @@ private struct ZoomHost: View {
             p.drawsAsPictureInPicture(true)
             try? await Task.sleep(for: .seconds(2))
             await note("small"); let small = Self.drawnBy
+            let drew = p.playbackDiagnostics.nativeOutputStatistics?.pictureInPicturePresentation.map { "\($0)" } ?? "unknown"
             p.seek(to: .seconds(30)); await note("jumped")
             p.pause(); await note("paused"); p.play()
             p.drawsAsPictureInPicture(false)
             try? await Task.sleep(for: .seconds(2))
             await note("fullagain")
-            status = "READY full:\(full) small:\(small) after:\(Self.drawnBy) " + seen.joined(separator: " ") + " dv=\(p.dolbyVisionStatus) | missing:" + missing
+            status = "READY full:\(full) small:\(small) after:\(Self.drawnBy) " + seen.joined(separator: " ") + " shown=\(drew) | missing:" + missing
             return
         }
         await note("fit"); let screen = Self.text(Self.window?.bounds ?? .zero)
@@ -667,8 +670,26 @@ private struct ZoomHost: View {
         layers().map { l in
             let v = l.sampleBufferRenderer, t = l.controlTimebase.map { String(format: "%.1f", CMTimebaseGetTime($0).seconds) } ?? "-"
             let pb = v.displayedPixelBuffer()
-            return "[status\(v.status.rawValue) ready=\(v.isReadyForMoreMediaData) flush=\(v.requiresFlushToResumeDecoding) time=\(t) frame=\(pb.map { "\(CVPixelBufferGetWidth($0))x\(CVPixelBufferGetHeight($0))" } ?? "none") size=\(Int(l.bounds.width))x\(Int(l.bounds.height))]"
+            return "[\(brightest(pb)) status\(v.status.rawValue) ready=\(v.isReadyForMoreMediaData) flush=\(v.requiresFlushToResumeDecoding) time=\(t) frame=\(pb.map { "\(CVPixelBufferGetWidth($0))x\(CVPixelBufferGetHeight($0))" } ?? "none") size=\(Int(l.bounds.width))x\(Int(l.bounds.height))]"
         }.joined()
+    }
+
+    /// The format of a frame and the highest value of each of the first 16 bytes' places (rows of the lower half).
+    private static func brightest(_ pb: CVPixelBuffer?) -> String {
+        guard let pb else { return "" }
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        let planar = CVPixelBufferIsPlanar(pb), h = CVPixelBufferGetHeight(pb)
+        guard let base = planar ? CVPixelBufferGetBaseAddressOfPlane(pb, 0) : CVPixelBufferGetBaseAddress(pb) else { return "no memory" }
+        let row = planar ? CVPixelBufferGetBytesPerRowOfPlane(pb, 0) : CVPixelBufferGetBytesPerRow(pb)
+        var top = [UInt8](repeating: 0, count: 8)
+        for y in stride(from: h / 2, to: h, by: 3) {
+            let line = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
+            for x in 0..<row { top[x % 8] = max(top[x % 8], line[x]) }
+        }
+        let f = CVPixelBufferGetPixelFormatType(pb)
+        let name = String(bytes: [24, 16, 8, 0].map { UInt8((f >> $0) & 255) }.map { $0 > 31 && $0 < 127 ? $0 : 46 }, encoding: .ascii) ?? ""
+        return "\(name)(\(f)) row\(row) top\(top)"
     }
 
     private func turn(landscape: Bool) async {

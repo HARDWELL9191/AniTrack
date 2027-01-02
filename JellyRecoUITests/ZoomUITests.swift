@@ -67,14 +67,15 @@ final class ZoomUITests: XCTestCase {
         XCTAssertGreaterThan(gaps.map(\.1).min() ?? 0, 6, "too close to the edge")
     }
 
-    /// Picture in picture shows every kind of subtitle too, Dolby Vision films included: whole, in the lower part of the picture.
+    /// Picture in picture shows every kind of subtitle too, HDR films included (the simulator can't show Dolby Vision): whole, in the lower part of the picture.
     func testPictureInPictureHasTheSubtitles() throws {
         guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
         let folder = base.replacingOccurrences(of: "/render", with: "/render_zoom")
-        for file in ["zoom_text_169.mkv", "zoom_pgs_169.mkv", "zoom_ass_169.mkv", "zoom_text_219.mkv", "zoom_text_hdr.mkv", "zoom_pgs_hdr.mkv", "zoom_text_dv.mkv", "zoom_pgs_dv.mkv"] {
+        for file in ["zoom_text_169.mkv", "zoom_pgs_169.mkv", "zoom_ass_169.mkv", "zoom_text_219.mkv", "zoom_text_hdr.mkv", "zoom_pgs_hdr.mkv", "zoom_text_hdr.mkv software", "zoom_pgs_hdr.mkv software"] {
             let app = XCUIApplication()
             app.launchEnvironment["JELLYRECO_UITEST"] = "zoom"
-            app.launchEnvironment["JELLYRECO_SAMPLE"] = "\(folder)/\(file)"
+            app.launchEnvironment["JELLYRECO_SAMPLE"] = "\(folder)/\(file.split(separator: " ")[0])"
+            app.launchEnvironment["JELLYRECO_SOFTWARE"] = file.hasSuffix("software") ? "1" : "0"
             app.launchEnvironment["JELLYRECO_PIP"] = "draw"
             app.launch()
             let state = app.staticTexts["zoom-state"]
