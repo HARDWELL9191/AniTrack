@@ -1,0 +1,889 @@
+
+(jellyreco:4549): atspi-WARNING **: 09:09:41.855: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+libEGL warning: failed to get driver name for fd -1
+
+libEGL warning: MESA-LOADER: failed to retrieve device information
+
+libEGL warning: failed to get driver name for fd -1
+
+MESA: error: ZINK: vkCreateInstance failed (VK_ERROR_INCOMPATIBLE_DRIVER)
+libEGL warning: egl: failed to create dri2 screen
+[jellyreco] JellyReco 1.1.14 on linux x86_64, web view 2.54.6
+[webkit] hardware acceleration policy: always
+[jellyreco] page loaded: tauri://localhost
+======== 09:10:10.108 play1
+[video] display: 60 Hz
+[mpv] option ytdl=no: option not found
+[mpv] option osc=no: option not found
+[awake] portal: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files
+[awake] screensaver /org/freedesktop/ScreenSaver: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files
+[awake] screensaver /ScreenSaver: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files
+[awake] gnome session: org.freedesktop.DBus.Error.ServiceUnknown: The name org.gnome.SessionManager was not provided by any .service files
+[awake] keeping the screen on via []
+[awake] window: wayland idle-inhibit
+[mpv v] cplayer: Set property: start="52" -> 1
+[mpv v] cplayer: Set property: http-header-fields="" -> 1
+[mpv v] cplayer: Set property: force-media-title="Show S1E1 Episode 1" -> 1
+[mpv v] cplayer: Set property: volume-gain="0" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] cplayer: Set property: sid="no" -> 1
+[mpv v] cplayer: Set property: pause="no" -> 1
+[mpv v] stream_callback: Opening http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p29&ApiKey=tok123
+[mpv v] ffmpeg: Opening http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p29&ApiKey=tok123
+[mpv v] ffmpeg: Could not set AVOption tls_verify='1'
+[mpv v] ffmpeg: Could not set AVOption ca_file='/etc/ssl/certs/ca-certificates.crt'
+[mpv v] ffmpeg: Mime-type: ''
+[mpv v] demux: Trying demuxers for level=normal.
+[mpv v] mkv: Deferring reading cues.
+[mpv v] mkv: All headers are parsed!
+[mpv v] demux: Detected file format: Matroska
+[mpv v] cplayer: Opening done: http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p29&ApiKey=tok123
+[mpv v] mkv: select track 0
+[mpv v] mkv: select track 1
+[mpv info] cplayer: ● Video  --vid=1  (h264 320x180 10 fps)
+[mpv info] cplayer: ● Audio  --aid=1  (aac 1ch 44100 Hz)
+[mpv v] vo/libmpv: Assuming 60.000000 FPS for display sync.
+[mpv v] vd: Container reported FPS: 10.000000
+[mpv v] vd: Codec list:
+[mpv v] vd:     h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_v4l2m2m (h264) - V4L2 mem2mem H.264 decoder wrapper
+[mpv v] vd:     h264_qsv (h264) - H264 video (Intel Quick Sync Video acceleration)
+[mpv v] vd:     libopenh264 (h264) - OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_amf (h264) - H264 AMD AMF video decoder
+[mpv v] vd:     h264_cuvid (h264) - Nvidia CUVID H264 decoder
+[mpv v] vd: Opening decoder h264
+[mpv v] vd: Looking at hwdec h264-nvdec...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-nvdec-copy...
+[mpv error] ffmpeg: CUDA: Cannot load libcuda.so.1
+[mpv error] ffmpeg: CUDA: Could not dynamically load CUDA
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi-copy...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Detected 4 logical cores.
+[mpv v] vd: Requesting 5 threads for decoding.
+[mpv v] vd: DR failed - disabling.
+[mpv v] vd: Selected decoder: h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vf: User filter list:
+[mpv v] vf:   (empty)
+[mpv v] ad: Codec list:
+[mpv v] ad:     aac - AAC (Advanced Audio Coding)
+[mpv v] ad:     aac_fixed (aac) - AAC (Advanced Audio Coding)
+[mpv v] ad: Opening decoder aac
+[mpv v] ad: Requesting 1 threads for decoding.
+[mpv v] ad: Selected decoder: aac - AAC (Advanced Audio Coding)
+[mpv v] af: User filter list:
+[mpv v] af:   (empty)
+[mpv v] cplayer: Starting playback...
+[mpv v] mkv: queuing seek to 52.000000
+[mpv v] mkv: execute seek (to 52.000000 flags 0)
+[mpv v] mkv: Seeking to 688876 to read header element 0x1c53bb6b.
+[mpv v] mkv: Parsing cues...
+[mpv warn] mkv: Discarding potentially broken or useless index.
+[mpv v] mkv: creating index until TC 52005000000
+[mpv v] mkv: seek done
+[mpv v] af: [in] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] (disabled)
+[mpv v] af: [convert] 44100Hz mono 1ch floatp
+[mpv v] ao: Trying audio driver 'pipewire'
+[mpv v] ao/pipewire: requested format: 44100 Hz, mono channels, floatp
+[W][00305.445083] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00305.445132] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[mpv v] ao/pipewire: Headers version: 1.6.12
+[mpv v] ao/pipewire: Library version: 1.0.5
+[mpv v] ao: Trying audio driver 'pulse'
+[mpv v] ao/pulse: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/pulse: Library version: 17.0.0
+[mpv v] ao/pulse: Proto: 35
+[mpv v] mkv: EOF reached.
+[mpv v] ao: Trying audio driver 'alsa'
+[mpv v] ao/alsa: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/alsa: using ALSA version: 1.2.11
+[mpv v] ao/alsa: opening device 'default'
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[mpv error] ao/alsa: Playback open error: No such file or directory
+[mpv error] ao: Failed to initialize audio driver 'alsa'
+[mpv error] cplayer: Could not open/initialize audio device -> no sound.
+[mpv v] autoconvert: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] nop: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] ao: dropping request due to pin disconnect
+[mpv v] mkv: deselect track 1
+[mpv info] cplayer: Audio: no audio
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Decoder format: 320x180 yuv420p auto/auto/auto/auto/auto CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vd: Using container aspect ratio.
+[mpv v] vf: [in] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] (disabled)
+[mpv v] vf: [autovflip] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autovflip] (disabled)
+[mpv v] vf: [autorotate] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autorotate] (disabled)
+[mpv v] vf: [convert] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [convert] (disabled)
+[mpv v] vf: [out] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] cplayer: Set property: volume="100" -> 1
+[mpv info] cplayer: VO: [libmpv] 320x180 yuv420p
+[mpv v] cplayer: VO: Description: render API for libmpv
+[mpv v] vo/libmpv: reconfig to 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] libmpv_render: Window size: 1920x1163 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 41) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=41 r=0 b=42
+[mpv v] libmpv_render: Video borders: l=0 t=41 r=0 b=42
+[mpv v] cplayer: first video frame after restart shown
+[mpv v] cplayer: playback restart complete @ 50.000000, audio=eof, video=playing
+[mpv v] cplayer: Set property: speed="1" -> 1
+[mpv v] cplayer: Set property: panscan="0.0" -> 1
+[mpv v] cplayer: Set property: keepaspect="yes" -> 1
+[mpv v] cplayer: Set property: stretch-image-subs-to-screen="no" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[video] frame 0: own surface, 1920x1163
+[video] frame 1: own surface, 1920x1163
+[video] frame 2: own surface, 1920x1163
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[video] frame 3: own surface, 1920x1163
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[video] frame 4: own surface, 1920x1163
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] libmpv_render: Window size: 1920x1200 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 60) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=60 r=0 b=60
+[mpv v] libmpv_render: Video borders: l=0 t=60 r=0 b=60
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+======== 09:10:17.004 full
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vf: filter input EOF
+[mpv v] vf: filter output EOF
+[mpv v] cplayer: video EOF reached
+[mpv v] cplayer: EOF code: 1
+[mpv v] vd: dropping request due to pin disconnect
+[mpv v] vd: dropping request due to pin disconnect
+[mpv v] vf: dropping request due to pin disconnect
+[mpv v] nop: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] deint: dropping request due to pin disconnect
+[mpv v] deint: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] autovflip: dropping request due to pin disconnect
+[mpv v] autovflip: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] autorotate: dropping request due to pin disconnect
+[mpv v] autorotate: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] autoconvert: dropping request due to pin disconnect
+[mpv v] autoconvert: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] nop: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] vf: dropping request due to pin disconnect
+[mpv v] cplayer: finished playback, audio output initialization failed (reason 4)
+[mpv v] cplayer: Set property: start="none" -> 1
+[mpv v] cplayer: Set property: http-header-fields="" -> 1
+[mpv v] cplayer: Set property: force-media-title="Show S1E2 Episode 2" -> 1
+[mpv v] cplayer: Set property: volume-gain="0" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] cplayer: Set property: sid="no" -> 1
+[mpv v] cplayer: Set property: pause="no" -> 1
+[mpv v] stream_callback: Opening http://127.0.0.1:8123/Videos/e2/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p46&ApiKey=tok123
+[mpv v] ffmpeg: Opening http://127.0.0.1:8123/Videos/e2/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p46&ApiKey=tok123
+[mpv v] ffmpeg: Could not set AVOption tls_verify='1'
+[mpv v] ffmpeg: Could not set AVOption ca_file='/etc/ssl/certs/ca-certificates.crt'
+[mpv v] ffmpeg: Mime-type: ''
+[mpv v] demux: Trying demuxers for level=normal.
+[mpv v] mkv: Deferring reading cues.
+[mpv v] mkv: All headers are parsed!
+[mpv v] demux: Detected file format: Matroska
+[mpv v] cplayer: Opening done: http://127.0.0.1:8123/Videos/e2/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p46&ApiKey=tok123
+[mpv v] mkv: select track 0
+[mpv v] mkv: select track 1
+[mpv info] cplayer: ● Video  --vid=1  (h264 320x180 10 fps)
+[mpv info] cplayer: ● Audio  --aid=1  (aac 1ch 44100 Hz)
+[mpv v] vo/libmpv: Assuming 60.000000 FPS for display sync.
+[mpv v] vd: Container reported FPS: 10.000000
+[mpv v] vd: Codec list:
+[mpv v] vd:     h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_v4l2m2m (h264) - V4L2 mem2mem H.264 decoder wrapper
+[mpv v] vd:     h264_qsv (h264) - H264 video (Intel Quick Sync Video acceleration)
+[mpv v] vd:     libopenh264 (h264) - OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_amf (h264) - H264 AMD AMF video decoder
+[mpv v] vd:     h264_cuvid (h264) - Nvidia CUVID H264 decoder
+[mpv v] vd: Opening decoder h264
+[mpv v] vd: Looking at hwdec h264-nvdec...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-nvdec-copy...
+[mpv error] ffmpeg: CUDA: Cannot load libcuda.so.1
+[mpv error] ffmpeg: CUDA: Could not dynamically load CUDA
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi-copy...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Detected 4 logical cores.
+[mpv v] vd: Requesting 5 threads for decoding.
+[mpv v] vd: DR failed - disabling.
+[mpv v] vd: Selected decoder: h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vf: User filter list:
+[mpv v] vf:   (empty)
+[mpv v] ad: Codec list:
+[mpv v] ad:     aac - AAC (Advanced Audio Coding)
+[mpv v] ad:     aac_fixed (aac) - AAC (Advanced Audio Coding)
+[mpv v] ad: Opening decoder aac
+[mpv v] ad: Requesting 1 threads for decoding.
+[mpv v] ad: Selected decoder: aac - AAC (Advanced Audio Coding)
+[mpv v] af: User filter list:
+[mpv v] af:   (empty)
+[mpv v] cplayer: Starting playback...
+[W][00331.264222] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00331.264267] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Decoder format: 320x180 yuv420p auto/auto/auto/auto/auto CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vd: Using container aspect ratio.
+[mpv v] vf: [in] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] (disabled)
+[mpv v] vf: [autovflip] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autovflip] (disabled)
+[mpv v] vf: [autorotate] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autorotate] (disabled)
+[mpv v] vf: [convert] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [convert] (disabled)
+[mpv v] vf: [out] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] af: [in] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] (disabled)
+[mpv v] af: [convert] 44100Hz mono 1ch floatp
+[mpv v] ao: Trying audio driver 'pipewire'
+[mpv v] ao/pipewire: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/pipewire: Headers version: 1.6.12
+[mpv v] ao/pipewire: Library version: 1.0.5
+[mpv v] ao: Trying audio driver 'pulse'
+[mpv v] ao/pulse: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/pulse: Library version: 17.0.0
+[mpv v] ao/pulse: Proto: 35
+[mpv v] mkv: EOF reached.
+[mpv v] ao: Trying audio driver 'alsa'
+[mpv v] ao/alsa: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/alsa: using ALSA version: 1.2.11
+[mpv v] ao/alsa: opening device 'default'
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[mpv error] ao/alsa: Playback open error: No such file or directory
+[mpv error] ao: Failed to initialize audio driver 'alsa'
+[mpv error] cplayer: Could not open/initialize audio device -> no sound.
+[mpv v] autoconvert: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] nop: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] ao: dropping request due to pin disconnect
+[mpv v] mkv: deselect track 1
+[mpv info] cplayer: Audio: no audio
+[mpv info] cplayer: VO: [libmpv] 320x180 yuv420p
+[mpv v] cplayer: VO: Description: render API for libmpv
+[mpv v] vo/libmpv: reconfig to 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] libmpv_render: Window size: 1920x1200 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 60) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=60 r=0 b=60
+[mpv v] libmpv_render: Video borders: l=0 t=60 r=0 b=60
+[mpv v] cplayer: first video frame after restart shown
+[mpv v] cplayer: playback restart complete @ 0.000000, audio=eof, video=playing
+[mpv v] cplayer: Set property: volume="100" -> 1
+[mpv v] cplayer: Set property: speed="1" -> 1
+[mpv v] cplayer: Set property: panscan="0.0" -> 1
+[mpv v] cplayer: Set property: keepaspect="yes" -> 1
+[mpv v] cplayer: Set property: stretch-image-subs-to-screen="no" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+======== 09:10:39.834 close1
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] libmpv_render: Window size: 1920x1163 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 41) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=41 r=0 b=42
+[mpv v] libmpv_render: Video borders: l=0 t=41 r=0 b=42
+[mpv v] cplayer: EOF code: 4
+[mpv v] cplayer: finished playback, success (reason 2)
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[video] surface taken away
+======== 09:10:45.450 again1
+[awake] portal: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files
+[awake] screensaver /org/freedesktop/ScreenSaver: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files
+[awake] screensaver /ScreenSaver: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files
+[awake] gnome session: org.freedesktop.DBus.Error.ServiceUnknown: The name org.gnome.SessionManager was not provided by any .service files
+[awake] keeping the screen on via []
+[awake] window: wayland idle-inhibit
+[mpv v] cplayer: Set property: start="52" -> 1
+[mpv v] cplayer: Set property: http-header-fields="" -> 1
+[mpv v] cplayer: Set property: force-media-title="Show S1E1 Episode 1" -> 1
+[mpv v] cplayer: Set property: volume-gain="0" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] cplayer: Set property: sid="no" -> 1
+[mpv v] cplayer: Set property: pause="no" -> 1
+[mpv v] stream_callback: Opening http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p64&ApiKey=tok123
+[mpv v] ffmpeg: Opening http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p64&ApiKey=tok123
+[mpv v] ffmpeg: Could not set AVOption tls_verify='1'
+[mpv v] ffmpeg: Could not set AVOption ca_file='/etc/ssl/certs/ca-certificates.crt'
+[mpv v] ffmpeg: Mime-type: ''
+[mpv v] demux: Trying demuxers for level=normal.
+[mpv v] mkv: Deferring reading cues.
+[mpv v] mkv: All headers are parsed!
+[mpv v] demux: Detected file format: Matroska
+[mpv v] cplayer: Opening done: http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p64&ApiKey=tok123
+[mpv v] mkv: select track 0
+[mpv v] mkv: select track 1
+[mpv info] cplayer: ● Video  --vid=1  (h264 320x180 10 fps)
+[mpv info] cplayer: ● Audio  --aid=1  (aac 1ch 44100 Hz)
+[mpv v] vo/libmpv: Assuming 60.000000 FPS for display sync.
+[mpv v] vd: Container reported FPS: 10.000000
+[mpv v] vd: Codec list:
+[mpv v] vd:     h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_v4l2m2m (h264) - V4L2 mem2mem H.264 decoder wrapper
+[mpv v] vd:     h264_qsv (h264) - H264 video (Intel Quick Sync Video acceleration)
+[mpv v] vd:     libopenh264 (h264) - OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_amf (h264) - H264 AMD AMF video decoder
+[mpv v] vd:     h264_cuvid (h264) - Nvidia CUVID H264 decoder
+[mpv v] vd: Opening decoder h264
+[mpv v] vd: Looking at hwdec h264-nvdec...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-nvdec-copy...
+[mpv error] ffmpeg: CUDA: Cannot load libcuda.so.1
+[mpv error] ffmpeg: CUDA: Could not dynamically load CUDA
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi-copy...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Detected 4 logical cores.
+[mpv v] vd: Requesting 5 threads for decoding.
+[mpv v] vd: DR failed - disabling.
+[mpv v] vd: Selected decoder: h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vf: User filter list:
+[mpv v] vf:   (empty)
+[mpv v] ad: Codec list:
+[mpv v] ad:     aac - AAC (Advanced Audio Coding)
+[mpv v] ad:     aac_fixed (aac) - AAC (Advanced Audio Coding)
+[mpv v] ad: Opening decoder aac
+[mpv v] ad: Requesting 1 threads for decoding.
+[mpv v] ad: Selected decoder: aac - AAC (Advanced Audio Coding)
+[mpv v] af: User filter list:
+[mpv v] af:   (empty)
+[mpv v] cplayer: Starting playback...
+[mpv v] mkv: queuing seek to 52.000000
+[mpv v] mkv: execute seek (to 52.000000 flags 0)
+[mpv v] mkv: Seeking to 688876 to read header element 0x1c53bb6b.
+[mpv v] mkv: Parsing cues...
+[mpv warn] mkv: Discarding potentially broken or useless index.
+[mpv v] mkv: creating index until TC 52005000000
+[mpv v] mkv: seek done
+[W][00341.302780] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00341.303178] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Decoder format: 320x180 yuv420p auto/auto/auto/auto/auto CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vd: Using container aspect ratio.
+[mpv v] vf: [in] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] (disabled)
+[mpv v] vf: [autovflip] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autovflip] (disabled)
+[mpv v] vf: [autorotate] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autorotate] (disabled)
+[mpv v] vf: [convert] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [convert] (disabled)
+[mpv v] vf: [out] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] af: [in] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] (disabled)
+[mpv v] af: [convert] 44100Hz mono 1ch floatp
+[mpv v] ao: Trying audio driver 'pipewire'
+[mpv v] ao/pipewire: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/pipewire: Headers version: 1.6.12
+[mpv v] ao/pipewire: Library version: 1.0.5
+[mpv v] mkv: EOF reached.
+[mpv v] ao: Trying audio driver 'pulse'
+[mpv v] ao/pulse: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/pulse: Library version: 17.0.0
+[mpv v] ao/pulse: Proto: 35
+[mpv v] ao: Trying audio driver 'alsa'
+[mpv v] ao/alsa: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/alsa: using ALSA version: 1.2.11
+[mpv v] ao/alsa: opening device 'default'
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[mpv error] ao/alsa: Playback open error: No such file or directory
+[mpv error] ao: Failed to initialize audio driver 'alsa'
+[mpv error] cplayer: Could not open/initialize audio device -> no sound.
+[mpv v] autoconvert: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] nop: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] ao: dropping request due to pin disconnect
+[mpv v] mkv: deselect track 1
+[mpv info] cplayer: Audio: no audio
+[mpv info] cplayer: VO: [libmpv] 320x180 yuv420p
+[mpv v] cplayer: VO: Description: render API for libmpv
+[mpv v] vo/libmpv: reconfig to 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] cplayer: first video frame after restart shown
+[mpv v] cplayer: playback restart complete @ 50.000000, audio=eof, video=playing
+[video] surface shown
+[mpv v] cplayer: Set property: volume="100" -> 1
+[mpv v] libmpv_render: Window size: 1920x1163 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 41) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=41 r=0 b=42
+[mpv v] libmpv_render: Video borders: l=0 t=41 r=0 b=42
+[mpv v] cplayer: Set property: speed="1" -> 1
+[mpv v] cplayer: Set property: panscan="0.0" -> 1
+[mpv v] cplayer: Set property: stretch-image-subs-to-screen="no" -> 1
+[mpv v] cplayer: Set property: keepaspect="yes" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] vo/libmpv: mpv_render_report_swap() not being called.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] libmpv_render: Window size: 1920x1200 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 60) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=60 r=0 b=60
+[mpv v] libmpv_render: Video borders: l=0 t=60 r=0 b=60
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+======== 09:10:57.150 close2
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] libmpv_render: Window size: 1920x1163 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 41) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=41 r=0 b=42
+[mpv v] libmpv_render: Video borders: l=0 t=41 r=0 b=42
+[mpv v] cplayer: EOF code: 4
+[mpv v] cplayer: finished playback, success (reason 2)
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[video] surface taken away
+======== 09:11:02.766 again2
+[awake] portal: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files
+[awake] screensaver /org/freedesktop/ScreenSaver: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files
+[awake] screensaver /ScreenSaver: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files
+[awake] gnome session: org.freedesktop.DBus.Error.ServiceUnknown: The name org.gnome.SessionManager was not provided by any .service files
+[awake] keeping the screen on via []
+[awake] window: wayland idle-inhibit
+[mpv v] cplayer: Set property: start="52" -> 1
+[mpv v] cplayer: Set property: http-header-fields="" -> 1
+[mpv v] cplayer: Set property: force-media-title="Show S1E1 Episode 1" -> 1
+[mpv v] cplayer: Set property: volume-gain="0" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] cplayer: Set property: sid="no" -> 1
+[mpv v] cplayer: Set property: pause="no" -> 1
+[mpv v] stream_callback: Opening http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p84&ApiKey=tok123
+[mpv v] ffmpeg: Opening http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p84&ApiKey=tok123
+[mpv v] ffmpeg: Could not set AVOption tls_verify='1'
+[mpv v] ffmpeg: Could not set AVOption ca_file='/etc/ssl/certs/ca-certificates.crt'
+[mpv v] ffmpeg: Mime-type: ''
+[mpv v] demux: Trying demuxers for level=normal.
+[mpv v] mkv: Deferring reading cues.
+[mpv v] mkv: All headers are parsed!
+[mpv v] demux: Detected file format: Matroska
+[mpv v] cplayer: Opening done: http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p84&ApiKey=tok123
+[mpv v] mkv: select track 0
+[mpv v] mkv: select track 1
+[mpv info] cplayer: ● Video  --vid=1  (h264 320x180 10 fps)
+[mpv info] cplayer: ● Audio  --aid=1  (aac 1ch 44100 Hz)
+[mpv v] vo/libmpv: Assuming 60.000000 FPS for display sync.
+[mpv v] vd: Container reported FPS: 10.000000
+[mpv v] vd: Codec list:
+[mpv v] vd:     h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_v4l2m2m (h264) - V4L2 mem2mem H.264 decoder wrapper
+[mpv v] vd:     h264_qsv (h264) - H264 video (Intel Quick Sync Video acceleration)
+[mpv v] vd:     libopenh264 (h264) - OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_amf (h264) - H264 AMD AMF video decoder
+[mpv v] vd:     h264_cuvid (h264) - Nvidia CUVID H264 decoder
+[mpv v] vd: Opening decoder h264
+[mpv v] vd: Looking at hwdec h264-nvdec...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-nvdec-copy...
+[mpv error] ffmpeg: CUDA: Cannot load libcuda.so.1
+[mpv error] ffmpeg: CUDA: Could not dynamically load CUDA
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi-copy...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Detected 4 logical cores.
+[mpv v] vd: Requesting 5 threads for decoding.
+[mpv v] vd: DR failed - disabling.
+[mpv v] vd: Selected decoder: h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vf: User filter list:
+[mpv v] vf:   (empty)
+[mpv v] ad: Codec list:
+[mpv v] ad:     aac - AAC (Advanced Audio Coding)
+[mpv v] ad:     aac_fixed (aac) - AAC (Advanced Audio Coding)
+[mpv v] ad: Opening decoder aac
+[mpv v] ad: Requesting 1 threads for decoding.
+[mpv v] ad: Selected decoder: aac - AAC (Advanced Audio Coding)
+[mpv v] af: User filter list:
+[mpv v] af:   (empty)
+[mpv v] cplayer: Starting playback...
+[mpv v] mkv: queuing seek to 52.000000
+[mpv v] mkv: execute seek (to 52.000000 flags 0)
+[mpv v] mkv: Seeking to 688876 to read header element 0x1c53bb6b.
+[mpv v] mkv: Parsing cues...
+[mpv warn] mkv: Discarding potentially broken or useless index.
+[mpv v] mkv: creating index until TC 52005000000
+[mpv v] mkv: seek done
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Decoder format: 320x180 yuv420p auto/auto/auto/auto/auto CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vd: Using container aspect ratio.
+[mpv v] vf: [in] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] (disabled)
+[mpv v] vf: [autovflip] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autovflip] (disabled)
+[mpv v] vf: [autorotate] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autorotate] (disabled)
+[mpv v] vf: [convert] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [convert] (disabled)
+[mpv v] vf: [out] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] af: [in] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] (disabled)
+[mpv v] af: [convert] 44100Hz mono 1ch floatp
+[mpv v] ao: Trying audio driver 'pipewire'
+[mpv v] ao/pipewire: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/pipewire: Headers version: 1.6.12
+[mpv v] ao/pipewire: Library version: 1.0.5
+[W][00358.214868] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00358.214906] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[mpv v] ao: Trying audio driver 'pulse'
+[mpv v] ao/pulse: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/pulse: Library version: 17.0.0
+[mpv v] ao/pulse: Proto: 35
+[mpv v] mkv: EOF reached.
+[mpv v] ao: Trying audio driver 'alsa'
+[mpv v] ao/alsa: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/alsa: using ALSA version: 1.2.11
+[mpv v] ao/alsa: opening device 'default'
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[mpv error] ao/alsa: Playback open error: No such file or directory
+[mpv error] ao: Failed to initialize audio driver 'alsa'
+[mpv error] cplayer: Could not open/initialize audio device -> no sound.
+[mpv v] autoconvert: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] nop: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] ao: dropping request due to pin disconnect
+[mpv v] mkv: deselect track 1
+[mpv info] cplayer: Audio: no audio
+[mpv info] cplayer: VO: [libmpv] 320x180 yuv420p
+[mpv v] cplayer: VO: Description: render API for libmpv
+[mpv v] vo/libmpv: reconfig to 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] cplayer: first video frame after restart shown
+[mpv v] cplayer: playback restart complete @ 50.000000, audio=eof, video=playing
+[video] surface shown
+[mpv v] cplayer: Set property: volume="100" -> 1
+[mpv v] libmpv_render: Window size: 1920x1163 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 41) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=41 r=0 b=42
+[mpv v] libmpv_render: Video borders: l=0 t=41 r=0 b=42
+[mpv v] cplayer: Set property: speed="1" -> 1
+[mpv v] cplayer: Set property: keepaspect="yes" -> 1
+[mpv v] cplayer: Set property: stretch-image-subs-to-screen="no" -> 1
+[mpv v] cplayer: Set property: panscan="0.0" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] vo/libmpv: mpv_render_report_swap() not being called.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_report_swap() not being called.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] libmpv_render: Window size: 1920x1200 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 60) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=60 r=0 b=60
+[mpv v] libmpv_render: Video borders: l=0 t=60 r=0 b=60
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[video] frame 240: own surface, 1920x1200, 3.8 a second, longest gap 7105.9 ms
+======== 09:11:14.513 close3
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] libmpv_render: Window size: 1920x1163 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 41) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=41 r=0 b=42
+[mpv v] libmpv_render: Video borders: l=0 t=41 r=0 b=42
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] cplayer: EOF code: 4
+[mpv v] cplayer: finished playback, success (reason 2)
+[video] surface taken away
+======== 09:11:20.137 again3
+[awake] portal: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files
+[awake] screensaver /org/freedesktop/ScreenSaver: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files
+[awake] screensaver /ScreenSaver: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files
+[awake] gnome session: org.freedesktop.DBus.Error.ServiceUnknown: The name org.gnome.SessionManager was not provided by any .service files
+[awake] keeping the screen on via []
+[awake] window: wayland idle-inhibit
+[mpv v] cplayer: Set property: start="52" -> 1
+[mpv v] cplayer: Set property: http-header-fields="" -> 1
+[mpv v] cplayer: Set property: force-media-title="Show S1E1 Episode 1" -> 1
+[mpv v] cplayer: Set property: volume-gain="0" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] cplayer: Set property: sid="no" -> 1
+[mpv v] cplayer: Set property: pause="no" -> 1
+[video] surface shown
+[mpv v] stream_callback: Opening http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p105&ApiKey=tok123
+[mpv v] ffmpeg: Opening http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p105&ApiKey=tok123
+[mpv v] ffmpeg: Could not set AVOption tls_verify='1'
+[mpv v] ffmpeg: Could not set AVOption ca_file='/etc/ssl/certs/ca-certificates.crt'
+[mpv v] ffmpeg: Mime-type: ''
+[mpv v] demux: Trying demuxers for level=normal.
+[mpv v] mkv: Deferring reading cues.
+[mpv v] mkv: All headers are parsed!
+[mpv v] demux: Detected file format: Matroska
+[mpv v] cplayer: Opening done: http://127.0.0.1:8123/Videos/e1/stream.mkv?static=true&mediaSourceId=m1&deviceId=6a2e676c2cb6484d926fdfc53e0e9b01&playSessionId=p105&ApiKey=tok123
+[mpv v] mkv: select track 0
+[mpv v] mkv: select track 1
+[mpv info] cplayer: ● Video  --vid=1  (h264 320x180 10 fps)
+[mpv info] cplayer: ● Audio  --aid=1  (aac 1ch 44100 Hz)
+[mpv v] vo/libmpv: Assuming 60.000000 FPS for display sync.
+[mpv v] vd: Container reported FPS: 10.000000
+[mpv v] vd: Codec list:
+[mpv v] vd:     h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_v4l2m2m (h264) - V4L2 mem2mem H.264 decoder wrapper
+[mpv v] vd:     h264_qsv (h264) - H264 video (Intel Quick Sync Video acceleration)
+[mpv v] vd:     libopenh264 (h264) - OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vd:     h264_amf (h264) - H264 AMD AMF video decoder
+[mpv v] vd:     h264_cuvid (h264) - Nvidia CUVID H264 decoder
+[mpv v] vd: Opening decoder h264
+[mpv v] vd: Looking at hwdec h264-nvdec...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-nvdec-copy...
+[mpv error] ffmpeg: CUDA: Cannot load libcuda.so.1
+[mpv error] ffmpeg: CUDA: Could not dynamically load CUDA
+[mpv v] vd: Could not create device.
+[mpv v] vd: Looking at hwdec h264-vaapi-copy...
+[mpv v] vd: Could not create device.
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Detected 4 logical cores.
+[mpv v] vd: Requesting 5 threads for decoding.
+[mpv v] vd: DR failed - disabling.
+[mpv v] vd: Selected decoder: h264 - H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+[mpv v] vf: User filter list:
+[mpv v] vf:   (empty)
+[mpv v] ad: Codec list:
+[mpv v] ad:     aac - AAC (Advanced Audio Coding)
+[mpv v] ad:     aac_fixed (aac) - AAC (Advanced Audio Coding)
+[mpv v] ad: Opening decoder aac
+[mpv v] ad: Requesting 1 threads for decoding.
+[mpv v] ad: Selected decoder: aac - AAC (Advanced Audio Coding)
+[mpv v] af: User filter list:
+[mpv v] af:   (empty)
+[mpv v] cplayer: Starting playback...
+[mpv v] mkv: queuing seek to 52.000000
+[mpv v] mkv: execute seek (to 52.000000 flags 0)
+[mpv v] mkv: Seeking to 688876 to read header element 0x1c53bb6b.
+[mpv v] mkv: Parsing cues...
+[mpv warn] mkv: Discarding potentially broken or useless index.
+[mpv v] mkv: creating index until TC 52005000000
+[mpv v] mkv: seek done
+[mpv v] vd: Using software decoding.
+[mpv v] vd: Decoder format: 320x180 yuv420p auto/auto/auto/auto/auto CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vd: Using container aspect ratio.
+[mpv v] vf: [in] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [userdeint] (disabled)
+[mpv v] vf: [autovflip] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autovflip] (disabled)
+[mpv v] vf: [autorotate] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [autorotate] (disabled)
+[mpv v] vf: [convert] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] vf: [convert] (disabled)
+[mpv v] vf: [out] 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] af: [in] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] 44100Hz mono 1ch floatp
+[mpv v] af: [userspeed] (disabled)
+[mpv v] af: [convert] 44100Hz mono 1ch floatp
+[mpv v] ao: Trying audio driver 'pipewire'
+[mpv v] ao/pipewire: requested format: 44100 Hz, mono channels, floatp
+[W][00375.530050] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00375.530105] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[mpv v] ao/pipewire: Headers version: 1.6.12
+[mpv v] ao/pipewire: Library version: 1.0.5
+[mpv v] ao: Trying audio driver 'pulse'
+[mpv v] ao/pulse: requested format: 44100 Hz, mono channels, floatp
+[mpv v] mkv: EOF reached.
+[mpv v] ao/pulse: Library version: 17.0.0
+[mpv v] ao/pulse: Proto: 35
+[mpv v] ao: Trying audio driver 'alsa'
+[mpv v] ao/alsa: requested format: 44100 Hz, mono channels, floatp
+[mpv v] ao/alsa: using ALSA version: 1.2.11
+[mpv v] ao/alsa: opening device 'default'
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[mpv error] ao/alsa: Playback open error: No such file or directory
+[mpv error] ao: Failed to initialize audio driver 'alsa'
+[mpv error] cplayer: Could not open/initialize audio device -> no sound.
+[mpv v] autoconvert: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] nop: dropping request due to pin disconnect
+[mpv v] user_filter_wrapper: dropping request due to pin disconnect
+[mpv v] ao: dropping request due to pin disconnect
+[mpv v] mkv: deselect track 1
+[mpv info] cplayer: Audio: no audio
+[mpv info] cplayer: VO: [libmpv] 320x180 yuv420p
+[mpv v] cplayer: VO: Description: render API for libmpv
+[mpv v] vo/libmpv: reconfig to 320x180 yuv420p bt.601/bt.709/bt.1886/limited/display CL=mpeg2/4/h264 crop=320x180+0+0 A=none
+[mpv v] libmpv_render: Window size: 1920x1163 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 41) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=41 r=0 b=42
+[mpv v] libmpv_render: Video borders: l=0 t=41 r=0 b=42
+[mpv v] vo/libmpv: mpv_render_report_swap() not being called.
+[mpv v] cplayer: first video frame after restart shown
+[mpv v] cplayer: playback restart complete @ 50.000000, audio=eof, video=playing
+[mpv v] cplayer: Set property: volume="100" -> 1
+[mpv v] cplayer: Set property: speed="1" -> 1
+[mpv v] cplayer: Set property: panscan="0.0" -> 1
+[mpv v] cplayer: Set property: keepaspect="yes" -> 1
+[mpv v] cplayer: Set property: stretch-image-subs-to-screen="no" -> 1
+[mpv v] cplayer: Set property: aid="auto" -> 1
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] libmpv_render: Window size: 1920x1200 (Borders: l=0 t=0 r=0 b=0)
+[mpv v] libmpv_render: Video source: 320x180 (1:1)
+[mpv v] libmpv_render: Video display: (0, 0) 320x180 -> (0, 60) 1920x1080
+[mpv v] libmpv_render: Video scale: 6.000000/6.000000
+[mpv v] libmpv_render: OSD borders: l=0 t=60 r=0 b=60
+[mpv v] libmpv_render: Video borders: l=0 t=60 r=0 b=60
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.
+[mpv v] vo/libmpv: mpv_render_context_render() not being called or stuck.

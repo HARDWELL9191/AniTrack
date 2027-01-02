@@ -1,0 +1,219 @@
+  18.78 #1 > GET /System/Info/Public
+  19.02 #1 < /System/Info/Public
+  19.03 #2 > GET /Users/Public
+  19.03 #3 > GET /QuickConnect/Enabled
+  19.07 #3 < /QuickConnect/Enabled
+  19.11 #2 < /Users/Public
+  25.06 #4 > POST /Users/AuthenticateByName
+  25.12 #4 < /Users/AuthenticateByName
+  25.13 #5 > GET /socket
+  25.14 #6 > GET /GetUtcTime
+  25.14 #7 > GET /UserItems/Resume
+  25.16 #7 < /UserItems/Resume
+  25.17 #8 > GET /Shows/NextUp
+  25.17 #9 > GET /UserItems/Resume
+  25.17 #10 > GET /Items
+  25.18 #11 > GET /UserItems/Resume
+  25.18 #12 > GET /DisplayPreferences/jellyreco-lists
+  25.18 #13 > POST /Sessions/Capabilities/Full
+  25.18 #14 > GET /UserViews
+  25.20 #15 > GET /Items/e1/Images/Primary
+  25.20 #16 > GET /Items/e2/Images/Primary
+  25.20 #17 > GET /Items/e3/Images/Primary
+  25.28 #14 < /UserViews
+  25.28 #11 < /UserItems/Resume
+  25.31 #13 < /Sessions/Capabilities/Full
+  25.32 #18 > GET /Items/Latest
+  25.39 #6 < /GetUtcTime
+  25.43 #10 < /Items
+  25.45 #5 < /socket
+  25.51 #9 < /UserItems/Resume
+  25.55 #8 < /Shows/NextUp
+  25.59 #12 < /DisplayPreferences/jellyreco-lists
+  25.59 #19 > GET /DisplayPreferences/jellyreco-lists
+  25.69 #18 < /Items/Latest
+  25.92 #19 < /DisplayPreferences/jellyreco-lists
+  25.95 #20 > POST /DisplayPreferences/jellyreco-lists
+  26.17 #20 < /DisplayPreferences/jellyreco-lists
+  26.53 #21 > GET /socket
+  26.63 #21 < /socket
+  26.64 #22 > GET /Items
+  26.91 #22 < /Items
+  27.71 #23 > GET /DisplayPreferences/jellyreco-lists
+  27.77 #23 < /DisplayPreferences/jellyreco-lists
+  27.77 #24 > POST /DisplayPreferences/jellyreco-lists
+  27.98 #24 < /DisplayPreferences/jellyreco-lists
+  28.72 #25 > GET /socket
+  29.04 #25 < /socket
+  33.02 #26 > GET /Shows/show1/Episodes
+  33.12 #27 > GET /socket
+  33.25 #26 < /Shows/show1/Episodes
+  33.33 #28 > GET /Items
+  33.33 #29 > POST /Items/e1/PlaybackInfo
+  33.33 #30 > GET /Users/Me
+  33.35 #29 < /Items/e1/PlaybackInfo
+  33.36 #27 < /socket
+  33.54 #28 < /Items
+  33.54 #30 < /Users/Me
+  33.54 #31 > GET /Items/e1
+  33.73 #31 < /Items/e1
+  33.74 #32 STREAM from 0
+  33.74 #32 STREAM end
+  33.74 #33 > GET /MediaSegments/e1
+  33.78 #34 > POST /Sessions/Playing/Progress
+  33.78 #35 > POST /Sessions/Playing
+  33.89 #34 < /Sessions/Playing/Progress
+  33.93 #33 < /MediaSegments/e1
+  33.94 #36 > GET /Items/show1
+  33.94 #37 > GET /Items/show1/Ancestors
+  33.97 #35 < /Sessions/Playing
+  34.01 #37 < /Items/show1/Ancestors
+  34.08 #36 < /Items/show1
+  34.14 #38 > GET /Items/e2/Images/Primary
+  41.43 #39 > GET /socket
+  41.67 #39 < /socket
+  43.79 #40 > POST /Sessions/Playing/Progress
+  43.86 #40 < /Sessions/Playing/Progress
+  53.82 #41 > POST /Sessions/Playing/Progress
+  54.22 #41 < /Sessions/Playing/Progress
+  57.68 #42 > GET /socket
+  57.92 #42 < /socket
+  58.69 #43 > GET /Items
+  58.70 #44 > POST /Sessions/Playing/Stopped
+  58.70 #45 > GET /Users/Me
+  58.70 #46 > POST /Items/e2/PlaybackInfo
+  58.85 #45 < /Users/Me
+  58.93 #43 < /Items
+  58.98 #44 < /Sessions/Playing/Stopped
+  59.05 #46 < /Items/e2/PlaybackInfo
+  59.10 #47 > GET /Items/e2
+  59.16 #47 < /Items/e2
+  59.56 #48 STREAM from 0
+  59.56 #48 STREAM end
+  59.76 #49 > GET /MediaSegments/e2
+  59.79 #50 > POST /Sessions/Playing/Progress
+  59.79 #51 > POST /Sessions/Playing
+  59.96 #50 < /Sessions/Playing/Progress
+  60.07 #51 < /Sessions/Playing
+  60.10 #49 < /MediaSegments/e2
+  60.12 #52 > GET /Items/show1/Ancestors
+  60.12 #53 > GET /Items/show1
+  60.30 #53 < /Items/show1
+  60.36 #52 < /Items/show1/Ancestors
+  62.53 #54 > POST /Sessions/Playing/Stopped
+  62.68 #54 < /Sessions/Playing/Stopped
+  62.85 #55 > GET /Shows/NextUp
+  62.85 #56 > GET /UserItems/Resume
+  62.85 #57 > GET /UserItems/Resume
+  62.86 #58 > GET /UserItems/Resume
+  62.86 #59 > GET /Items
+  62.86 #60 > GET /Items/Latest
+  63.04 #55 < /Shows/NextUp
+  63.12 #59 < /Items
+  63.13 #57 < /UserItems/Resume
+  63.16 #60 < /Items/Latest
+  63.18 #58 < /UserItems/Resume
+  63.23 #56 < /UserItems/Resume
+  68.38 #61 > GET /Shows/show1/Episodes
+  68.51 #61 < /Shows/show1/Episodes
+  68.54 #62 > GET /Items
+  68.54 #63 > GET /Users/Me
+  68.54 #64 > POST /Items/e1/PlaybackInfo
+  68.54 #64 < /Items/e1/PlaybackInfo
+  68.74 #62 < /Items
+  68.79 #63 < /Users/Me
+  68.85 #65 > GET /Items/e1
+  69.23 #65 < /Items/e1
+  69.60 #66 STREAM from 0
+  69.60 #66 STREAM end
+  69.77 #67 > GET /MediaSegments/e1
+  69.78 #68 > POST /Sessions/Playing/Progress
+  69.79 #69 > POST /Sessions/Playing
+  69.87 #68 < /Sessions/Playing/Progress
+  69.89 #70 > GET /Items/e2/Images/Primary
+  69.90 #67 < /MediaSegments/e1
+  69.91 #71 > GET /Items/show1
+  69.93 #72 > GET /Items/show1/Ancestors
+  69.95 #69 < /Sessions/Playing
+  69.98 #71 < /Items/show1
+  70.15 #72 < /Items/show1/Ancestors
+  79.86 #73 > POST /Sessions/Playing/Progress
+  79.88 #74 > POST /Sessions/Playing/Stopped
+  79.93 #74 < /Sessions/Playing/Stopped
+  80.07 #75 > GET /UserItems/Resume
+  80.07 #76 > GET /UserItems/Resume
+  80.07 #77 > GET /UserItems/Resume
+  80.07 #78 > GET /Shows/NextUp
+  80.07 #79 > GET /Items/Latest
+  80.07 #80 > GET /Items
+  80.16 #73 < /Sessions/Playing/Progress
+  80.16 #75 < /UserItems/Resume
+  80.26 #78 < /Shows/NextUp
+  80.28 #79 < /Items/Latest
+  80.31 #77 < /UserItems/Resume
+  80.38 #76 < /UserItems/Resume
+  80.45 #80 < /Items
+  85.71 #81 > GET /Shows/show1/Episodes
+  85.73 #81 < /Shows/show1/Episodes
+  85.80 #82 > GET /Items
+  85.80 #83 > GET /Users/Me
+  85.81 #84 > POST /Items/e1/PlaybackInfo
+  86.04 #84 < /Items/e1/PlaybackInfo
+  86.09 #83 < /Users/Me
+  86.17 #82 < /Items
+  86.18 #85 > GET /Items/e1
+  86.29 #85 < /Items/e1
+  86.51 #86 STREAM from 0
+  86.51 #86 STREAM end
+  86.67 #87 > GET /MediaSegments/e1
+  86.73 #88 > POST /Sessions/Playing
+  86.73 #89 > POST /Sessions/Playing/Progress
+  86.77 #90 > GET /Items/e2/Images/Primary
+  86.85 #87 < /MediaSegments/e1
+  86.86 #91 > GET /Items/show1/Ancestors
+  86.86 #92 > GET /Items/show1
+  87.09 #88 < /Sessions/Playing
+  87.10 #89 < /Sessions/Playing/Progress
+  87.13 #92 < /Items/show1
+  87.21 #91 < /Items/show1/Ancestors
+  87.98 #93 > GET /socket
+  88.24 #93 < /socket
+  96.86 #94 > POST /Sessions/Playing/Progress
+  97.08 #94 < /Sessions/Playing/Progress
+  97.35 #95 > POST /Sessions/Playing/Stopped
+  97.72 #95 < /Sessions/Playing/Stopped
+  97.88 #96 > GET /Shows/NextUp
+  97.88 #97 > GET /Items/Latest
+  97.89 #98 > GET /UserItems/Resume
+  97.89 #99 > GET /UserItems/Resume
+  97.89 #100 > GET /UserItems/Resume
+  97.89 #101 > GET /Items
+  98.03 #100 < /UserItems/Resume
+  98.05 #97 < /Items/Latest
+  98.13 #101 < /Items
+  98.16 #98 < /UserItems/Resume
+  98.17 #99 < /UserItems/Resume
+  98.23 #96 < /Shows/NextUp
+ 103.05 #102 > GET /Shows/show1/Episodes
+ 103.20 #102 < /Shows/show1/Episodes
+ 103.24 #103 > GET /Users/Me
+ 103.24 #104 > GET /Items
+ 103.24 #105 > POST /Items/e1/PlaybackInfo
+ 103.37 #105 < /Items/e1/PlaybackInfo
+ 103.39 #103 < /Users/Me
+ 103.44 #104 < /Items
+ 103.62 #106 > GET /Items/e1
+ 103.68 #106 < /Items/e1
+ 103.82 #107 STREAM from 0
+ 103.82 #107 STREAM end
+ 103.91 #108 > GET /MediaSegments/e1
+ 104.01 #108 < /MediaSegments/e1
+ 104.05 #109 > GET /Items/show1
+ 104.05 #110 > GET /Items/show1/Ancestors
+ 104.07 #111 > POST /Sessions/Playing/Progress
+ 104.07 #112 > POST /Sessions/Playing
+ 104.10 #109 < /Items/show1
+ 104.21 #111 < /Sessions/Playing/Progress
+ 104.22 #113 > GET /Items/e2/Images/Primary
+ 104.30 #112 < /Sessions/Playing
+ 104.42 #110 < /Items/show1/Ancestors
