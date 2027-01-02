@@ -8,7 +8,7 @@ jobs:
       - uses: actions/checkout@v7
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh --version | head -1; R=$GITHUB_REPOSITORY
+          set +e; gh --version | head -1; R=$GITHUB_REPOSITORY
           for j in $(gh api "repos/$R/actions/runs/53230101406/jobs?per_page=50" -q '.jobs[]|select(.name|startswith("uitest"))|.id'); do
             echo "job $j"; gh api "repos/$R/actions/jobs/$j" -q '[.steps[]|select(.name=="Run UI tests")|.conclusion]|first'
             gh api "repos/$R/actions/jobs/$j/logs" > l.txt 2> e.txt; echo "exit $? size $(wc -c < l.txt)"; head -c 400 e.txt
