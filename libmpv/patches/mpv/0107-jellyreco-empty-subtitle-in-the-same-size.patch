@@ -1,0 +1,95 @@
+diff --git a/video/out/vo_avfoundation.m b/video/out/vo_avfoundation.m
+index c8a43e213f6922fb47715f757e63a68e4d7c743b..431cbf80dfd4b8a4e8559510b1aec02bd4a4d010 100644
+--- a/video/out/vo_avfoundation.m
++++ b/video/out/vo_avfoundation.m
+@@ -307,6 +307,7 @@ struct priv {
+     int output_pool_w, output_pool_h;
+     OSType output_pool_format;
+     CVPixelBufferRef cachedSubtitleBuffer;
++    CVPixelBufferRef emptySubtitleBuffer;   // transparent, never written again
+     struct avf_subtitle_image_cache subtitleImageCache;
+     bool overlay_matrix_valid;
+     enum pl_color_primaries overlay_matrix_primaries;
+@@ -2544,16 +2545,22 @@ static CMSampleBufferRef create_osd_image_sample(struct vo *vo,
+     return buf;
+ }
+ 
+-// A renderer can retain its last displayed IOSurface after a removal flush.
+-// Replace it with explicit transparent pixels. This clear sample
+-// uses a tiny surface and can be timed or displayed immediately.
+-static CMSampleBufferRef create_transparent_osd_sample(struct vo *vo, int64_t pts_ns)
++// Transparent pixels in the size of the subtitle raster. The layer fits each
++// sample to its bounds: if an empty sample has another size, the layer changes
++// its scale at every cue boundary, and that change isn't tied to the display of
++// the sample. For a refresh, a cue can be shown with the scale of the other size.
++static CVPixelBufferRef get_empty_subtitle_buffer(struct priv *p)
+ {
++    size_t w = p->osd_w > 0 ? p->osd_w : 2, h = p->osd_h > 0 ? p->osd_h : 2;
++    CVPixelBufferRef old = p->emptySubtitleBuffer;
++    if (old && CVPixelBufferGetWidth(old) == w && CVPixelBufferGetHeight(old) == h)
++        return old;
++
+     NSDictionary *attrs = @{
+         (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
+     };
+     CVPixelBufferRef pixbuf = NULL;
+-    if (CVPixelBufferCreate(kCFAllocatorDefault, 2, 2,
++    if (CVPixelBufferCreate(kCFAllocatorDefault, w, h,
+             kCVPixelFormatType_32BGRA, (__bridge CFDictionaryRef)attrs,
+             &pixbuf) != kCVReturnSuccess || !pixbuf)
+         return NULL;
+@@ -2562,16 +2569,26 @@ static CMSampleBufferRef create_transparent_osd_sample(struct vo *vo, int64_t pt
+         return NULL;
+     }
+     void *base = CVPixelBufferGetBaseAddress(pixbuf);
++    if (base)
++        memset(base, 0, CVPixelBufferGetBytesPerRow(pixbuf) * h);
++    CVPixelBufferUnlockBaseAddress(pixbuf, 0);
+     if (!base) {
+-        CVPixelBufferUnlockBaseAddress(pixbuf, 0);
+         CVPixelBufferRelease(pixbuf);
+         return NULL;
+     }
+-    memset(base, 0, CVPixelBufferGetBytesPerRow(pixbuf) * CVPixelBufferGetHeight(pixbuf));
+-    CVPixelBufferUnlockBaseAddress(pixbuf, 0);
+-    CMSampleBufferRef buf = create_osd_image_sample(vo, pixbuf, pts_ns);
+-    CVPixelBufferRelease(pixbuf);
+-    return buf;
++    // Queued samples hold their own reference to the previous one.
++    if (old)
++        CVPixelBufferRelease(old);
++    p->emptySubtitleBuffer = pixbuf;
++    return pixbuf;
++}
++
++// A renderer can retain its last displayed IOSurface after a removal flush.
++// Replace it with explicit transparent pixels, timed or displayed immediately.
++static CMSampleBufferRef create_transparent_osd_sample(struct vo *vo, int64_t pts_ns)
++{
++    CVPixelBufferRef pixbuf = get_empty_subtitle_buffer(vo->priv);
++    return pixbuf ? create_osd_image_sample(vo, pixbuf, pts_ns) : NULL;
+ }
+ 
+ static CMSampleBufferRef create_osd_sample_buffer(struct vo *vo,
+@@ -2591,8 +2608,8 @@ static CMSampleBufferRef create_osd_sample_buffer(struct vo *vo,
+     if (needed)
+         *needed = true;
+ 
+-    // A cue ending needs only transparent pixels at the matching PTS.
+-    // Leave full-size pool buffers available for the next visible cue.
++    // A cue ending needs only transparent pixels at the matching PTS: always
++    // the same ones, which leaves the pool buffers to the next visible cue.
+     if (!inline_osd || !p->has_subtitle || !p->cachedSubtitleBuffer)
+         return create_transparent_osd_sample(vo, media_pts_ns);
+ 
+@@ -4203,6 +4220,10 @@ static void uninit(struct vo *vo)
+         p->osdPool = NULL;
+     }
+     reset_osd_buf_states(p);
++    if (p->emptySubtitleBuffer) {
++        CVPixelBufferRelease(p->emptySubtitleBuffer);
++        p->emptySubtitleBuffer = NULL;
++    }
+ 
+     if (p->swUploadPool) {
+         CVPixelBufferPoolRelease(p->swUploadPool);
