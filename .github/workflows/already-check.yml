@@ -1,0 +1,17 @@
+name: Passed tests check
+on: { push: { branches: [already-check] } }
+permissions: { contents: read, actions: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh --version | head -1; R=$GITHUB_REPOSITORY
+          for j in $(gh api "repos/$R/actions/runs/53230101406/jobs?per_page=50" -q '.jobs[]|select(.name|startswith("uitest"))|.id'); do
+            echo "job $j"; gh api "repos/$R/actions/jobs/$j" -q '[.steps[]|select(.name=="Run UI tests")|.conclusion]|first'
+            gh api "repos/$R/actions/jobs/$j/logs" > l.txt 2> e.txt; echo "exit $? size $(wc -c < l.txt)"; head -c 400 e.txt
+            grep -aoE "Test Case '-\[[^]]+\]' (passed|failed)|\*\* TEST EXECUTE [A-Z]+ \*\*" l.txt | sort | uniq -c | head -5
+          done
+          bash -x tools/already_passed.sh uitest 2>&1 | cut -c1-300 | tail -60
