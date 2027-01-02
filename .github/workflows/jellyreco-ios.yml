@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: read      # (earlier test logs, tools/already_passed.sh)
 
 env:
   # What people see, and the build number (AltStore offers a higher version; raise both for a release).
