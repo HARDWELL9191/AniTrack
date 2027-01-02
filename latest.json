@@ -1,0 +1,15 @@
+{
+  "version": "1.1.16",
+  "notes": "JellyReco PC 1.1.16",
+  "pub_date": "2027-01-02T16:30:36Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1pkZEZRZGZNS3lVaExvNFhlUVE1bHRRVDR4WlNFT3lvbHUwMmRIT0JVLzRzejJUODZyYmZDRHpNWkxlTDRJU09TQTR2b1IwRlFKZ3ZPeDU4WnBTS2lyUmNGc2tuK1E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4OTA1ODU3CWZpbGU6SmVsbHlSZWNvXzEuMS4xNl94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjE2CkR3TUdIK0ZYMzZiaFh5MjF3dzhpM2Qxdi9oMnhqRW9mWWNHUXN6N2I3TnZtSDJVYzEzZHVDRFdsdGx6clhjRkFqVGFlZDY0WnN6MjJ2K3BXZEdhY0RnPT0K",
+      "url": "https://github.com/HARDWELL9191/AniTrack/releases/download/jellyreco-pc-latest/JellyReco-Setup-x64.exe"
+    },
+    "windows-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ1pkZEZRZGZNS3c3QzlzbDRwT3o3VldqWHExSzcra0E2aWxrMDE0bUVYNDZSaE9QOUhiUEdyVzlOZHZxREJYMmQ3eFFnd04yNGdtaFhMLzUrL2JFZ2VLRXJicUFiS1FJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4OTA1OTIwCWZpbGU6SmVsbHlSZWNvXzEuMS4xNl9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjoxLjEuMTYKdllCcUxUS1k4bURyck12NGtmQkViMGNQdjEzR3dsbUxLOE9aZ1BPQlZIQndpaUMvM1B5SkhWU1BmSkFqdHFYb2xYaDVYZnZUNnN5QjFwY2hVbmwxQ3c9PQo=",
+      "url": "https://github.com/HARDWELL9191/AniTrack/releases/download/jellyreco-pc-latest/JellyReco-Setup-arm64.exe"
+    }
+  }
+}
