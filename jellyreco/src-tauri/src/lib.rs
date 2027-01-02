@@ -317,7 +317,7 @@ fn tune_webkit(w: &tauri::WebviewWindow) {
                     eprintln!("[webkit] hardware acceleration policy: {}", ["on demand", "always", "never"].get(get_policy(settings) as usize).unwrap_or(&"?"));
                 }
             }
-            display::page_settings(&wv.inner());
+            display::page_at_display_rate(&wv.inner());
             // Letters as the font has them, like on Windows: since FreeType 2.14, hinting (nudging them onto whole pixels)
             // spaces the app's font (Inter) up to 4 % wider.
             if let Some(gtk) = gtk::Settings::default() {

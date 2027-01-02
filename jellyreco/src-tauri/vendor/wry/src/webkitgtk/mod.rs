@@ -428,7 +428,43 @@ impl InnerWebView {
     builder.build()
   }
 
+  /// JellyReco: every picture of the page is drawn whole. Since 2.54 WebKitGTK only draws the part that changed
+  /// ("UseDamagingInformationForCompositing", off by default in 2.52). Over a video the page is see-through, and the
+  /// rest of it was missing: a Next episode card with only its countdown, half the controls. WebKit looks at this
+  /// once, when it makes the page: set before the first address is loaded, or it changes nothing.
+  fn draw_whole(webview: &WebView) {
+    use std::ffi::{c_char, c_int, c_void, CStr};
+    unsafe extern "C" {
+      fn webkit_web_view_get_settings(view: *mut c_void) -> *mut c_void;
+      fn webkit_settings_get_all_features() -> *mut c_void;
+      fn webkit_feature_list_get_length(list: *mut c_void) -> usize;
+      fn webkit_feature_list_get(list: *mut c_void, index: usize) -> *mut c_void;
+      fn webkit_feature_get_identifier(feature: *mut c_void) -> *const c_char;
+      fn webkit_settings_set_feature_enabled(settings: *mut c_void, feature: *mut c_void, on: c_int);
+      fn webkit_feature_list_unref(list: *mut c_void);
+    }
+    // SAFETY: WebKitGTK's documented C API (2.42+), on the main thread, with a live WebView.
+    unsafe {
+      let settings = webkit_web_view_get_settings(webview.as_ptr() as *mut c_void);
+      let list = webkit_settings_get_all_features();
+      if settings.is_null() || list.is_null() {
+        return;
+      }
+      for i in 0..webkit_feature_list_get_length(list) {
+        let feature = webkit_feature_list_get(list, i);
+        let name = webkit_feature_get_identifier(feature);
+        if !name.is_null()
+          && CStr::from_ptr(name).to_bytes() == b"UseDamagingInformationForCompositing"
+        {
+          webkit_settings_set_feature_enabled(settings, feature, 0);
+        }
+      }
+      webkit_feature_list_unref(list);
+    }
+  }
+
   fn set_webview_settings(webview: &WebView, attributes: &WebViewAttributes) {
+    Self::draw_whole(webview);
     // Disable input preedit,fcitx input editor can anchor at edit cursor position
     if let Some(input_context) = webview.input_method_context() {
       input_context.set_enable_preedit(false);
