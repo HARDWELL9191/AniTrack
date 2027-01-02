@@ -58,6 +58,18 @@ export function startEpisode<T extends { Id: string; Type?: string | null; Paren
 export const specialsLast = <T extends { Type?: string | null; IndexNumber?: number | null }>(seasons: T[]) =>
   [...seasons.filter((s) => !isSpecialsSeason(s)), ...seasons.filter(isSpecialsSeason)];
 
+/**
+ * The episodes to play through, from the one at `index`: specials after the last regular episode don't count, the show
+ * ends there (the same on the iPhone, EpisodeOrder). Ones between regular episodes stay, and from a special it goes on.
+ */
+export function throughLastEpisode<T extends { Type?: string | null; ParentIndexNumber?: number | null; SeasonId?: string | null }>(
+  eps: T[], index: number, specialsSeasonIds: ReadonlySet<string> = new Set(),
+): T[] {
+  const special = (e: T) => isSpecialEpisode(e) || (!!e.SeasonId && specialsSeasonIds.has(e.SeasonId));
+  if (!eps[index] || special(eps[index])) return eps;
+  return eps.slice(0, eps.findLastIndex((e) => !special(e)) + 1);
+}
+
 export type ItemKind =
   | "AggregateFolder" | "Audio" | "AudioBook" | "BasePluginFolder" | "Book" | "BoxSet" | "Channel" | "ChannelFolderItem"
   | "CollectionFolder" | "Episode" | "Folder" | "Genre" | "ManualPlaylistsFolder" | "Movie" | "LiveTvChannel" | "LiveTvProgram"

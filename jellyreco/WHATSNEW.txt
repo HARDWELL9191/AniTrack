@@ -1,3 +1,2 @@
-1.1.15
-• Linux: the Next episode card and the player's controls no longer lose parts of themselves over a video.
-• Linux: small fixes for when JellyReco is started by an app manager.
+1.1.16
+• The last episode of a show is the end: the player closes instead of going on to the specials after it.

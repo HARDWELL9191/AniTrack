@@ -9,7 +9,7 @@ import { ApiError, appFetch, type Jellyfin } from "./api";
 import { type Engine, type EngineEvent, getEngine } from "./engine";
 import { DEFAULT_SETTINGS, STILL_WATCHING, SUBTITLE_COLORS, subtitleFont, type Settings, type SubtitleStyle } from "./settings";
 import type { Chapter, Item, MediaSegment, MediaSource, MediaStream, TrickplayInfo, UserConfiguration } from "./types";
-import { isSpecialsSeason, rewatching, secondsToTicks, startEpisode, ticksToSeconds } from "./types";
+import { isSpecialsSeason, rewatching, secondsToTicks, startEpisode, throughLastEpisode, ticksToSeconds } from "./types";
 import { mergeSegments, SKIP_DB_TYPES, skipDbSegments, skipLookup } from "./skipdb";
 import { aniListLibrary } from "./anilist";
 import { supToMatroska } from "./pgs";
@@ -301,7 +301,7 @@ export class PlayerController {
         const specials = new Set((seasons?.Items ?? []).filter(isSpecialsSeason).map((s) => s.Id));
         const start = startEpisode(eps, next?.Items[0], specials);
         const index = Math.max(0, start ? eps.findIndex((e) => e.Id === start.Id) : 0);
-        return { queue: eps, index };
+        return { queue: throughLastEpisode(eps, index, specials), index };
       }
       case "Season": {
         const r = await api.episodes(item.SeriesId ?? item.ParentId ?? "", { seasonId: item.Id, limit: 2000 });
@@ -314,10 +314,14 @@ export class PlayerController {
       case "Episode": {
         // The whole series around it, for next/previous.
         if (item.SeriesId) {
-          const r = await api.episodes(item.SeriesId, { limit: 2000 }).catch(() => null);
+          const [r, seasons] = await Promise.all([
+            api.episodes(item.SeriesId, { limit: 2000 }).catch(() => null),
+            api.seasons(item.SeriesId).catch(() => null),
+          ]);
+          const specials = new Set((seasons?.Items ?? []).filter(isSpecialsSeason).map((s) => s.Id));
           const eps = r?.Items.filter((e) => e.LocationType !== "Virtual") ?? [];
           const index = eps.findIndex((e) => e.Id === item.Id);
-          if (index >= 0) return { queue: eps, index };
+          if (index >= 0) return { queue: throughLastEpisode(eps, index, specials), index };
         }
         return { queue: [item], index: 0 };
       }

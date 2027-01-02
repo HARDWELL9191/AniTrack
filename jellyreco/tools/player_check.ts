@@ -14,7 +14,7 @@ import { type Engine, type EngineEvent, setEngine } from "../src/core/engine";
 import { NEEDS_PAIRING, setTvBridge, type TvStatus } from "../src/core/airplay";
 import { PlayerController, titlePage } from "../src/core/player";
 import { DEFAULT_SETTINGS, type Settings } from "../src/core/settings";
-import type { Item } from "../src/core/types";
+import { type Item, throughLastEpisode } from "../src/core/types";
 
 const [server, user, password, filmFile, mpvLog] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), "player-check-"));
@@ -73,6 +73,16 @@ class RealMpv implements Engine {
     await this.command(["stop"]);
     console.log(`     brightness: black ${this.black.toFixed(1)}, white ${this.white.toFixed(1)}`);
   }
+}
+
+// What plays through: specials after the last regular episode don't count ("s…" = a special).
+{
+  const show = (...ids: string[]) => ids.map((Id) => ({ Id, Type: "Episode", ParentIndexNumber: Id[0] === "s" ? 0 : 1 }));
+  const through = (index: number, ...ids: string[]) => throughLastEpisode(show(...ids), index).map((e) => e.Id).join(" ");
+  check(through(1, "e1", "e2", "s1", "s2") === "e1 e2", "the last episode is the end, specials after it don't count");
+  check(through(0, "e1", "s1", "e2", "s2") === "e1 s1 e2", "a special between episodes stays");
+  check(through(2, "e1", "e2", "s1", "s2") === "e1 e2 s1 s2", "from a special it goes on to the next ones");
+  check(throughLastEpisode([{ Id: "e1", Type: "Episode", SeasonId: "1" }, { Id: "ncop", Type: "Episode", SeasonId: "0" }], 0, new Set(["0"])).length === 1, "one without a number counts as a special by its season");
 }
 
 const mpv = new RealMpv();
