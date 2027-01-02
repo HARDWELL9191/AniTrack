@@ -9,4 +9,4 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           set +e; gh --version | head -1; R=$GITHUB_REPOSITORY
-          tools/already_passed.sh uitest formats
+          sed 's/|\[.id,.head_sha\]|@tsv/|select(.id!=53237302069)|[.id,.head_sha]|@tsv/' tools/already_passed.sh > t.sh; grep -c 53237302069 t.sh; bash t.sh uitest formats
