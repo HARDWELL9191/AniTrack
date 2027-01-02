@@ -1,0 +1,23 @@
+name: Linux screen check
+# The Linux app drawn the way a PC with a graphics card does it, on a virtual one. Never publishes.
+on:
+  push:
+    branches: [linux-screen-check]
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" sway grim wtype wf-recorder mesa-utils ffmpeg imagemagick libpipewire-0.3-0t64 libasound2t64 libegl1 libgl1-mesa-dri libgbm1 dbus-x11 > /dev/null || true
+          for m in udmabuf vgem vkms; do sudo modprobe $m && echo "$m loaded"; done
+          sudo chmod a+rw /dev/dri/* /dev/udmabuf || true
+          curl -fsSLO https://github.com/HARDWELL9191/AniTrack/releases/download/jellyreco-pc-latest/JellyReco-x86_64.AppImage
+          chmod +x *.AppImage; ./JellyReco-x86_64.AppImage --appimage-extract > /dev/null
+          bash jellyreco/tools/screen/probe.sh "$PWD/out" "$PWD/squashfs-root/AppRun" 2>&1 | tee probe.txt | tail -200
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: out, path: "out\nprobe.txt" }
