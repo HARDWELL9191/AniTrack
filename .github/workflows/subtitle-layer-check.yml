@@ -1,5 +1,4 @@
 name: Subtitle layer check
-# A test by itself: does a subtitle move on Apple's video layer when the empty picture after it has another size?
 on:
   push:
     branches: [subtitle-layer-check]
@@ -8,42 +7,17 @@ permissions:
 jobs:
   check:
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 20
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
-      - name: On the Mac itself
-        run: |
+      - run: |
           mkdir -p out; swiftc -swift-version 5 -O -o check check.swift
-          (sleep 1; screencapture -x -v -V 62 out/mac.mov) &
-          ./check > out/mac.txt 2>&1 || true
-          wait; ls -la out
-      - name: Mac results to a branch
-        if: always()
+          (screencapture -x -v -V 312 out/mac.mov) &
+          sleep 1; ./check 100 2>&1 | tee out/mac.txt
+          wait; ls -la out; system_profiler SPDisplaysDataType | head -30 > out/display.txt
+      - if: always()
         run: |
-          cd out; git init -q; git checkout -q -b ci-logs-layer; git add .; git -c user.name=ci -c user.email=ci@example.com commit -qm results
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-logs-layer
-      - name: On the iPhone simulator
-        if: always()
-        timeout-minutes: 9
-        run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
-          mkdir -p Check.app
-          xcrun -sdk iphonesimulator swiftc -swift-version 5 -parse-as-library -target arm64-apple-ios27.0-simulator -O -o Check.app/Check check.swift 2>/dev/null || { cp check.swift main.swift; xcrun -sdk iphonesimulator swiftc -swift-version 5 -target arm64-apple-ios27.0-simulator -O -o Check.app/Check main.swift; }
-          cat > Check.app/Info.plist <<'P'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.layercheck</string><key>CFBundleExecutable</key><string>Check</string><key>CFBundleName</key><string>Check</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1</string><key>UILaunchScreen</key><dict/></dict></plist>
-          P
-          codesign -s - Check.app
-          xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" -b | tail -1
-          xcrun simctl install "$UDID" Check.app
-          xcrun simctl io "$UDID" recordVideo --codec h264 -f out/phone.mp4 & REC=$!
-          sleep 3
-          false || perl -e 'alarm 90; exec @ARGV' xcrun simctl launch --console "$UDID" test.layercheck > out/phone.txt 2>&1 || true
-          kill -INT $REC; wait $REC || true; ls -la out
-      - name: Results to a branch
-        if: always()
-        run: |
-          cd out; rm -rf .git; git init -q; git checkout -q -b ci-logs-layer; git add .; git -c user.name=ci -c user.email=ci@example.com commit -qm results
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-logs-layer
+          cd out; git init -q; git checkout -q -b ci; git add .; git -c user.name=ci -c user.email=ci@local commit -qm results
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci:ci-logs-layer
