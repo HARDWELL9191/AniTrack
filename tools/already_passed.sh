@@ -6,7 +6,9 @@
 # code (AniList not answering, a slow simulator).
 # Anything unclear (no answer from GitHub, a commit that's gone) counts as not passed: then the job simply runs.
 R="${GITHUB_REPOSITORY:?}"; W=jellyreco-ios.yml
-same() { git cat-file -e "$1^{commit}" 2>/dev/null || git fetch -q --depth 1 origin "$1" 2>/dev/null || return 1
+# (--depth 1 cuts off the history of a full copy, whose next push GitHub then refuses.)
+[ "$(git rev-parse --is-shallow-repository)" = true ] && depth="--depth 1" || depth=""
+same() { git cat-file -e "$1^{commit}" 2>/dev/null || git fetch -q $depth origin "$1" 2>/dev/null || return 1
   git diff --quiet "$1" HEAD -- . ':(exclude).github' ':(exclude)tools' ':(exclude)JellyRecoUITests' ':(exclude)README.md'; }
 runs=$(gh api "repos/$R/actions/workflows/$W/runs?per_page=15" -q '.workflow_runs[]|select(.head_branch=="ios-preview" or .head_branch=="jellyfin")|[.id,.head_sha]|@tsv') || runs=""
 declare -A done
