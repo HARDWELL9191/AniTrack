@@ -487,13 +487,9 @@ jobs:
           export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=0 LANG=de_DE.UTF-8 LC_ALL=de_DE.UTF-8 JELLYRECO_DEBUG_VIDEO=1
           Xvfb :99 -screen 0 1360x880x24 > /dev/null 2>&1 &
           sleep 2
-          which xdotool > /dev/null || sudo apt-get install -y -qq xdotool > /dev/null
-          gcc -shared -fPIC -o "$RUNNER_TEMP/whole_page.so" tools/whole_page.c -lpthread -ldl
-          LD_PRELOAD="$RUNNER_TEMP/whole_page.so" ./out/JellyReco-x86_64.AppImage "$RUNNER_TEMP/media/hevc10_eac3_ass.mkv" > "$RUNNER_TEMP/app.log" 2>&1 &
+          ./out/JellyReco-x86_64.AppImage "$RUNNER_TEMP/media/hevc10_eac3_ass.mkv" > "$RUNNER_TEMP/app.log" 2>&1 &
           pid=$!
-          sleep 11
-          for n in $(seq 24); do xdotool mousemove $((500 + n * 9)) $((300 + n * 5)); sleep .5; done
-          sleep 4
+          sleep 25
           import -window root "$RUNNER_TEMP/startup.png" || true
           if ! kill -0 $pid 2>/dev/null; then tail -60 "$RUNNER_TEMP/app.log"; echo "::error::The app exited during start-up"; exit 1; fi
           # WebKit's page process is killed: the app must notice and start again with its page.
@@ -522,10 +518,6 @@ jobs:
           grep -E "VO: \[libmpv\]|first video frame" "$RUNNER_TEMP/app.log" | head -3 || true
           { grep -q "VO: \[libmpv\]" "$RUNNER_TEMP/app.log" && grep -q "first video frame after restart shown" "$RUNNER_TEMP/app.log" && grep -q "\[video\] frame 4" "$RUNNER_TEMP/app.log"; } || { tail -60 "$RUNNER_TEMP/app.log"; echo "::error::mpv didn't draw video in the app (German locale)"; exit 1; }
           echo "::notice::The app plays video under the page with a German locale"
-          # Every picture of the page over the video drawn whole (wry, draw_whole), with the controls coming and going.
-          count=$(grep "\[whole\]" "$RUNNER_TEMP/app.log" | tail -1)
-          echo "${count:-"[whole] nothing counted"}"
-          echo "$count" | grep -qE "\] [1-9][0-9]+ whole, 0 cut$" || { echo "::error::WebKit draws the page over a video in parts: what it leaves out is missing on some PCs"; exit 1; }
           python3 - "$RUNNER_TEMP/startup.png" <<'EOF'
           import subprocess, sys
           # A blank (all one color) screenshot means the window never drew.
@@ -534,6 +526,24 @@ jobs:
           if not out or float(out) < 0.01:
               print("::error::The window looks blank"); sys.exit(1)
           EOF
+
+      # Every picture of the page over the video drawn whole (wry, draw_whole), with the controls coming and going.
+      - name: The page over a video is drawn whole
+        run: |
+          which xdotool > /dev/null || sudo apt-get install -y -qq xdotool > /dev/null
+          gcc -shared -fPIC -o "$RUNNER_TEMP/whole_page.so" tools/whole_page.c -lpthread -ldl
+          "$FFMPEG_BIN" -v error -y -f lavfi -i "testsrc2=s=320x180:r=10:d=60" -c:v libx264 -preset ultrafast -pix_fmt yuv420p "$RUNNER_TEMP/long.mkv"
+          export HOME=$(mktemp -d) DISPLAY=:98 LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=0
+          Xvfb :98 -screen 0 1360x880x24 > /dev/null 2>&1 &
+          sleep 2
+          LD_PRELOAD="$RUNNER_TEMP/whole_page.so" ./out/JellyReco-x86_64.AppImage "$RUNNER_TEMP/long.mkv" > "$RUNNER_TEMP/whole.log" 2>&1 &
+          sleep 14
+          for n in $(seq 24); do xdotool mousemove $((500 + n * 9)) $((300 + n * 5)); sleep .5; done
+          sleep 4
+          pkill -x jellyreco || true
+          count=$(grep "\[whole\]" "$RUNNER_TEMP/whole.log" | tail -1)
+          echo "${count:-"[whole] nothing counted"}"
+          echo "$count" | grep -qE "\] [1-9][0-9]+ whole, 0 cut$" || { tail -30 "$RUNNER_TEMP/whole.log"; echo "::error::WebKit draws the page over a video in parts (what it leaves out is missing on some PCs), or too little was drawn to tell"; exit 1; }
 
       - name: Where the source of the LGPL parts is
         run: |

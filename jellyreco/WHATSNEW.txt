@@ -1,3 +1,3 @@
-1.1.14
-• For You: "Plan to watch" and "Watched" no longer get stuck when you go through shows quickly. The next pick appears right away.
-• Shows are now added to AniList even if the connection drops for a moment.
+1.1.15
+• Linux: the Next episode card and the player's controls no longer lose parts of themselves over a video.
+• Linux: small fixes for when JellyReco is started by an app manager.
