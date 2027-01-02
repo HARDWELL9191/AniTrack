@@ -5,7 +5,7 @@ rec hide 17
 for n in 1 2 3 4; do p "move $((300+n)) 200" "wait 100" "move $((310+n)) 205"; sleep 4; s 3card$n; done; sleep 2
 for n in 1 2 3; do
   p "move 400 300" "wait 100" "move 405 305"; sleep .7
-  rec exit$n 6; sleep 1.5; p "move 24 26" "wait 200" click; m close$n; sleep 1.5; p "move 600 420"; sleep 4; s 4closed$n
+  rec exit$n 6; sleep 1.5; p "move 40 46" "wait 200" click; m close$n; sleep 1.5; p "move 600 420"; sleep 4; s 4closed$n
   p "move 330 215" "wait 300" "move 333 217" "wait 300" click; m again$n; sleep 6; s 5again$n
   k f; sleep 2; s 6full$n
 done
