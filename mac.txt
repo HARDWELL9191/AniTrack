@@ -1,0 +1,3 @@
+only changes (blue): 40 lines, video 1, subtitles 1
+each frame (red): 40 lines, video 1, subtitles 1
+only changes, steady clock (green): 40 lines, video 1, subtitles 1
