@@ -36,9 +36,9 @@ if curl -fsSL --retry 3 -o dovi.tgz "https://github.com/quietvoid/dovi_tool/rele
   mkvmerge -q --default-duration 0:24p -o hevc_dolbyvision81_eac3.mkv dv.hevc dv.eac3 && echo "made hevc_dolbyvision81_eac3.mkv"
 fi
 # A black HDR10 and a black Dolby Vision film, for the subtitles in picture in picture (ZoomUITests).
-mkdir -p ../dark
-ffmpeg -nostdin -loglevel error -y -f lavfi -i color=c=black:size=1280x720:rate=10:duration=120 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:repeat-headers=1:keyint=20:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400:aud=1" -f hevc ../dark/hdr.hevc
-if [ -x dovi_tool ]; then sed 's/"length":144/"length":1200/' dovi.json > dark.json && ./dovi_tool generate -j dark.json -o dark.bin && ./dovi_tool inject-rpu -i ../dark/hdr.hevc --rpu-in dark.bin -o ../dark/dv.hevc; rm -f dark.json dark.bin; fi
+mkdir -p dark
+ffmpeg -nostdin -loglevel error -y -f lavfi -i color=c=black:size=1280x720:rate=10:duration=120 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:repeat-headers=1:keyint=20:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400:aud=1" -f hevc dark/hdr.hevc
+if [ -x dovi_tool ]; then sed 's/"length":144/"length":1200/' dovi.json > dark.json && ./dovi_tool generate -j dark.json -o dark.bin && ./dovi_tool inject-rpu -i dark/hdr.hevc --rpu-in dark.bin -o dark/dv.hevc; rm -f dark.json dark.bin; fi
 rm -f dovi.tgz dovi_tool dovi.json rpu.bin hdr.hevc dv.hevc dv.eac3
 # What the app's own player goes through in the simulator (EveryFormatUITests).
 ls *.mkv *.mp4 *.avi *.wmv *.ts *.webm *.mov *.m2ts > list.txt
