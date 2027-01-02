@@ -25,7 +25,9 @@ final class VideoEndUITests: XCTestCase {
         let state = app.staticTexts["last-state"]
         wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 220)
         print("RESULT lastepisode \(state.label)")
-        XCTAssertEqual(state.label, "READY back=true/playing/true queue=x2 closed=true played=x1,x1,x2")
+        XCTAssertTrue(state.label.hasPrefix("READY back=true/playing/true queue=x2 closed=true played="), state.label)
+        // (The list goes on from the tests before this one: its own are the last three. The special is x9.)
+        XCTAssertTrue(state.label.hasSuffix("x1,x1,x2") && !state.label.contains("x9"), state.label)
     }
 
     /// Left with the controls hidden, and back in the app: they're there.
