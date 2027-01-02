@@ -10,7 +10,8 @@ same() { git cat-file -e "$1^{commit}" 2>/dev/null || git fetch -q --depth 1 ori
   git diff --quiet "$1" HEAD -- . ':(exclude).github' ':(exclude)tools' ':(exclude)JellyRecoUITests' ':(exclude)README.md'; }
 runs=$(gh api "repos/$R/actions/workflows/$W/runs?per_page=15" -q '.workflow_runs[]|select(.head_branch=="ios-preview" or .head_branch=="jellyfin")|[.id,.head_sha]|@tsv') || runs=""
 declare -A done
-log() { gh api "repos/$R/actions/jobs/$1/logs" 2>/dev/null | grep -aoE "Test Case '-\[[^]]+\]' (passed|failed)|\*\* TEST EXECUTE [A-Z]+ \*\*" | sed -E "s/^Test Case '-\[JellyRecoUITests\.([^ ]+) ([^]]+)\]' /\1\/\2 /" | sort -u; }
+# (curl: gh refuses to print a log with colour codes in it, since 2.108.)
+log() { curl -fsSL --retry 3 -H "Authorization: Bearer ${GH_TOKEN:-$(gh auth token)}" "https://api.github.com/repos/$R/actions/jobs/$1/logs" | grep -aoE "Test Case '-\[[^]]+\]' (passed|failed)|\*\* TEST EXECUTE [A-Z]+ \*\*" | sed -E "s/^Test Case '-\[JellyRecoUITests\.([^ ]+) ([^]]+)\]' /\1\/\2 /" | sort -u; }
 missing=""; alone=""      # (what the newest full run on this code left open; what passed alone on it)
 while IFS=$'\t' read -r id sha; do
   [ -n "$id" ] && same "$sha" || continue
