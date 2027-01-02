@@ -67,6 +67,24 @@ final class ZoomUITests: XCTestCase {
         XCTAssertGreaterThan(gaps.map(\.1).min() ?? 0, 6, "too close to the edge")
     }
 
+    /// The first switch after starting a film (once it didn't get there), eight fresh starts.
+    func testPictureInPictureRightAfterTheStart() throws {
+        guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
+        for i in 1...8 {
+            let app = XCUIApplication()
+            app.launchEnvironment["JELLYRECO_UITEST"] = "zoom"
+            app.launchEnvironment["JELLYRECO_SAMPLE"] = base.replacingOccurrences(of: "/render", with: "/render_zoom") + "/zoom_text_hdr.mkv"
+            app.launchEnvironment["JELLYRECO_PIP"] = "draw"
+            app.launch()
+            let state = app.staticTexts["zoom-state"]
+            wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH 'READY' OR label BEGINSWITH 'FAIL'"), evaluatedWith: state)], timeout: 180)
+            let label = state.label
+            print("RESULT pipstart \(i): \(label)")
+            app.terminate()
+            for part in ["small:picture", "after:layer", "missed=0"] { XCTAssertTrue(label.contains(part), "start \(i): \(part) expected. \(label)") }
+        }
+    }
+
     /// Picture in picture shows every kind of subtitle too, HDR films included (the simulator can't show Dolby Vision): whole, in the lower part of the picture.
     func testPictureInPictureHasTheSubtitles() throws {
         guard let base = ProcessInfo.processInfo.environment["JELLYRECO_SAMPLES_URL"] else { throw XCTSkip("JELLYRECO_SAMPLES_URL not set") }
