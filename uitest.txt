@@ -1,0 +1,64 @@
+Test Case '-[JellyRecoUITests.VideoEndUITests testPlayerClosesAfterTheLastEpisode]' started (Iteration 1 of 2).
+RESULT lastepisode READY back=true/playing/true queue=x2 closed=true played=x1,x1,x2
+Test Case '-[JellyRecoUITests.VideoEndUITests testPlayerClosesAfterTheLastEpisode]' passed (82.472 seconds).
+** TEST EXECUTE SUCCEEDED **
+    t =    73.95s         Find: Descendants matching type StaticText
+    t =    73.95s         Find: Elements matching predicate '"last-state" IN identifiers'
+    t =    73.95s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    73.97s         Find: Descendants matching type StaticText
+    t =    73.97s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    74.43s Checking `Expect predicate `label BEGINSWITH "READY" OR label BEGINSWITH "FAIL"` for object "last-state" StaticText`
+    t =    74.43s     Find the "last-state" StaticText
+    t =    74.47s     Find the "last-state" StaticText
+    t =    74.52s     Capturing element debug description
+    t =    74.71s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    74.72s         Find: Descendants matching type StaticText
+    t =    74.73s         Find: Elements matching predicate '"last-state" IN identifiers'
+    t =    74.73s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    74.75s         Find: Descendants matching type StaticText
+    t =    74.76s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    75.34s Checking `Expect predicate `label BEGINSWITH "READY" OR label BEGINSWITH "FAIL"` for object "last-state" StaticText`
+    t =    75.34s     Find the "last-state" StaticText
+    t =    75.39s     Find the "last-state" StaticText
+    t =    75.42s     Capturing element debug description
+    t =    75.66s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    75.69s         Find: Descendants matching type StaticText
+    t =    75.69s         Find: Elements matching predicate '"last-state" IN identifiers'
+    t =    75.70s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    75.71s         Find: Descendants matching type StaticText
+    t =    75.71s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    76.34s Checking `Expect predicate `label BEGINSWITH "READY" OR label BEGINSWITH "FAIL"` for object "last-state" StaticText`
+    t =    76.34s     Find the "last-state" StaticText
+    t =    76.39s     Find the "last-state" StaticText
+    t =    76.42s     Capturing element debug description
+    t =    76.60s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    76.63s         Find: Descendants matching type StaticText
+    t =    76.63s         Find: Elements matching predicate '"last-state" IN identifiers'
+    t =    76.63s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    76.64s         Find: Descendants matching type StaticText
+    t =    76.65s         Requesting snapshot of accessibility hierarchy for app with pid 8563
+    t =    77.43s Checking `Expect predicate `label BEGINSWITH "READY" OR label BEGINSWITH "FAIL"` for object "last-state" StaticText`
+    t =    77.43s     Find the "last-state" StaticText
+    t =    77.46s Find the "last-state" StaticText
+RESULT lastepisode READY back=true/playing/true queue=x2 closed=true played=x1,x1,x2
+    t =    77.48s Find the "last-state" StaticText
+    t =    77.51s Find the "last-state" StaticText
+    t =    77.53s Find the "last-state" StaticText
+    t =    77.55s Tear Down
+Test Case '-[JellyRecoUITests.VideoEndUITests testPlayerClosesAfterTheLastEpisode]' passed (82.472 seconds).
+Test Suite 'VideoEndUITests' passed at 2027-01-02 17:23:18.627.
+	 Executed 1 test, with 0 failures (0 unexpected) in 82.472 (82.476) seconds
+Test Suite 'JellyRecoUITests.xctest' passed at 2027-01-02 17:23:18.628.
+	 Executed 1 test, with 0 failures (0 unexpected) in 82.472 (82.479) seconds
+Test Suite 'Selected tests' passed at 2027-01-02 17:23:18.628.
+	 Executed 1 test, with 0 failures (0 unexpected) in 82.472 (82.480) seconds
+2027-01-02 17:23:20.908 xcodebuild[6437:24312] [MT] IDETestOperationsObserverDebug: 208.382 elapsed -- Testing started completed.
+2027-01-02 17:23:20.909 xcodebuild[6437:24312] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-02 17:23:20.909 xcodebuild[6437:24312] [MT] IDETestOperationsObserverDebug: 208.382 sec, +208.382 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/AniTrack/AniTrack/uitest.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
