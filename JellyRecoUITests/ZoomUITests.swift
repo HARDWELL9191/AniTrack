@@ -83,7 +83,7 @@ final class ZoomUITests: XCTestCase {
             let label = state.label
             print("RESULT pip \(file): \(label)")
             app.terminate()
-            for part in ["full:layer", "small:picture", "after:layer"] { XCTAssertTrue(label.contains(part), "\(file): \(part) expected. \(label)") }
+            for part in ["full:layer", "small:picture", "after:layer", "missed=0"] { XCTAssertTrue(label.contains(part), "\(file): \(part) expected. \(label)") }
             for step in ["full", "small", "jumped", "paused", "fullagain"] {
                 let both = label.split(separator: " ").first { $0.hasPrefix(step + "=") }?.dropFirst(step.count + 1).split(separator: "/") ?? []
                 guard both.count == 2, let sub = box(both[0]), let video = box(both[1]) else { XCTFail("\(file): no subtitle in \(step). \(label)"); continue }

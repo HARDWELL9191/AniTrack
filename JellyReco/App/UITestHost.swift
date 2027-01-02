@@ -633,11 +633,24 @@ private struct ZoomHost: View {
             try? await Task.sleep(for: .seconds(2))
             await note("small"); let small = Self.drawnBy
             let drew = p.playbackDiagnostics.nativeOutputStatistics?.pictureInPicturePresentation.map { "\($0)" } ?? "unknown"
+            let small2 = "picture\(Self.subtitle(onlyOn: 0) != nil)-layer\(Self.subtitle(onlyOn: 1) != nil)@\(p.position.components.seconds)s-\(p.state)"
             p.seek(to: .seconds(30)); await note("jumped")
             p.pause(); await note("paused"); p.play()
             p.drawsAsPictureInPicture(false)
             try? await Task.sleep(for: .seconds(2))
             await note("fullagain")
+            // Again and again: each switch has to get there (a missed one would be picture in picture without subtitles).
+            var missed: [String] = []
+            for i in 1...12 {
+                let on = i % 2 == 1, began = ContinuousClock.now
+                p.drawsAsPictureInPicture(on)
+                func right() -> Bool { (Self.subtitle(onlyOn: 0) != nil) == on && (Self.subtitle(onlyOn: 1) != nil) != on }
+                for _ in 0..<40 where !right() { try? await Task.sleep(for: .milliseconds(100)) }
+                if !right() { missed.append("\(i):\(ContinuousClock.now - began)@\(p.position.components.seconds)s-\(p.state)\(Self.states())") }
+                try? await Task.sleep(for: .milliseconds(i % 3 == 0 ? 50 : 400))
+            }
+            seen.append("where=\(small2) switches=12 missed=\(missed.count)")
+            missing += missed.joined(separator: " ")
             status = "READY full:\(full) small:\(small) after:\(Self.drawnBy) " + seen.joined(separator: " ") + " shown=\(drew) | missing:" + missing
             return
         }
@@ -731,8 +744,8 @@ private struct ZoomHost: View {
         layers().first.map { place($0, $0.bounds) }
     }
     /// The bright part (the caption; the picture is black) of what the layers show, on the screen.
-    private static func subtitle() -> CGRect? {
-        for (n, layer) in layers().enumerated().reversed() {   // (the subtitle layer first)
+    private static func subtitle(onlyOn only: Int? = nil) -> CGRect? {
+        for (n, layer) in layers().enumerated().reversed() where only == nil || (only == 0) == (n == 0) {   // (the subtitle layer first)
             guard let pb = layer.sampleBufferRenderer.displayedPixelBuffer() else { continue }
             CVPixelBufferLockBaseAddress(pb, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
@@ -746,7 +759,7 @@ private struct ZoomHost: View {
             guard row >= w * step, planar || row < w * 8 else { continue }
             func bright(_ x: Int, _ y: Int) -> Bool {
                 let px = base.advanced(by: y * row + x * step).assumingMemoryBound(to: UInt8.self)
-                return planar ? px[step - 1] > limit : max(px[0], px[1], px[2]) > 150
+                return planar ? px[step - 1] > limit : max(px[0], px[1], px[2]) > limit
             }
             // A rough look first: reading every pixel each time took so long that the film was over.
             var x0 = w, x1 = -1, y0 = h, y1 = -1
