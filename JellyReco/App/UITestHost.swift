@@ -688,7 +688,12 @@ private struct ZoomHost: View {
             for x in 0..<row { top[x % 8] = max(top[x % 8], line[x]) }
         }
         let f = CVPixelBufferGetPixelFormatType(pb)
-        let name = String(bytes: [24, 16, 8, 0].map { UInt8((f >> $0) & 255) }.map { $0 > 31 && $0 < 127 ? $0 : 46 }, encoding: .ascii) ?? ""
+        let shifts: [UInt32] = [24, 16, 8, 0]
+        let letters: [UInt8] = shifts.map { (s: UInt32) -> UInt8 in
+            let c = UInt8(truncatingIfNeeded: f >> s)
+            return c > 31 && c < 127 ? c : 46
+        }
+        let name = String(decoding: letters, as: UTF8.self)
         return "\(name)(\(f)) row\(row) top\(top)"
     }
 
