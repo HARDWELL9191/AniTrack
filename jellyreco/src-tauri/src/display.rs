@@ -5,9 +5,17 @@
 /// WebKitGTK caps page updates near 60 per second ("Prefer Page Rendering Updates near 60fps", on by
 /// default), so on a 120/144/165 Hz screen scrolling and animations run at 60 to 82. This turns that
 /// off (from there WebKitGTK follows the monitor itself; to 60 where the driver doesn't report refreshes, Nvidia's, until
-/// the release after 2.54). Through WebKitGTK's feature API (2.42+), looked up at run time.
+/// the release after 2.54).
+///
+/// And every picture of the page is drawn whole. Since 2.54 WebKitGTK only draws the part that changed
+/// ("UseDamagingInformationForCompositing", off by default in 2.52). Over a video the page is see-through, and the
+/// rest of it was missing: a Next episode card with only its countdown, half the controls.
 #[cfg(target_os = "linux")]
-pub fn page_at_display_rate(view: &webkit2gtk::WebView) {
+const OFF: [&[u8]; 2] = [b"PreferPageRenderingUpdatesNear60FPS", b"UseDamagingInformationForCompositing"];
+
+/// Turns those off, through WebKitGTK's feature API (2.42+), looked up at run time.
+#[cfg(target_os = "linux")]
+pub fn page_settings(view: &webkit2gtk::WebView) {
     use gtk::glib::object::ObjectType;
     use std::ffi::{c_char, c_int, c_void, CStr};
     // SAFETY: WebKitGTK's documented C API, on the main thread, with a live WebView.
@@ -31,8 +39,11 @@ pub fn page_at_display_rate(view: &webkit2gtk::WebView) {
         for i in 0..len(list) {
             let f = get(list, i);
             let id = ident(f);
-            if !id.is_null() && CStr::from_ptr(id).to_bytes() == b"PreferPageRenderingUpdatesNear60FPS" {
+            if !id.is_null() && OFF.contains(&CStr::from_ptr(id).to_bytes()) {
                 set(settings, f, 0);
+                let on = this.get::<unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int>(b"webkit_settings_get_feature_enabled\0").map_or(1, |get| get(settings, f));
+                // (The build's start-up check looks for these.)
+                eprintln!("[webkit] {}: {}", CStr::from_ptr(id).to_string_lossy(), if on == 0 { "off" } else { "on" });
             }
         }
         unref(list);

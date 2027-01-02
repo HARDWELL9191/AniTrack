@@ -62,6 +62,28 @@ fn timestamp(secs: u64) -> String {
 mod tests {
     use super::timestamp;
 
+    /// Nobody reads what the app prints any more: it carries on. (In a process of its own, with that pipe closed.)
+    #[test]
+    fn printing_to_nobody() {
+        const INSIDE: &str = "JELLYRECO_TEST_PRINTING_TO_NOBODY";
+        if std::env::var_os(INSIDE).is_some() {
+            for n in 0..3 {
+                eprintln!("[video] frame {n}");
+            }
+            return;
+        }
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["applog::tests::printing_to_nobody", "--exact", "--nocapture"])
+            .env(INSIDE, "1")
+            .stdout(std::process::Stdio::null())
+            .stderr(writer)
+            .status()
+            .unwrap();
+        assert!(ended.success(), "the app stops when nobody reads what it prints");
+    }
+
     #[test]
     fn timestamps() {
         assert_eq!(timestamp(0), "1970-01-01T00:00:00Z");

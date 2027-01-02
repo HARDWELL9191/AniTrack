@@ -1,6 +1,15 @@
 //! JellyReco for Windows and Linux: the native side. The app (screens, Jellyfin, picks) is the web
 //! front end; this part runs mpv (playback), the on-device AI (For You), and keeps sign-ins encrypted.
 
+/// For the whole app instead of Rust's own: that one panics when whatever started JellyReco (an app manager, a
+/// terminal, the version before an update) has closed the other end.
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 pub mod ai;
 mod moved;
 pub mod mpv;
@@ -308,7 +317,7 @@ fn tune_webkit(w: &tauri::WebviewWindow) {
                     eprintln!("[webkit] hardware acceleration policy: {}", ["on demand", "always", "never"].get(get_policy(settings) as usize).unwrap_or(&"?"));
                 }
             }
-            display::page_at_display_rate(&wv.inner());
+            display::page_settings(&wv.inner());
             // Letters as the font has them, like on Windows: since FreeType 2.14, hinting (nudging them onto whole pixels)
             // spaces the app's font (Inter) up to 4 % wider.
             if let Some(gtk) = gtk::Settings::default() {
